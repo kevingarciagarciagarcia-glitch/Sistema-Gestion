@@ -29,6 +29,22 @@
   <form method="post" action="<%= batch ? `/inventario/movimientos/lote/${batch.id}` : '/inventario/movimientos' %>" id="movement-form">
     <div class="form-grid" style="margin-bottom: 1rem;">
       <div class="field">
+        <label for="movement_date">Fecha del movimiento</label>
+        <input type="datetime-local" id="movement_date" name="movement_date" required
+               class="<%= errFields.includes('movement_date') ? 'input-error' : '' %>"
+               value="<%= initial.movement_date || '' %>">
+      </div>
+      <div class="field">
+        <label for="client_name">Cliente</label>
+        <input type="text" id="client_name" name="client_name" placeholder="Nombre del cliente" value="<%= initial.client_name || '' %>">
+      </div>
+      <div class="field">
+        <label for="order_number">Orden de pedido</label>
+        <input type="text" id="order_number" name="order_number" placeholder="Ej: OP 2551" value="<%= initial.order_number || '' %>">
+      </div>
+    </div>
+    <div class="form-grid" style="margin-bottom: 1rem;">
+      <div class="field">
         <label for="type">Tipo de movimiento</label>
         <select id="type" name="type" required class="<%= errFields.includes('type') ? 'input-error' : '' %>">
           <option value="in" <%= initial.type === 'in' ? 'selected' : '' %>>Entrada</option>

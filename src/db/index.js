@@ -348,6 +348,10 @@ async function initSchema() {
   // Para bases ya existentes: movement_batches fue creada antes de que existiera load_type.
   await exec("ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS load_type TEXT CHECK (load_type IN ('materia_prima', 'terminado'))");
 
+  // Cliente y número de orden de pedido asociados a una hoja de movimiento.
+  await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS client_name TEXT');
+  await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS order_number TEXT');
+
   // Para bases ya existentes: created_at se guardaba en UTC. Se ajusta el DEFAULT a la
   // zona horaria de Ecuador (America/Guayaquil, UTC-5) para que los nuevos registros
   // reflejen la hora local correcta.

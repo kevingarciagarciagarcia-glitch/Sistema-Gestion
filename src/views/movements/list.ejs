@@ -12,22 +12,63 @@
 </div>
 
 <div class="card">
+  <form method="get" action="/inventario/movimientos" id="movements-search">
+    <div class="form-grid">
+      <div class="field" style="grid-column: 1 / -1;">
+        <label for="q">Buscar ítem por nombre o código</label>
+        <div class="search-box">
+          <input type="text" id="q" class="search-main" name="q" placeholder="Buscar por nombre o código..." value="<%= filters.q %>">
+          <div class="search-extra">
+            <input type="text" class="search-filter" name="medidas" placeholder="Medidas (20X30)" value="<%= filters.medidas %>">
+            <input type="text" class="search-filter" name="color" placeholder="Color" value="<%= filters.color %>">
+          </div>
+        </div>
+      </div>
+      <div class="field">
+        <label for="from">Fecha desde</label>
+        <input type="date" id="from" name="from" value="<%= filters.from %>">
+      </div>
+      <div class="field">
+        <label for="to">Fecha hasta</label>
+        <input type="date" id="to" name="to" value="<%= filters.to %>">
+      </div>
+      <div class="field">
+        <label for="client">Cliente</label>
+        <input type="text" id="client" name="client" placeholder="Buscar por cliente..." value="<%= filters.client %>">
+      </div>
+      <div class="field">
+        <label for="order">Orden de pedido</label>
+        <input type="text" id="order" name="order" placeholder="Buscar por orden de pedido..." value="<%= filters.order %>">
+      </div>
+    </div>
+    <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
+      <button class="btn" type="submit">🔍 Buscar</button>
+      <% if (hasFilters) { %>
+        <a class="btn secondary" href="/inventario/movimientos">Limpiar</a>
+      <% } %>
+    </div>
+  </form>
+</div>
+
+<div class="card">
   <% if (batches.length === 0) { %>
-    <p class="empty">Todavía no hay movimientos registrados.</p>
+    <p class="empty"><%= hasFilters ? 'No se encontraron movimientos con esos criterios.' : 'Todavía no hay movimientos registrados.' %></p>
   <% } else { %>
     <div style="overflow-x: auto;">
     <table class="batch-summary-table">
       <thead>
         <tr>
           <th style="width: 2rem;"></th>
-          <th>Fecha y hora</th><th>Ítems</th><th>Tipo</th><th>Tipo de Carga</th><th>Bodega</th><th>Motivo</th><th></th>
+          <th>Fecha</th><th>Cliente</th><th>Orden de pedido</th><th>Ítems</th><th>Tipo</th><th>Tipo de Carga</th><th>Bodega</th><th>Motivo</th><th></th>
         </tr>
       </thead>
       <tbody>
         <% batches.forEach(b => { %>
-          <tr class="batch-row" data-batch-toggle>
+          <tr class="batch-row<%= itemSearchActive ? ' expanded' : '' %>" data-batch-toggle>
             <td><button type="button" class="batch-toggle-btn" aria-label="Mostrar detalle">▸</button></td>
             <td><%= b.created_at %></td>
+            <td><%= b.client_name || '—' %></td>
+            <td><%= b.order_number || '—' %></td>
             <td><%= b.item_count %> ítem<%= b.item_count === 1 ? '' : 's' %></td>
             <td>
               <span class="badge <%= b.type %>">
@@ -53,9 +94,9 @@
             <td><%= b.reason || '—' %></td>
             <td class="no-toggle"><a class="btn secondary" href="/inventario/movimientos/lote/<%= b.id %>">Ver / Imprimir</a></td>
           </tr>
-          <tr class="batch-detail-row" style="display: none;">
+          <tr class="batch-detail-row" style="display: <%= itemSearchActive ? 'table-row' : 'none' %>;">
             <td></td>
-            <td colspan="7" style="padding: 0 0 0.75rem;">
+            <td colspan="9" style="padding: 0 0 0.75rem;">
               <% const isBatchMateriaPrima = b.load_type === 'materia_prima'; %>
               <table class="batch-detail-table">
                 <thead>
@@ -67,7 +108,7 @@
                 </thead>
                 <tbody>
                   <% b.lines.forEach((line, lineIdx) => { %>
-                    <tr>
+                    <tr class="<%= line.matches_search ? 'line-match' : '' %>">
                       <% if (isBatchMateriaPrima) { %>
                         <td><%= lineIdx + 1 %></td>
                         <td><%= line.item_code %></td>
@@ -126,6 +167,7 @@
   .batch-row.expanded .batch-toggle-btn { transform: rotate(90deg); }
   .batch-detail-table { width: 100%; background: var(--bg); border-radius: 6px; }
   .batch-detail-table th, .batch-detail-table td { padding: 0.45rem 0.6rem; font-size: 0.85rem; }
+  .batch-detail-table tr.line-match td { background: #fef9c3; font-weight: 600; }
   .batch-detail-table th { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 0.72rem; }
 </style>
 

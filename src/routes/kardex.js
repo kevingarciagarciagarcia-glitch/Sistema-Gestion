@@ -61,6 +61,8 @@ router.get('/', requirePermission('kardex', 'consultar'), asyncHandler(async (re
     sku: p.sku,
     name: p.name,
     searchText: `${p.sku} ${p.name}`.toLowerCase(),
+    measuresText: `${p.width ?? ''}x${p.length ?? ''}`.toLowerCase(),
+    colorText: String(p.color || '').toLowerCase(),
     detail: buildProductDetail(p, colorHexByName)
   }));
 
@@ -70,6 +72,8 @@ router.get('/', requirePermission('kardex', 'consultar'), asyncHandler(async (re
   const from = req.query.from || '';
   const to = req.query.to || '';
   const type = req.query.type || '';
+  const medidas = req.query.medidas?.trim() || '';
+  const color = req.query.color?.trim() || '';
 
   let rows = [];
   let selectedProduct = null;
@@ -149,7 +153,7 @@ router.get('/', requirePermission('kardex', 'consultar'), asyncHandler(async (re
     warehouses,
     selectedProduct,
     rows,
-    filters: { product_id: productId || '', warehouse_id: warehouseId || '', code, from, to, type },
+    filters: { product_id: productId || '', warehouse_id: warehouseId || '', code, from, to, type, medidas, color },
     colorHexByName
   });
 }));

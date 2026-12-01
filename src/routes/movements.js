@@ -15,6 +15,39 @@ function round(num) {
   return Math.round(num * 10000) / 10000;
 }
 
+// Fecha/hora actual en Ecuador con formato del input datetime-local (YYYY-MM-DDTHH:MM).
+function nowLocalInputValue() {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Guayaquil',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+    }).formatToParts(new Date()).map((p) => [p.type, p.value])
+  );
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+// Convierte el valor de created_at guardado (YYYY-MM-DD HH:MM:SS) al formato del input.
+function toLocalInputValue(createdAt) {
+  return createdAt ? String(createdAt).slice(0, 16).replace(' ', 'T') : '';
+}
+
+// Valida la fecha enviada por el formulario y la devuelve como YYYY-MM-DD HH:MM:SS, o null si es inválida.
+function parseMovementDate(value) {
+  const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2}))?$/.exec(String(value || '').trim());
+  if (!match) return null;
+  const [, datePart, timePart, seconds] = match;
+  const iso = `${datePart}T${timePart}:${seconds || '00'}`;
+  const d = new Date(`${iso}Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 19) !== iso) return null;
+  return `${datePart} ${timePart}:${seconds || '00'}`;
+}
+
+function cleanText(value) {
+  const trimmed = String(value ?? '').trim();
+  return trimmed || null;
+}
+
 function getStockTable(itemType) {
   return itemType === 'product' ? 'product_warehouse_stock' : 'supply_warehouse_stock';
 }
@@ -199,7 +232,7 @@ async function buildMovementImportTemplate() {
     ['SKU o Código', 'SKU del producto o código del suministro, tal como aparece en Inventario. Debe existir previamente.'],
     ['Cantidad', 'Número mayor a 0.'],
     ['Unidad', 'Opcional. Si la dejas en blanco se usa la unidad base del producto/suministro. Si la completas, debe coincidir exactamente con una unidad válida para ese ítem (incluye sus conversiones).'],
-    ['Tipo de movimiento, bodega(s) y motivo', 'Se seleccionan en la pantalla de carga, no en este archivo: aplican a todas las filas del archivo.'],
+    ['Tipo de movimiento, fecha, cliente, orden de pedido, bodega(s) y motivo', 'Se seleccionan en la pantalla de carga, no en este archivo: aplican a todas las filas del archivo.'],
     ['Filas vacías', 'Se ignoran automáticamente.'],
     ['Revisión', 'Al cargar el archivo, las líneas NO se guardan de inmediato: se muestran en el formulario para que las revises, corrijas o completes antes de registrar el movimiento.']
   ].forEach((row) => instructions.addRow(row));
@@ -534,6 +567,60 @@ async function getBatchLines(batchId) {
 }
 
 router.get('/', requirePermission('movimientos', 'consultar'), asyncHandler(async (req, res) => {
+  const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+  const filters = {
+    from: isDate(req.query.from) ? req.query.from : '',
+    to: isDate(req.query.to) ? req.query.to : '',
+    client: String(req.query.client || '').trim(),
+    order: String(req.query.order || '').trim(),
+    q: String(req.query.q || '').trim(),
+    medidas: String(req.query.medidas || '').trim(),
+    color: String(req.query.color || '').trim()
+  };
+
+  const where = [];
+  const params = [];
+  if (filters.from) {
+    where.push('b.created_at >= ?');
+    params.push(`${filters.from} 00:00:00`);
+  }
+  if (filters.to) {
+    where.push('b.created_at <= ?');
+    params.push(`${filters.to} 23:59:59`);
+  }
+  if (filters.client) {
+    where.push('b.client_name ILIKE ?');
+    params.push(`%${filters.client}%`);
+  }
+  if (filters.order) {
+    where.push('b.order_number ILIKE ?');
+    params.push(`%${filters.order}%`);
+  }
+
+  // Buscador por ítem: la hoja aparece si alguna de sus líneas coincide con los tres campos.
+  const itemConditions = [];
+  if (filters.q) {
+    itemConditions.push('(ip.name ILIKE ? OR ip.sku ILIKE ? OR isup.description ILIKE ? OR isup.code ILIKE ?)');
+    params.push(...Array(4).fill(`%${filters.q}%`));
+  }
+  if (filters.medidas) {
+    itemConditions.push(`(COALESCE(ip.width::text, '') || 'x' || COALESCE(ip.length::text, '')) ILIKE ?`);
+    params.push(`%${filters.medidas.toLowerCase()}%`);
+  }
+  if (filters.color) {
+    itemConditions.push('ip.color ILIKE ?');
+    params.push(`%${filters.color}%`);
+  }
+  if (itemConditions.length > 0) {
+    where.push(`EXISTS (
+      SELECT 1 FROM movements im
+      LEFT JOIN products ip ON ip.id = im.product_id
+      LEFT JOIN supplies isup ON isup.id = im.supply_id
+      WHERE im.batch_id = b.id AND ${itemConditions.join(' AND ')}
+    )`);
+  }
+  const hasFilters = where.length > 0;
+
   const batches = await db.prepare(`
     SELECT b.*,
            w.name AS warehouse_name, fromW.name AS from_warehouse_name, toW.name AS to_warehouse_name,
@@ -543,10 +630,11 @@ router.get('/', requirePermission('movimientos', 'consultar'), asyncHandler(asyn
     LEFT JOIN warehouses fromW ON fromW.id = b.from_warehouse_id
     LEFT JOIN warehouses toW ON toW.id = b.to_warehouse_id
     LEFT JOIN movements m ON m.batch_id = b.id
+    ${hasFilters ? `WHERE ${where.join(' AND ')}` : ''}
     GROUP BY b.id, w.name, fromW.name, toW.name
     ORDER BY b.created_at DESC, b.id DESC
-    LIMIT 200
-  `).all();
+    LIMIT ${hasFilters ? 1000 : 200}
+  `).all(...params);
 
   const batchIds = batches.map((b) => b.id);
   const lines = batchIds.length > 0
@@ -581,12 +669,23 @@ router.get('/', requirePermission('movimientos', 'consultar'), asyncHandler(asyn
 
   batches.forEach((b) => { b.lines = linesByBatch[b.id] || []; });
 
-  res.render('movements/list', { batches, colorHexByName: await getColorHexMap() });
+  const itemSearchActive = Boolean(filters.q || filters.medidas || filters.color);
+  if (itemSearchActive) {
+    const contains = (value, term) => String(value ?? '').toLowerCase().includes(term.toLowerCase());
+    lines.forEach((line) => {
+      line.matches_search =
+        (!filters.q || contains(line.item_name, filters.q) || contains(line.item_code, filters.q)) &&
+        (!filters.medidas || contains(`${line.width ?? ''}x${line.length ?? ''}`, filters.medidas)) &&
+        (!filters.color || contains(line.color, filters.color));
+    });
+  }
+
+  res.render('movements/list', { batches, filters, hasFilters, itemSearchActive, colorHexByName: await getColorHexMap() });
 }));
 
 router.get('/new', requirePermission('movimientos', 'agregar'), asyncHandler(async (req, res) => {
   const { items, warehouses, itemUnitOptions } = await getItemsFormData();
-  res.render('movements/form', { items, warehouses, itemUnitOptions, batch: null, existingLines: [], prefill: null, importWarnings: null, formError: null, errorItemKey: null, errorFields: [] });
+  res.render('movements/form', { items, warehouses, itemUnitOptions, batch: null, existingLines: [], prefill: { movement_date: nowLocalInputValue() }, importWarnings: null, formError: null, errorItemKey: null, errorFields: [] });
 }));
 
 router.get('/plantilla', requirePermission('movimientos', 'agregar'), asyncHandler(async (req, res) => {
@@ -599,15 +698,19 @@ router.get('/plantilla', requirePermission('movimientos', 'agregar'), asyncHandl
 
 router.get('/importar', requirePermission('movimientos', 'agregar'), asyncHandler(async (req, res) => {
   const { warehouses } = await getItemsFormData();
-  res.render('movements/import', { warehouses, error: null, formValues: {} });
+  res.render('movements/import', { warehouses, error: null, formValues: { movement_date: nowLocalInputValue() } });
 }));
 
 router.post('/importar', requirePermission('movimientos', 'agregar'), upload.single('file'), asyncHandler(async (req, res) => {
-  const { type, warehouse_id, from_warehouse_id, to_warehouse_id, reason } = req.body;
+  const { type, warehouse_id, from_warehouse_id, to_warehouse_id, reason, movement_date, client_name, order_number } = req.body;
   const { items, warehouses, itemUnitOptions } = await getItemsFormData();
 
   if (!['in', 'out', 'traspaso'].includes(type)) {
     return res.render('movements/import', { warehouses, error: 'Selecciona el tipo de movimiento', formValues: req.body });
+  }
+
+  if (!parseMovementDate(movement_date)) {
+    return res.render('movements/import', { warehouses, error: 'Ingresa una fecha de movimiento válida', formValues: req.body });
   }
 
   if (type === 'traspaso') {
@@ -647,7 +750,7 @@ router.post('/importar', requirePermission('movimientos', 'agregar'), upload.sin
     items, warehouses, itemUnitOptions,
     batch: null,
     existingLines,
-    prefill: { type, warehouse_id, from_warehouse_id, to_warehouse_id, reason },
+    prefill: { type, warehouse_id, from_warehouse_id, to_warehouse_id, reason, movement_date, client_name, order_number },
     importWarnings: warnings,
     formError: null,
     errorItemKey: null,
@@ -675,14 +778,14 @@ function buildExistingLinesForRerender(rawItemsObj, items) {
 
 async function renderNewMovementError(req, res, message, { errorItemKey = null, errorFields = [] } = {}) {
   const { items, warehouses, itemUnitOptions } = await getItemsFormData();
-  const { type, warehouse_id, from_warehouse_id, to_warehouse_id, reason, load_type } = req.body;
+  const { type, warehouse_id, from_warehouse_id, to_warehouse_id, reason, load_type, movement_date, client_name, order_number } = req.body;
   const existingLines = buildExistingLinesForRerender(req.body.items, items);
 
   res.render('movements/form', {
     items, warehouses, itemUnitOptions,
     batch: null,
     existingLines,
-    prefill: { type, warehouse_id, from_warehouse_id, to_warehouse_id, reason, load_type },
+    prefill: { type, warehouse_id, from_warehouse_id, to_warehouse_id, reason, load_type, movement_date, client_name, order_number },
     importWarnings: null,
     formError: message,
     errorItemKey,
@@ -691,7 +794,7 @@ async function renderNewMovementError(req, res, message, { errorItemKey = null, 
 }
 
 router.post('/', requirePermission('movimientos', 'agregar'), asyncHandler(async (req, res) => {
-  const { type, warehouse_id, from_warehouse_id, to_warehouse_id, reason, load_type } = req.body;
+  const { type, warehouse_id, from_warehouse_id, to_warehouse_id, reason, load_type, client_name, order_number } = req.body;
 
   if (!['in', 'out', 'traspaso'].includes(type)) {
     return renderNewMovementError(req, res, 'Selecciona el tipo de movimiento', { errorFields: ['type'] });
@@ -699,6 +802,11 @@ router.post('/', requirePermission('movimientos', 'agregar'), asyncHandler(async
 
   if (!['materia_prima', 'terminado'].includes(load_type)) {
     return renderNewMovementError(req, res, 'Selecciona el tipo de carga', { errorFields: ['load_type'] });
+  }
+
+  const movementDate = parseMovementDate(req.body.movement_date);
+  if (!movementDate) {
+    return renderNewMovementError(req, res, 'Ingresa una fecha de movimiento válida', { errorFields: ['movement_date'] });
   }
 
   const { lines, error: parseError, errorItemKey: parseErrorKey } = parseLinesFromBody(req.body, type);
@@ -731,8 +839,8 @@ router.post('/', requirePermission('movimientos', 'agregar'), asyncHandler(async
   const tx = await db.beginTransaction();
   try {
     const batchInfo = await tx.prepare(`
-      INSERT INTO movement_batches (type, warehouse_id, from_warehouse_id, to_warehouse_id, reason, load_type, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO movement_batches (type, warehouse_id, from_warehouse_id, to_warehouse_id, reason, load_type, client_name, order_number, created_at, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING id
     `).run(
       type,
@@ -741,11 +849,16 @@ router.post('/', requirePermission('movimientos', 'agregar'), asyncHandler(async
       type === 'traspaso' ? to_warehouse_id : null,
       reason?.trim() || null,
       load_type,
+      cleanText(client_name),
+      cleanText(order_number),
+      movementDate,
       req.user.id
     );
     batchId = batchInfo.lastInsertRowid;
 
     await applyResolvedLines(tx, batchId, type, warehouseContext, reason, req.user.id, resolved);
+    // Las líneas toman la misma fecha de la hoja para que Kardex y reportes la respeten.
+    await tx.prepare('UPDATE movements SET created_at = ? WHERE batch_id = ?').run(movementDate, batchId);
 
     await tx.commit();
   } catch (err) {
@@ -828,6 +941,7 @@ router.get('/lote/:id/edit', requirePermission('movimientos', 'modificar'), asyn
     }
   }
 
+  batch.movement_date = toLocalInputValue(batch.created_at);
   res.render('movements/form', { items, warehouses, itemUnitOptions, batch, existingLines, prefill: null, importWarnings: null, formError: null, errorItemKey: null, errorFields: [] });
 }));
 
@@ -835,7 +949,7 @@ router.post('/lote/:id', requirePermission('movimientos', 'modificar'), asyncHan
   const batch = await db.prepare('SELECT * FROM movement_batches WHERE id = ?').get(req.params.id);
   if (!batch) return res.redirect('/inventario/movimientos');
 
-  const { type, warehouse_id, from_warehouse_id, to_warehouse_id, reason, load_type } = req.body;
+  const { type, warehouse_id, from_warehouse_id, to_warehouse_id, reason, load_type, client_name, order_number } = req.body;
   const editUrl = `/inventario/movimientos/lote/${batch.id}/edit`;
 
   if (!['in', 'out', 'traspaso'].includes(type)) {
@@ -845,6 +959,15 @@ router.post('/lote/:id', requirePermission('movimientos', 'modificar'), asyncHan
   if (!['materia_prima', 'terminado'].includes(load_type)) {
     return res.redirect(`${editUrl}?error=Selecciona el tipo de carga`);
   }
+
+  const parsedDate = parseMovementDate(req.body.movement_date);
+  if (!parsedDate) {
+    return res.redirect(`${editUrl}?error=${encodeURIComponent('Ingresa una fecha de movimiento válida')}`);
+  }
+  // Si no se cambió la fecha (el input solo maneja minutos), se conservan los segundos originales.
+  const movementDate = batch.created_at && parsedDate.slice(0, 16) === String(batch.created_at).slice(0, 16)
+    ? batch.created_at
+    : parsedDate;
 
   const { lines, error: parseError } = parseLinesFromBody(req.body, type);
   if (parseError) {
@@ -925,7 +1048,8 @@ router.post('/lote/:id', requirePermission('movimientos', 'modificar'), asyncHan
     await tx.prepare('DELETE FROM movements WHERE batch_id = ?').run(batch.id);
     await tx.prepare(`
       UPDATE movement_batches
-      SET type = ?, warehouse_id = ?, from_warehouse_id = ?, to_warehouse_id = ?, reason = ?, load_type = ?
+      SET type = ?, warehouse_id = ?, from_warehouse_id = ?, to_warehouse_id = ?, reason = ?, load_type = ?,
+          client_name = ?, order_number = ?, created_at = ?
       WHERE id = ?
     `).run(
       type,
@@ -934,10 +1058,14 @@ router.post('/lote/:id', requirePermission('movimientos', 'modificar'), asyncHan
       type === 'traspaso' ? to_warehouse_id : null,
       reason?.trim() || null,
       load_type,
+      cleanText(client_name),
+      cleanText(order_number),
+      movementDate,
       batch.id
     );
 
     await insertMovementRows(tx, batch.id, type, newContext, reason, batch.created_by, resolved);
+    await tx.prepare('UPDATE movements SET created_at = ? WHERE batch_id = ?').run(movementDate, batch.id);
 
     await tx.commit();
 

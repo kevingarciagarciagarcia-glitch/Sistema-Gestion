@@ -9,12 +9,20 @@
 
   <form method="get" action="/inventario/kardex" id="kardex-search" style="margin-top: 1rem;">
     <div class="form-grid">
-      <div class="field" style="position: relative;">
-        <label for="product_search">Producto</label>
-        <input type="text" id="product_search" placeholder="Buscar por SKU o nombre..." autocomplete="off"
-               value="<%= selectedProduct ? `${selectedProduct.sku} - ${selectedProduct.name}` : '' %>">
+      <div class="field" style="grid-column: 1 / -1;">
+        <label for="product_search">Buscar por nombre o código</label>
+        <div class="search-box">
+          <div style="position: relative;" class="search-main">
+            <input type="text" id="product_search" placeholder="Buscar por nombre o código..." autocomplete="off" style="width: 100%;"
+                   value="<%= selectedProduct ? `${selectedProduct.sku} - ${selectedProduct.name}` : '' %>">
+            <div id="product_suggestions" class="suggestions-list"></div>
+          </div>
+          <div class="search-extra">
+            <input type="text" id="product_medidas" class="search-filter" name="medidas" placeholder="Medidas (20X30)" autocomplete="off" value="<%= filters.medidas %>">
+            <input type="text" id="product_color" class="search-filter" name="color" placeholder="Color" autocomplete="off" value="<%= filters.color %>">
+          </div>
+        </div>
         <input type="hidden" id="product_id" name="product_id" value="<%= filters.product_id %>">
-        <div id="product_suggestions" class="suggestions-list"></div>
       </div>
       <div class="field">
         <label for="warehouse_id">Bodega</label>
@@ -148,23 +156,44 @@
     productSuggestions.style.display = 'block';
   }
 
-  productSearch.addEventListener('input', () => {
-    productIdInput.value = '';
-    const q = productSearch.value.trim().toLowerCase();
-    renderProductSuggestions(q ? PRODUCTS.filter((p) => p.searchText.includes(q)) : []);
-  });
+  const productMedidas = document.getElementById('product_medidas');
+  const productColor = document.getElementById('product_color');
 
-  productSearch.addEventListener('focus', () => {
-    const q = productSearch.value.trim().toLowerCase();
-    if (q) renderProductSuggestions(PRODUCTS.filter((p) => p.searchText.includes(q)));
+  // Filtra combinando los tres campos: nombre/código, medidas y color.
+  function matchingProducts() {
+    const q = productSearch.value.trim().toLowerCase().replace(' - ', ' ');
+    const medidas = productMedidas.value.trim().toLowerCase();
+    const color = productColor.value.trim().toLowerCase();
+    if (!q && !medidas && !color) return [];
+    return PRODUCTS.filter((p) =>
+      (!q || p.searchText.includes(q)) &&
+      (!medidas || p.measuresText.includes(medidas)) &&
+      (!color || p.colorText.includes(color))
+    );
+  }
+
+  [productSearch, productMedidas, productColor].forEach((input) => {
+    input.addEventListener('input', () => {
+      productIdInput.value = '';
+      renderProductSuggestions(matchingProducts());
+    });
+    input.addEventListener('focus', () => {
+      if (!productIdInput.value) renderProductSuggestions(matchingProducts());
+    });
   });
 
   document.addEventListener('click', (e) => {
-    if (e.target !== productSearch) productSuggestions.style.display = 'none';
+    if (![productSearch, productMedidas, productColor].includes(e.target)) productSuggestions.style.display = 'none';
   });
 
   document.getElementById('kardex-search').addEventListener('submit', (e) => {
     if (!productIdInput.value) {
+      // Si los filtros dejan un único producto, se selecciona automáticamente.
+      const matches = matchingProducts();
+      if (matches.length === 1) {
+        productIdInput.value = matches[0].id;
+        return;
+      }
       e.preventDefault();
       alert('Selecciona un producto de la lista de sugerencias.');
     }

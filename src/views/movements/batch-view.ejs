@@ -23,6 +23,8 @@
 <div class="card" id="print-area">
   <div class="form-grid" style="margin-bottom: 1.5rem;">
     <div><span class="muted">Fecha</span><br><strong><%= batch.created_at %></strong></div>
+    <div><span class="muted">Cliente</span><br><strong><%= batch.client_name || '—' %></strong></div>
+    <div><span class="muted">Orden de pedido</span><br><strong><%= batch.order_number || '—' %></strong></div>
     <div>
       <span class="muted">Tipo</span><br>
       <span class="badge <%= batch.type %>">
