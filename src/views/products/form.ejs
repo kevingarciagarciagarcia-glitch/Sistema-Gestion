@@ -49,10 +49,13 @@
           <% }) %>
         </select>
       </div>
-      <div class="field">
-        <label for="quantity">Cantidad en stock</label>
-        <input type="number" id="quantity" name="quantity" min="0" step="1" value="<%= product?.quantity ?? 0 %>">
-      </div>
+      <% if (product) { %>
+        <div class="field">
+          <label for="current_stock">Stock actual</label>
+          <input type="text" id="current_stock" value="<%= product.quantity ?? 0 %>" readonly disabled title="El stock solo cambia con Movimientos">
+          <small class="muted">Se actualiza con los Movimientos.</small>
+        </div>
+      <% } %>
       <div class="field">
         <label for="min_stock">Stock mínimo</label>
         <input type="number" id="min_stock" name="min_stock" min="0" step="1" value="<%= product?.min_stock ?? 0 %>">

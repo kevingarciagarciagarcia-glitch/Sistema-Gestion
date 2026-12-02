@@ -78,7 +78,7 @@ router.get('/new', requirePermission('suministros', 'agregar'), asyncHandler(asy
 
 router.post('/', requirePermission('suministros', 'agregar'), asyncHandler(async (req, res) => {
   const {
-    code, description, category_id, unit_id, min_stock, quantity,
+    code, description, category_id, unit_id, min_stock,
     associated_machine, condition, supplier, supplier_contact
   } = req.body;
 
@@ -99,7 +99,7 @@ router.post('/', requirePermission('suministros', 'agregar'), asyncHandler(async
       category_id || null,
       unit_id || null,
       Number(min_stock) || 0,
-      Number(quantity) || 0,
+      0, // el stock de un suministro nuevo empieza en 0 y se carga con Movimientos
       associated_machine?.trim() || null,
       condition?.trim() || null,
       supplier?.trim() || null,
@@ -126,7 +126,7 @@ router.get('/:id/edit', requirePermission('suministros', 'modificar'), asyncHand
 
 router.post('/:id', requirePermission('suministros', 'modificar'), asyncHandler(async (req, res) => {
   const {
-    code, description, category_id, unit_id, min_stock, quantity,
+    code, description, category_id, unit_id, min_stock,
     associated_machine, condition, supplier, supplier_contact
   } = req.body;
 
@@ -137,7 +137,7 @@ router.post('/:id', requirePermission('suministros', 'modificar'), asyncHandler(
   try {
     await db.prepare(`
       UPDATE supplies
-      SET code = ?, description = ?, category_id = ?, unit_id = ?, min_stock = ?, quantity = ?,
+      SET code = ?, description = ?, category_id = ?, unit_id = ?, min_stock = ?,
           associated_machine = ?, condition = ?, supplier = ?, supplier_contact = ?
       WHERE id = ?
     `).run(
@@ -146,7 +146,6 @@ router.post('/:id', requirePermission('suministros', 'modificar'), asyncHandler(
       category_id || null,
       unit_id || null,
       Number(min_stock) || 0,
-      Number(quantity) || 0,
       associated_machine?.trim() || null,
       condition?.trim() || null,
       supplier?.trim() || null,

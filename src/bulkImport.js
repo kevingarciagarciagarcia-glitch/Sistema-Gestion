@@ -90,7 +90,9 @@ export function sheetRows(worksheet) {
   return rows;
 }
 
-const PRODUCT_COMMON_COLUMNS = ['SKU', 'Nombre', 'Subcategoría', 'Unidad de Medida', 'Cantidad en Stock', 'Stock Mínimo', 'Descripción'];
+const PRODUCT_STOCK_COLUMN = 'Cantidad en Stock';
+const SUPPLY_STOCK_COLUMN = 'Stock Actual';
+const PRODUCT_COMMON_COLUMNS = ['SKU', 'Nombre', 'Subcategoría', 'Unidad de Medida', PRODUCT_STOCK_COLUMN, 'Stock Mínimo', 'Descripción'];
 const MATERIA_PRIMA_COLUMNS = [...PRODUCT_COMMON_COLUMNS, 'Color', 'Código', 'Marca', 'Presentación'];
 const PRINTING_DIMENSION_COLUMNS = [
   'Color', 'Ancho', 'Largo', 'Espesor',
@@ -102,8 +104,10 @@ const TERMINADO_COLUMNS = [...PRODUCT_COMMON_COLUMNS, ...PRINTING_DIMENSION_COLU
 const PRODUCCION_COLUMNS = [...PRODUCT_COMMON_COLUMNS, ...PRINTING_DIMENSION_COLUMNS];
 const SUMINISTROS_COLUMNS = [
   'Código', 'Descripción del Artículo', 'Subcategoría', 'Unidad de Medida',
-  'Stock Mínimo', 'Stock Actual', 'Máquina Asociada', 'Condición', 'Proveedor', 'Contacto de Proveedor'
+  'Stock Mínimo', SUPPLY_STOCK_COLUMN, 'Máquina Asociada', 'Condición', 'Proveedor', 'Contacto de Proveedor'
 ];
+// El stock solo se carga con Movimientos: estas columnas salen en la exportación pero no en la plantilla.
+const STOCK_COLUMNS = [PRODUCT_STOCK_COLUMN, SUPPLY_STOCK_COLUMN];
 
 const TEMPLATE_CONFIG = {
   materia_prima: { columns: MATERIA_PRIMA_COLUMNS, title: 'Materia Prima' },
@@ -124,6 +128,7 @@ const INSTRUCTIONS = [
   ['Lado de Impresión', 'Anverso / Reverso / Anverso y Reverso'],
   ['Color 1 / Color 2 / Color 3 / Color 4', 'Obligatorios solo si Lleva Impresión es "Sí": debes llenar tantas columnas como indique Cantidad de Colores (hasta 4). Cada valor debe coincidir exactamente con un color ya existente en Inventario → Colores.'],
   ['SKU / Código', 'Debe ser único; si ya existe, esa fila se rechazará al importar.'],
+  ['Stock', 'Los productos y suministros se crean con stock 0. Para cargar su stock registra una Entrada en Inventario → Movimientos (también puedes usar la carga por archivo de Movimientos).'],
   ['Filas vacías', 'Se ignoran automáticamente.']
 ];
 
@@ -132,7 +137,7 @@ export async function buildTemplateWorkbook(type) {
   const workbook = new ExcelJS.Workbook();
 
   const sheet = workbook.addWorksheet(config.title.slice(0, 31));
-  sheet.addRow(config.columns);
+  sheet.addRow(config.columns.filter((c) => !STOCK_COLUMNS.includes(c)));
   sheet.getRow(1).font = { bold: true };
   sheet.columns.forEach((col) => { col.width = 22; });
 
@@ -224,7 +229,8 @@ async function parseCommonProductFields(data, fixedCategoryKey) {
     sku, name,
     category_id: categoryId || null,
     unit_id: unitId || null,
-    quantity: Number(data['Cantidad en Stock']) || 0,
+    // Los productos nuevos empiezan en 0: el stock se carga después con Movimientos.
+    quantity: 0,
     min_stock: Number(data['Stock Mínimo']) || 0,
     description: data['Descripción']?.trim() || null
   };
@@ -382,7 +388,7 @@ async function importSupplies(buffer) {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         code.trim(), description.trim(), categoryId || null, unitId || null,
-        Number(data['Stock Mínimo']) || 0, Number(data['Stock Actual']) || 0,
+        Number(data['Stock Mínimo']) || 0, 0,
         data['Máquina Asociada']?.trim() || null, data['Condición']?.trim() || null,
         data['Proveedor']?.trim() || null, data['Contacto de Proveedor']?.trim() || null
       );

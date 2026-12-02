@@ -39,10 +39,13 @@
         <label for="min_stock">Stock mínimo</label>
         <input type="number" id="min_stock" name="min_stock" min="0" step="any" value="<%= supply?.min_stock ?? 0 %>">
       </div>
-      <div class="field">
-        <label for="quantity">Stock actual</label>
-        <input type="number" id="quantity" name="quantity" min="0" step="any" value="<%= supply?.quantity ?? 0 %>">
-      </div>
+      <% if (supply) { %>
+        <div class="field">
+          <label for="current_stock">Stock actual</label>
+          <input type="text" id="current_stock" value="<%= supply.quantity ?? 0 %>" readonly disabled title="El stock solo cambia con Movimientos">
+          <small class="muted">Se actualiza con los Movimientos.</small>
+        </div>
+      <% } %>
       <div class="field">
         <label for="associated_machine">Máquina asociada</label>
         <input type="text" id="associated_machine" name="associated_machine" value="<%= supply?.associated_machine || '' %>">

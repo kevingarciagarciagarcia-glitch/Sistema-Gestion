@@ -358,7 +358,8 @@ router.get('/new', requireProductPermission('agregar'), asyncHandler(async (req,
 }));
 
 router.post('/', requireProductPermission('agregar'), asyncHandler(async (req, res) => {
-  const { sku, name, category_id, unit_id, quantity, min_stock, description } = req.body;
+  // El stock no se recibe del formulario: todo producto nuevo empieza en 0 y se carga con Movimientos.
+  const { sku, name, category_id, unit_id, min_stock, description } = req.body;
   const modal = req.body.modal === '1';
   const modalParam = modal ? '&modal=1' : '';
   const categoryParam = category_id ? `&category_id=${category_id}` : '';
@@ -389,7 +390,7 @@ router.post('/', requireProductPermission('agregar'), asyncHandler(async (req, r
       name.trim(),
       category_id || null,
       unit_id,
-      Number(quantity) || 0,
+      0,
       Number(min_stock) || 0,
       description?.trim() || null,
       extras.width,
@@ -537,7 +538,7 @@ router.get('/:id/edit', requireProductPermission('modificar'), asyncHandler(asyn
 }));
 
 router.post('/:id', requireProductPermission('modificar'), asyncHandler(async (req, res) => {
-  const { sku, name, category_id, unit_id, quantity, min_stock, description } = req.body;
+  const { sku, name, category_id, unit_id, min_stock, description } = req.body;
 
   if (!sku?.trim() || !name?.trim() || !unit_id) {
     return res.redirect(`/inventario/productos/${req.params.id}/edit?error=SKU, nombre y unidad de medida son obligatorios`);
@@ -551,7 +552,7 @@ router.post('/:id', requireProductPermission('modificar'), asyncHandler(async (r
   try {
     await db.prepare(`
       UPDATE products
-      SET sku = ?, name = ?, category_id = ?, unit_id = ?, quantity = ?, min_stock = ?, description = ?,
+      SET sku = ?, name = ?, category_id = ?, unit_id = ?, min_stock = ?, description = ?,
           width = ?, length = ?, thickness = ?, color = ?,
           has_printing = ?, printing_type = ?, printing_side = ?, printing_reference = ?, printing_colors = ?,
           has_fuelle = ?, fuelle_type = ?, fuelle_measure_1 = ?, fuelle_measure_2 = ?,
@@ -562,7 +563,6 @@ router.post('/:id', requireProductPermission('modificar'), asyncHandler(async (r
       name.trim(),
       category_id || null,
       unit_id,
-      Number(quantity) || 0,
       Number(min_stock) || 0,
       description?.trim() || null,
       extras.width,
