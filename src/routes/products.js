@@ -151,6 +151,30 @@ const FIXED_CATEGORY_SLUGS = {
   'Producto Terminado': 'terminado'
 };
 
+// Datos breves del producto recién guardado para el cuadro de "guardado exitoso".
+async function getSavedNotice(query) {
+  const id = Number(query.saved);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const product = await db.prepare(`
+    SELECT p.id, p.sku, p.name, p.color, c.name AS category_name, parent.name AS parent_category_name
+    FROM products p
+    LEFT JOIN categories c ON c.id = p.category_id
+    LEFT JOIN categories parent ON parent.id = c.parent_id
+    WHERE p.id = ?
+  `).get(id);
+  if (!product) return null;
+  return {
+    id: product.id,
+    action: query.saved_action === 'created' ? 'created' : 'updated',
+    sku: product.sku,
+    name: product.name,
+    color: product.color,
+    category: product.parent_category_name
+      ? `${product.parent_category_name} / ${product.category_name}`
+      : (product.category_name || 'Sin categoría')
+  };
+}
+
 async function getProductListUrl(categoryId) {
   if (categoryId) {
     const category = await db.prepare('SELECT * FROM categories WHERE id = ?').get(categoryId);
@@ -353,7 +377,9 @@ router.get('/new', requireProductPermission('agregar'), asyncHandler(async (req,
     conversions: Array(MAX_CONVERSIONS).fill(null),
     preselectCategoryId,
     cancelUrl: await getProductListUrl(preselectCategoryId),
-    modal
+    modal,
+    savedNotice: modal ? null : await getSavedNotice(req.query),
+    colorHexByName: await getColorHexMap()
   });
 }));
 
@@ -426,7 +452,9 @@ router.post('/', requireProductPermission('agregar'), asyncHandler(async (req, r
     return res.render('products/created', { product: created, printingColorsText });
   }
 
-  res.redirect(await getProductListUrl(category_id));
+  // Se queda en "Nuevo producto" (misma categoría) y muestra el cuadro de guardado exitoso.
+  const keepCategory = category_id ? `category_id=${encodeURIComponent(category_id)}&` : '';
+  res.redirect(`/inventario/productos/new?${keepCategory}saved=${productId}&saved_action=created`);
 }));
 
 router.post('/bulk-delete', requireProductPermission('eliminar'), asyncHandler(async (req, res) => {
@@ -533,7 +561,9 @@ router.get('/:id/edit', requireProductPermission('modificar'), asyncHandler(asyn
     maxPrintingColors: MAX_PRINTING_COLORS,
     conversions: await getProductConversions(product.id),
     preselectCategoryId: null,
-    cancelUrl: await getProductListUrl(product.category_id)
+    cancelUrl: await getProductListUrl(product.category_id),
+    savedNotice: await getSavedNotice(req.query),
+    colorHexByName: await getColorHexMap()
   });
 }));
 
@@ -591,7 +621,8 @@ router.post('/:id', requireProductPermission('modificar'), asyncHandler(async (r
   await saveProductPrintingColors(req.params.id, extras.printingColorNames);
 
   await logActivity(req, `Editó el producto "${sku.trim()} — ${name.trim()}"`);
-  res.redirect(await getProductListUrl(category_id));
+  // Se queda en la misma ventana de edición y muestra el cuadro de guardado exitoso.
+  res.redirect(`/inventario/productos/${req.params.id}/edit?saved=${req.params.id}&saved_action=updated`);
 }));
 
 router.post('/:id/delete', requireProductPermission('eliminar'), asyncHandler(async (req, res) => {

@@ -19,6 +19,58 @@
   <div class="alert error"><%= query.error %></div>
 <% } %>
 
+<% const notice = locals.savedNotice; %>
+<% if (notice) { %>
+  <div class="saved-overlay" id="saved-overlay" role="dialog" aria-modal="true" aria-labelledby="saved-title">
+    <div class="saved-box">
+      <div class="saved-icon">✓</div>
+      <h2 id="saved-title"><%= notice.action === 'created' ? 'Producto creado con éxito' : 'Cambios guardados con éxito' %></h2>
+      <table class="saved-details">
+        <tr><th>Código</th><td><%= notice.sku %></td></tr>
+        <tr><th>Nombre</th><td><%= notice.name %></td></tr>
+        <tr><th>Color</th><td><%- include('../partials/color-swatches', { colorText: notice.color, colorHexByName: locals.colorHexByName }) %></td></tr>
+        <tr><th>Categoría</th><td><%= notice.category %></td></tr>
+      </table>
+      <div class="saved-actions">
+        <button type="button" class="btn" id="saved-close">Aceptar</button>
+        <% if (notice.action === 'created') { %>
+          <a class="btn secondary" href="/inventario/productos/<%= notice.id %>/edit">Editar este producto</a>
+        <% } %>
+      </div>
+    </div>
+  </div>
+  <style>
+    .saved-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 1rem; }
+    .saved-box { background: white; border-radius: 10px; padding: 1.5rem 1.75rem; width: 100%; max-width: 420px; box-shadow: 0 20px 45px rgba(0, 0, 0, 0.25); text-align: center; }
+    .saved-icon { width: 52px; height: 52px; margin: 0 auto 0.75rem; border-radius: 50%; background: #dcfce7; color: var(--success); font-size: 1.8rem; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+    .saved-box h2 { margin: 0 0 1rem; font-size: 1.15rem; }
+    .saved-details { width: 100%; text-align: left; margin-bottom: 1.25rem; }
+    .saved-details th { width: 35%; color: var(--muted); font-weight: 600; font-size: 0.85rem; padding: 0.35rem 0.5rem; }
+    .saved-details td { padding: 0.35rem 0.5rem; font-size: 0.95rem; }
+    .saved-actions { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; }
+  </style>
+  <script>
+    (function () {
+      const overlay = document.getElementById('saved-overlay');
+      const closeBtn = document.getElementById('saved-close');
+      function closeNotice() {
+        overlay.remove();
+        document.removeEventListener('keydown', onKey);
+      }
+      function onKey(e) { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); closeNotice(); } }
+      closeBtn.addEventListener('click', closeNotice);
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) closeNotice(); });
+      document.addEventListener('keydown', onKey);
+      closeBtn.focus();
+      // Quita el aviso de la URL para que no vuelva a salir al recargar la página.
+      const url = new URL(window.location.href);
+      url.searchParams.delete('saved');
+      url.searchParams.delete('saved_action');
+      window.history.replaceState(null, '', url.pathname + url.search);
+    })();
+  </script>
+<% } %>
+
 <div class="card">
   <form method="post" action="<%= product?.id ? `/inventario/productos/${product.id}` : '/inventario/productos' %>">
     <% if (isModal) { %><input type="hidden" name="modal" value="1"><% } %>
