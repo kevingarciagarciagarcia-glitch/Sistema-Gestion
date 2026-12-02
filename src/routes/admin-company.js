@@ -1,0 +1,219 @@
+import { Router } from 'express';
+import multer from 'multer';
+import db from '../db/index.js';
+import { requirePermission } from '../auth.js';
+import { asyncHandler } from '../asyncHandler.js';
+import { logActivity } from '../activityLog.js';
+
+const router = Router();
+
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const ALLOWED_MIME = {
+  'image/jpeg': 'jpeg',
+  'image/jpg': 'jpeg',
+  'image/pjpeg': 'jpeg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+  'image/bmp': 'bmp',
+  'image/x-ms-bmp': 'bmp'
+};
+const LOGO_MAX = { width: 500, height: 300 };
+const DECIMAL_OPTIONS = [0, 1, 2, 3, 4, 5, 6];
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_IMAGE_BYTES } });
+const uploadImages = upload.fields([{ name: 'logo', maxCount: 1 }, { name: 'signature', maxCount: 1 }]);
+
+// Lee ancho y alto de una imagen PNG, GIF, BMP o JPEG a partir de su cabecera.
+function getImageSize(buf) {
+  if (buf.length >= 24 && buf.readUInt32BE(0) === 0x89504e47) {
+    return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  }
+  if (buf.length >= 10 && buf.toString('ascii', 0, 3) === 'GIF') {
+    return { width: buf.readUInt16LE(6), height: buf.readUInt16LE(8) };
+  }
+  if (buf.length >= 26 && buf.toString('ascii', 0, 2) === 'BM') {
+    return { width: Math.abs(buf.readInt32LE(18)), height: Math.abs(buf.readInt32LE(22)) };
+  }
+  if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 9 < buf.length) {
+      if (buf[offset] !== 0xff) { offset += 1; continue; }
+      const marker = buf[offset + 1];
+      const segmentLength = buf.readUInt16BE(offset + 2);
+      const isSof = marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
+      if (isSof) {
+        return { width: buf.readUInt16BE(offset + 7), height: buf.readUInt16BE(offset + 5) };
+      }
+      offset += 2 + segmentLength;
+    }
+  }
+  return null;
+}
+
+function validateImage(file, label, maxSize) {
+  if (!ALLOWED_MIME[file.mimetype]) {
+    return `${label}: formato no permitido. Usa jpg, jpeg, png, gif o bmp.`;
+  }
+  const size = getImageSize(file.buffer);
+  if (!size) {
+    return `${label}: no se pudo leer la imagen. Verifica que el archivo no esté dañado.`;
+  }
+  if (maxSize && (size.width > maxSize.width || size.height > maxSize.height)) {
+    return `${label}: la imagen mide ${size.width}x${size.height} px y el máximo permitido es ${maxSize.width}x${maxSize.height} px.`;
+  }
+  return null;
+}
+
+function nowEcuador() {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Guayaquil',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+    }).formatToParts(new Date()).map((p) => [p.type, p.value])
+  );
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
+}
+
+function cleanText(value) {
+  const trimmed = String(value ?? '').trim();
+  return trimmed || null;
+}
+
+async function getSettings() {
+  return db.prepare(`
+    SELECT id, ruc, business_name, trade_name, establishments, keeps_accounting, special_taxpayer,
+           large_taxpayer, exporter, exporter_type, rimpe, withholding_agent, city, phones, address,
+           decimals, notification_email, default_warranty, default_payment_terms, updated_at,
+           logo_data IS NOT NULL AS has_logo, signature_data IS NOT NULL AS has_signature
+    FROM company_settings WHERE id = 1
+  `).get();
+}
+
+function renderForm(res, settings, { error = null, saved = false } = {}) {
+  res.render('admin/company-settings', {
+    settings,
+    error,
+    saved,
+    decimalOptions: DECIMAL_OPTIONS,
+    canEdit: res.locals.hasPermission('config_empresa', 'modificar')
+  });
+}
+
+router.get('/', requirePermission('config_empresa', 'consultar'), asyncHandler(async (req, res) => {
+  renderForm(res, await getSettings(), { saved: req.query.saved === '1' });
+}));
+
+router.get('/logo', requirePermission('config_empresa', 'consultar'), asyncHandler(async (req, res) => {
+  const row = await db.prepare('SELECT logo_data, logo_mime FROM company_settings WHERE id = 1').get();
+  if (!row?.logo_data) return res.status(404).end();
+  res.setHeader('Content-Type', row.logo_mime || 'application/octet-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.send(row.logo_data);
+}));
+
+router.get('/firma', requirePermission('config_empresa', 'consultar'), asyncHandler(async (req, res) => {
+  const row = await db.prepare('SELECT signature_data, signature_mime FROM company_settings WHERE id = 1').get();
+  if (!row?.signature_data) return res.status(404).end();
+  res.setHeader('Content-Type', row.signature_mime || 'application/octet-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.send(row.signature_data);
+}));
+
+router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, next) => {
+  uploadImages(req, res, async (err) => {
+    if (!err) return next();
+    const current = await getSettings().catch(() => ({}));
+    const message = err.code === 'LIMIT_FILE_SIZE'
+      ? 'Cada imagen puede pesar como máximo 2 MB.'
+      : 'No se pudo recibir la imagen. Intenta nuevamente.';
+    renderForm(res, { ...current, ...req.body }, { error: message });
+  });
+}, asyncHandler(async (req, res) => {
+  const body = req.body;
+  const current = await getSettings();
+
+  const establishments = String(body.establishments || '').replace(/\s+/g, '');
+  const decimals = Number(body.decimals);
+  const exporter = body.exporter ? 1 : 0;
+
+  const values = {
+    ruc: cleanText(body.ruc),
+    business_name: cleanText(body.business_name),
+    trade_name: cleanText(body.trade_name),
+    establishments: establishments || null,
+    keeps_accounting: body.keeps_accounting === '1' ? 1 : 0,
+    special_taxpayer: body.special_taxpayer ? 1 : 0,
+    large_taxpayer: body.large_taxpayer ? 1 : 0,
+    exporter,
+    exporter_type: exporter ? (body.exporter_type === 'no_habitual' ? 'no_habitual' : 'habitual') : null,
+    rimpe: body.rimpe ? 1 : 0,
+    withholding_agent: body.withholding_agent ? 1 : 0,
+    city: cleanText(body.city),
+    phones: cleanText(body.phones),
+    address: cleanText(body.address),
+    decimals,
+    notification_email: cleanText(body.notification_email),
+    default_warranty: cleanText(body.default_warranty),
+    default_payment_terms: cleanText(body.default_payment_terms)
+  };
+
+  // Para volver a mostrar el formulario con lo que el usuario escribió si algo falla.
+  const formState = { ...current, ...values };
+  const fail = (message) => renderForm(res, formState, { error: message });
+
+  if (values.ruc && !/^\d{13}$/.test(values.ruc)) {
+    return fail('El RUC debe tener 13 dígitos numéricos.');
+  }
+  if (values.establishments && !/^\d{3}(,\d{3})*$/.test(values.establishments)) {
+    return fail('Número de Establecimientos: usa el formato 001,002,003 (tres dígitos separados por comas).');
+  }
+  if (!DECIMAL_OPTIONS.includes(decimals)) {
+    return fail('Selecciona un número de decimales válido.');
+  }
+  if (values.notification_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.notification_email)) {
+    return fail('El email de notificación no es válido.');
+  }
+
+  const logoFile = req.files?.logo?.[0];
+  const signatureFile = req.files?.signature?.[0];
+  if (logoFile) {
+    const logoError = validateImage(logoFile, 'Logo de la Empresa', LOGO_MAX);
+    if (logoError) return fail(logoError);
+  }
+  if (signatureFile) {
+    const signatureError = validateImage(signatureFile, 'Firma Proforma', null);
+    if (signatureError) return fail(signatureError);
+  }
+
+  await db.prepare(`
+    UPDATE company_settings
+    SET ruc = ?, business_name = ?, trade_name = ?, establishments = ?, keeps_accounting = ?,
+        special_taxpayer = ?, large_taxpayer = ?, exporter = ?, exporter_type = ?, rimpe = ?,
+        withholding_agent = ?, city = ?, phones = ?, address = ?, decimals = ?, notification_email = ?,
+        default_warranty = ?, default_payment_terms = ?, updated_at = ?
+    WHERE id = 1
+  `).run(
+    values.ruc, values.business_name, values.trade_name, values.establishments, values.keeps_accounting,
+    values.special_taxpayer, values.large_taxpayer, values.exporter, values.exporter_type, values.rimpe,
+    values.withholding_agent, values.city, values.phones, values.address, values.decimals, values.notification_email,
+    values.default_warranty, values.default_payment_terms, nowEcuador()
+  );
+
+  if (logoFile) {
+    await db.prepare('UPDATE company_settings SET logo_data = ?, logo_mime = ? WHERE id = 1').run(logoFile.buffer, logoFile.mimetype);
+  } else if (body.remove_logo) {
+    await db.prepare('UPDATE company_settings SET logo_data = NULL, logo_mime = NULL WHERE id = 1').run();
+  }
+
+  if (signatureFile) {
+    await db.prepare('UPDATE company_settings SET signature_data = ?, signature_mime = ? WHERE id = 1').run(signatureFile.buffer, signatureFile.mimetype);
+  } else if (body.remove_signature) {
+    await db.prepare('UPDATE company_settings SET signature_data = NULL, signature_mime = NULL WHERE id = 1').run();
+  }
+
+  await logActivity(req, 'Actualizó la configuración de la empresa');
+  res.redirect('/administracion/empresa?saved=1');
+}));
+
+export default router;

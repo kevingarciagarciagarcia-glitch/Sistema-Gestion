@@ -348,6 +348,37 @@ async function initSchema() {
   // Para bases ya existentes: movement_batches fue creada antes de que existiera load_type.
   await exec("ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS load_type TEXT CHECK (load_type IN ('materia_prima', 'terminado'))");
 
+  // Configuración de la empresa: un único registro (id = 1).
+  await exec(`
+    CREATE TABLE IF NOT EXISTS company_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      ruc TEXT,
+      business_name TEXT,
+      trade_name TEXT,
+      establishments TEXT,
+      keeps_accounting INTEGER NOT NULL DEFAULT 0,
+      special_taxpayer INTEGER NOT NULL DEFAULT 0,
+      large_taxpayer INTEGER NOT NULL DEFAULT 0,
+      exporter INTEGER NOT NULL DEFAULT 0,
+      exporter_type TEXT CHECK (exporter_type IN ('no_habitual', 'habitual')),
+      rimpe INTEGER NOT NULL DEFAULT 0,
+      withholding_agent INTEGER NOT NULL DEFAULT 0,
+      city TEXT,
+      phones TEXT,
+      address TEXT,
+      decimals INTEGER NOT NULL DEFAULT 2 CHECK (decimals BETWEEN 0 AND 6),
+      notification_email TEXT,
+      logo_data BYTEA,
+      logo_mime TEXT,
+      signature_data BYTEA,
+      signature_mime TEXT,
+      default_warranty TEXT,
+      default_payment_terms TEXT,
+      updated_at TEXT
+    )
+  `);
+  await exec('INSERT INTO company_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING');
+
   // Cliente y número de orden de pedido asociados a una hoja de movimiento.
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS client_name TEXT');
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS order_number TEXT');

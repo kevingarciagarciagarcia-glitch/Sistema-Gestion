@@ -66,12 +66,13 @@ export const MODULES = [
     key: 'administracion',
     label: 'Administración',
     icon: '🛡️',
-    description: 'Perfiles de usuario y permisos de acceso a los módulos.',
+    description: 'Perfiles de usuario, permisos de acceso y configuración de la empresa.',
     homeUrl: '/administracion/perfiles',
     windows: [
       { key: 'perfiles', label: 'Perfiles', url: '/administracion/perfiles', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'usuarios', label: 'Usuarios', url: '/administracion/usuarios', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
-      { key: 'actividad', label: 'Log de Actividades', url: '/administracion/actividad', actions: ['consultar'] }
+      { key: 'actividad', label: 'Log de Actividades', url: '/administracion/actividad', actions: ['consultar'] },
+      { key: 'config_empresa', label: 'Config. Empresa', url: '/administracion/empresa', actions: ['consultar', 'modificar'] }
     ]
   }
 ];

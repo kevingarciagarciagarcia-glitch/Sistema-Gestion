@@ -1,0 +1,255 @@
+<%- include('../partials/admin-header', { currentPage: 'config_empresa' }) %>
+
+<h1>Configuraciones de la Empresa</h1>
+
+<% if (error) { %>
+  <div class="alert error"><%= error %></div>
+<% } else if (saved) { %>
+  <div class="alert" style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534;">La configuración de la empresa se guardó correctamente.</div>
+<% } %>
+
+<% const s = settings || {}; %>
+<% const dis = canEdit ? '' : 'disabled'; %>
+
+<div class="card">
+  <form method="post" action="/administracion/empresa" enctype="multipart/form-data" id="company-form">
+    <div style="overflow-x: auto;">
+    <table class="company-table">
+      <thead>
+        <tr><th style="width: 34%;">Configuración</th><th>Descripción</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><label for="ruc">Ruc:</label></td>
+          <td><input type="text" id="ruc" name="ruc" maxlength="13" inputmode="numeric" placeholder="13 dígitos" value="<%= s.ruc || '' %>" <%= dis %>></td>
+        </tr>
+        <tr>
+          <td><label for="business_name">Razón social:</label></td>
+          <td><input type="text" id="business_name" name="business_name" value="<%= s.business_name || '' %>" <%= dis %>></td>
+        </tr>
+        <tr>
+          <td><label for="trade_name">Nombre comercial:</label></td>
+          <td><input type="text" id="trade_name" name="trade_name" value="<%= s.trade_name || '' %>" <%= dis %>></td>
+        </tr>
+        <tr>
+          <td>
+            <label for="establishments">Número de Establecimientos:</label>
+            <span class="hint hint-danger">(Formato válido: 001,002,003 etc.)</span>
+          </td>
+          <td><input type="text" id="establishments" name="establishments" class="short-input" placeholder="001" value="<%= s.establishments || '' %>" <%= dis %>></td>
+        </tr>
+        <tr>
+          <td><label for="keeps_accounting">Obligado a llevar contabilidad:</label></td>
+          <td>
+            <select id="keeps_accounting" name="keeps_accounting" class="short-input" <%= dis %>>
+              <option value="1" <%= s.keeps_accounting ? 'selected' : '' %>>SI</option>
+              <option value="0" <%= !s.keeps_accounting ? 'selected' : '' %>>NO</option>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td><label for="special_taxpayer">Contribuyente especial:</label></td>
+          <td><input type="checkbox" id="special_taxpayer" name="special_taxpayer" value="1" <%= s.special_taxpayer ? 'checked' : '' %> <%= dis %>></td>
+        </tr>
+        <tr>
+          <td><label for="large_taxpayer">Gran Contribuyente:</label></td>
+          <td><input type="checkbox" id="large_taxpayer" name="large_taxpayer" value="1" <%= s.large_taxpayer ? 'checked' : '' %> <%= dis %>></td>
+        </tr>
+        <tr>
+          <td><label for="exporter">Exportador:</label></td>
+          <td>
+            <div class="exporter-row">
+              <input type="checkbox" id="exporter" name="exporter" value="1" <%= s.exporter ? 'checked' : '' %> <%= dis %>>
+              <div class="exporter-types" id="exporter-types">
+                <label class="inline-option">
+                  <input type="radio" name="exporter_type" value="no_habitual" <%= s.exporter_type === 'no_habitual' ? 'checked' : '' %> <%= dis %>> No habitual
+                </label>
+                <label class="inline-option">
+                  <input type="radio" name="exporter_type" value="habitual" <%= s.exporter_type !== 'no_habitual' ? 'checked' : '' %> <%= dis %>> Habitual
+                </label>
+              </div>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td><label for="rimpe">Contribuyente Régimen RIMPE:</label></td>
+          <td><input type="checkbox" id="rimpe" name="rimpe" value="1" <%= s.rimpe ? 'checked' : '' %> <%= dis %>></td>
+        </tr>
+        <tr>
+          <td><label for="withholding_agent">Agente de retención:</label></td>
+          <td><input type="checkbox" id="withholding_agent" name="withholding_agent" value="1" <%= s.withholding_agent ? 'checked' : '' %> <%= dis %>></td>
+        </tr>
+        <tr>
+          <td><label for="city">Ciudad:</label></td>
+          <td><input type="text" id="city" name="city" value="<%= s.city || '' %>" <%= dis %>></td>
+        </tr>
+        <tr>
+          <td><label for="phones">Teléfonos:</label></td>
+          <td><input type="text" id="phones" name="phones" value="<%= s.phones || '' %>" <%= dis %>></td>
+        </tr>
+        <tr>
+          <td><label for="address">Dirección:</label></td>
+          <td><textarea id="address" name="address" rows="2" <%= dis %>><%= s.address || '' %></textarea></td>
+        </tr>
+        <tr>
+          <td><label for="decimals">Num. Decimales:</label></td>
+          <td>
+            <select id="decimals" name="decimals" class="short-input" <%= dis %>>
+              <% decimalOptions.forEach(n => { %>
+                <option value="<%= n %>" <%= Number(s.decimals ?? 2) === n ? 'selected' : '' %>><%= n %></option>
+              <% }) %>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td><label for="notification_email">Email Notificación:</label></td>
+          <td><input type="email" id="notification_email" name="notification_email" value="<%= s.notification_email || '' %>" <%= dis %>></td>
+        </tr>
+        <tr>
+          <td>
+            <label for="logo">Logo de la Empresa:</label>
+            <span class="hint">(Ancho y alto máximo: 500x300 px)</span>
+            <span class="hint"><strong>Formato permitido: jpg, jpeg, png, gif, bmp.</strong></span>
+          </td>
+          <td>
+            <% if (s.has_logo) { %>
+              <div class="image-preview"><img src="/administracion/empresa/logo?v=<%= encodeURIComponent(s.updated_at || '') %>" alt="Logo de la empresa"></div>
+            <% } %>
+            <% if (canEdit) { %>
+              <div class="file-picker">
+                <label class="file-picker-btn" for="logo">Seleccionar 📁</label>
+                <span class="file-picker-name" data-for="logo"><%= s.has_logo ? 'Imagen actual cargada' : 'Imagen no seleccionada' %></span>
+                <input type="file" id="logo" name="logo" accept=".jpg,.jpeg,.png,.gif,.bmp" data-max-width="500" data-max-height="300" hidden>
+              </div>
+              <% if (s.has_logo) { %>
+                <label class="inline-option remove-option"><input type="checkbox" name="remove_logo" value="1"> Quitar logo actual</label>
+              <% } %>
+            <% } else if (!s.has_logo) { %>
+              <span class="muted">Imagen no seleccionada</span>
+            <% } %>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <label for="signature">Firma Proforma:</label>
+            <span class="hint">(Ancho y alto recomendado: 110x35 px)</span>
+            <span class="hint"><strong>Formato permitido: jpg, jpeg, png, gif, bmp.</strong></span>
+          </td>
+          <td>
+            <% if (s.has_signature) { %>
+              <div class="image-preview"><img src="/administracion/empresa/firma?v=<%= encodeURIComponent(s.updated_at || '') %>" alt="Firma proforma"></div>
+            <% } %>
+            <% if (canEdit) { %>
+              <div class="file-picker">
+                <label class="file-picker-btn" for="signature">Seleccionar 📁</label>
+                <span class="file-picker-name" data-for="signature"><%= s.has_signature ? 'Imagen actual cargada' : 'Imagen no seleccionada' %></span>
+                <input type="file" id="signature" name="signature" accept=".jpg,.jpeg,.png,.gif,.bmp" hidden>
+              </div>
+              <% if (s.has_signature) { %>
+                <label class="inline-option remove-option"><input type="checkbox" name="remove_signature" value="1"> Quitar firma actual</label>
+              <% } %>
+            <% } else if (!s.has_signature) { %>
+              <span class="muted">Imagen no seleccionada</span>
+            <% } %>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <label for="default_warranty">Garantía:</label>
+            <span class="hint">Predeterminada en cotizaciones</span>
+          </td>
+          <td><input type="text" id="default_warranty" name="default_warranty" value="<%= s.default_warranty || '' %>" <%= dis %>></td>
+        </tr>
+        <tr>
+          <td>
+            <label for="default_payment_terms">Forma de Pago:</label>
+            <span class="hint">Predeterminada en cotizaciones</span>
+          </td>
+          <td><input type="text" id="default_payment_terms" name="default_payment_terms" value="<%= s.default_payment_terms || '' %>" <%= dis %>></td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+
+    <% if (canEdit) { %>
+      <div style="margin-top: 1.25rem;">
+        <button class="btn" type="submit">Guardar configuración</button>
+      </div>
+    <% } %>
+    <% if (s.updated_at) { %>
+      <p class="muted" style="font-size: 0.8rem; margin-top: 0.75rem;">Última actualización: <%= s.updated_at %></p>
+    <% } %>
+  </form>
+</div>
+
+<style>
+  .company-table { width: 100%; border-collapse: collapse; }
+  .company-table th { background: #f1f5f9; text-align: left; }
+  .company-table th, .company-table td { border: 1px solid var(--border); padding: 0.5rem 0.75rem; vertical-align: middle; }
+  .company-table td:first-child label { display: inline; color: inherit; font-weight: 600; font-size: 0.9rem; margin: 0; }
+  .company-table .hint { display: block; font-size: 0.8rem; color: var(--muted); margin-top: 0.15rem; }
+  .company-table .hint-danger { color: #9f1239; }
+  .company-table input[type="text"], .company-table input[type="email"], .company-table textarea { width: 100%; }
+  .company-table .short-input { max-width: 230px; }
+  .company-table input[type="checkbox"], .company-table input[type="radio"] { width: auto; }
+  .exporter-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .exporter-types { display: flex; gap: 1.25rem; }
+  .inline-option { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--text); font-size: 0.9rem; margin: 0; cursor: pointer; }
+  .remove-option { margin-top: 0.4rem; color: var(--danger); font-size: 0.85rem; }
+  .file-picker { display: flex; align-items: stretch; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .file-picker-btn { display: flex; align-items: center; padding: 0.55rem 1rem; color: var(--primary); font-weight: 600; border-right: 1px solid var(--border); cursor: pointer; margin: 0; font-size: 0.9rem; }
+  .file-picker-btn:hover { background: #f8fafc; }
+  .file-picker-name { display: flex; align-items: center; padding: 0.55rem 0.75rem; color: var(--muted); font-size: 0.9rem; }
+  .image-preview { margin-bottom: 0.5rem; }
+  .image-preview img { max-width: 250px; max-height: 150px; border: 1px solid var(--border); border-radius: 4px; padding: 4px; background: white; }
+</style>
+
+<script>
+  const exporterCheckbox = document.getElementById('exporter');
+  const exporterTypes = document.getElementById('exporter-types');
+  function toggleExporterTypes() {
+    exporterTypes.style.visibility = exporterCheckbox.checked ? 'visible' : 'hidden';
+  }
+  exporterCheckbox.addEventListener('change', toggleExporterTypes);
+  toggleExporterTypes();
+
+  const ALLOWED_EXT = ['jpg', 'jpeg', 'png', 'gif', 'bmp'];
+  document.querySelectorAll('.file-picker input[type="file"]').forEach((input) => {
+    const nameLabel = document.querySelector(`.file-picker-name[data-for="${input.id}"]`);
+    const defaultText = nameLabel.textContent;
+
+    input.addEventListener('change', () => {
+      const file = input.files[0];
+      if (!file) { nameLabel.textContent = defaultText; return; }
+
+      const ext = file.name.split('.').pop().toLowerCase();
+      if (!ALLOWED_EXT.includes(ext)) {
+        alert('Formato no permitido. Usa jpg, jpeg, png, gif o bmp.');
+        input.value = '';
+        nameLabel.textContent = defaultText;
+        return;
+      }
+
+      const maxW = Number(input.dataset.maxWidth) || 0;
+      const maxH = Number(input.dataset.maxHeight) || 0;
+      if (!maxW && !maxH) { nameLabel.textContent = file.name; return; }
+
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        if (img.naturalWidth > maxW || img.naturalHeight > maxH) {
+          alert(`La imagen mide ${img.naturalWidth}x${img.naturalHeight} px y el máximo permitido es ${maxW}x${maxH} px.`);
+          input.value = '';
+          nameLabel.textContent = defaultText;
+        } else {
+          nameLabel.textContent = file.name;
+        }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); nameLabel.textContent = file.name; };
+      img.src = url;
+    });
+  });
+</script>
+
+<%- include('../partials/footer') %>

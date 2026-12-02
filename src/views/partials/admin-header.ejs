@@ -34,6 +34,9 @@
         <% if (hasPermission('actividad', 'consultar')) { %>
           <a href="/administracion/actividad" class="<%= currentPage === 'actividad' ? 'active' : '' %>">Log de Actividades</a>
         <% } %>
+        <% if (hasPermission('config_empresa', 'consultar')) { %>
+          <a href="/administracion/empresa" class="<%= currentPage === 'config_empresa' ? 'active' : '' %>">Config. Empresa</a>
+        <% } %>
       </nav>
       <%- include('userbox') %>
     </aside>
