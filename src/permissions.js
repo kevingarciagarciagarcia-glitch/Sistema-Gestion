@@ -33,8 +33,8 @@ export const MODULES = [
   },
   {
     key: 'pedidos',
-    label: 'Pedidos',
-    icon: '🧾',
+    label: 'Ventas',
+    icon: '🛒',
     description: 'Órdenes de pedido de clientes y catálogo de vendedores.',
     homeUrl: '/pedidos',
     windows: [

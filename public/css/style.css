@@ -571,12 +571,21 @@ input:focus, select:focus, textarea:focus {
 }
 
 .module-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 1rem;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.module-heading {
+  text-align: center;
 }
 
 .module-card {
+  flex: 0 1 260px;
+  text-align: center;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 10px;
