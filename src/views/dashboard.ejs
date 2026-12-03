@@ -9,19 +9,35 @@
   </div>
   <div class="stat-card">
     <div class="label">Bajo stock</div>
-    <div class="value"><%= lowStock.length %></div>
+    <div class="value"><%= lowStockTotal %></div>
   </div>
 </div>
 
-<div class="card">
+<div class="card" id="alerta-stock">
   <h2 style="margin-top:0;">⚠ Alerta de bajo stock mínimo</h2>
+  <form class="search-box" method="get" action="/inventario#alerta-stock" style="margin-bottom: 1rem;">
+    <input type="hidden" name="desde" value="<%= rotation.fromDate %>">
+    <input type="hidden" name="hasta" value="<%= rotation.toDate %>">
+    <input type="text" class="search-main" name="q" placeholder="Buscar por nombre o SKU..." value="<%= lowStockFilters.q %>">
+    <div class="search-extra">
+      <input type="text" class="search-filter" name="medidas" placeholder="Medidas (20X30)" value="<%= lowStockFilters.medidas %>">
+      <input type="text" class="search-filter" name="color" placeholder="Color" value="<%= lowStockFilters.color %>">
+      <button class="btn secondary" type="submit">Buscar</button>
+      <% if (lowStockFiltered) { %>
+        <a class="btn secondary" href="/inventario?desde=<%= encodeURIComponent(rotation.fromDate) %>&hasta=<%= encodeURIComponent(rotation.toDate) %>#alerta-stock">Limpiar</a>
+      <% } %>
+    </div>
+  </form>
+  <% if (lowStockFiltered) { %>
+    <p class="muted" style="margin-top:0;">Mostrando <%= lowStock.length %> de <%= lowStockTotal %> productos con bajo stock.</p>
+  <% } %>
   <% if (lowStock.length === 0) { %>
-    <p class="empty">No hay productos por debajo del stock mínimo.</p>
+    <p class="empty"><%= lowStockFiltered ? 'Ningún producto con bajo stock coincide con la búsqueda.' : 'No hay productos por debajo del stock mínimo.' %></p>
   <% } else { %>
     <div class="scroll-box">
-      <table>
+      <table class="sortable-table">
         <thead>
-          <tr><th>SKU</th><th>Producto</th><th>Categoría</th><th>Medida</th><th>Color</th><th>Color Impresión</th><th>Stock actual</th><th>Mínimo</th><th>Déficit</th><th>Unidad</th><th>Severidad</th></tr>
+          <tr><th data-sort>SKU</th><th data-sort>Producto</th><th data-sort>Categoría</th><th data-sort>Medida</th><th data-sort>Color</th><th data-sort>Color Impresión</th><th data-sort>Stock actual</th><th data-sort>Mínimo</th><th data-sort>Déficit</th><th data-sort>Unidad</th><th data-sort>Severidad</th></tr>
         </thead>
         <tbody>
           <% lowStock.forEach(p => {
@@ -52,6 +68,9 @@
   <h2 style="margin-top:0;">🏭 Rotación de Producto Terminado</h2>
 
   <form method="get" action="/inventario" class="form-grid" style="margin-bottom: 1.25rem; align-items: end;">
+    <input type="hidden" name="q" value="<%= lowStockFilters.q %>">
+    <input type="hidden" name="medidas" value="<%= lowStockFilters.medidas %>">
+    <input type="hidden" name="color" value="<%= lowStockFilters.color %>">
     <div class="field" style="margin-bottom: 0;">
       <label for="desde">Desde</label>
       <input type="date" id="desde" name="desde" value="<%= rotation.fromDate %>">
@@ -222,5 +241,7 @@
 
   .rotation-qty { font-size: 0.85rem; font-weight: 600; white-space: nowrap; text-align: right; }
 </style>
+
+<script src="/js/table-sort.js"></script>
 
 <%- include('partials/footer') %>

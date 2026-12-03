@@ -40,6 +40,19 @@ router.get('/', requirePermission('dashboard', 'consultar'), asyncHandler(async 
     p.deficit = round2(p.min_stock - p.quantity);
   });
 
+  const lowStockFilters = {
+    q: req.query.q?.trim() || '',
+    medidas: req.query.medidas?.trim() || '',
+    color: req.query.color?.trim() || ''
+  };
+  const contains = (value, term) => String(value ?? '').toLowerCase().includes(term.toLowerCase());
+  const lowStockFiltered = lowStock.filter((p) => {
+    if (lowStockFilters.q && !contains(p.name, lowStockFilters.q) && !contains(p.sku, lowStockFilters.q)) return false;
+    if (lowStockFilters.medidas && !contains(`${p.width ?? ''}x${p.length ?? ''}`, lowStockFilters.medidas)) return false;
+    if (lowStockFilters.color && !contains(p.color, lowStockFilters.color)) return false;
+    return true;
+  });
+
   const { today, thirty_days_ago: thirtyDaysAgo } = await db.prepare(`
     SELECT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD') AS today,
            to_char((now() AT TIME ZONE 'America/Guayaquil') - interval '30 days', 'YYYY-MM-DD') AS thirty_days_ago
@@ -93,7 +106,10 @@ router.get('/', requirePermission('dashboard', 'consultar'), asyncHandler(async 
 
   res.render('dashboard', {
     totalTerminado: total_terminado,
-    lowStock,
+    lowStock: lowStockFiltered,
+    lowStockTotal: lowStock.length,
+    lowStockFilters,
+    lowStockFiltered: Boolean(lowStockFilters.q || lowStockFilters.medidas || lowStockFilters.color),
     rotation: { topMostOut, topLeastOut, maxMostOut, maxLeastOut, fromDate, toDate },
     recentMovements,
     colorHexByName: await getColorHexMap()
