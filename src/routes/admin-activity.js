@@ -14,24 +14,26 @@ router.get('/', requirePermission('actividad', 'consultar'), asyncHandler(async 
   const params = [];
 
   if (search) {
-    conditions.push('(username ILIKE ? OR description ILIKE ?)');
-    params.push(`%${search}%`, `%${search}%`);
+    conditions.push('(a.username ILIKE ? OR u.full_name ILIKE ? OR a.description ILIKE ?)');
+    params.push(`%${search}%`, `%${search}%`, `%${search}%`);
   }
   if (from) {
-    conditions.push('created_at >= ?');
+    conditions.push('a.created_at >= ?');
     params.push(`${from} 00:00:00`);
   }
   if (to) {
-    conditions.push('created_at <= ?');
+    conditions.push('a.created_at <= ?');
     params.push(`${to} 23:59:59`);
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
   const entries = await db.prepare(`
-    SELECT * FROM activity_log
+    SELECT a.*, COALESCE(NULLIF(TRIM(u.full_name), ''), a.username) AS display_name
+    FROM activity_log a
+    LEFT JOIN users u ON u.id = a.user_id
     ${where}
-    ORDER BY id DESC
+    ORDER BY a.id DESC
     LIMIT 300
   `).all(...params);
 
