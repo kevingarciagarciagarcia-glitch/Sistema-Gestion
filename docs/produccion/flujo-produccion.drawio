@@ -1,0 +1,211 @@
+<mxfile host="65bd71144e">
+    <diagram id="flujo" name="1. Flujo de trabajo">
+        <mxGraphModel dx="2298" dy="2302" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2400" pageHeight="1100" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="flujo-v1" parent="1" style="text;html=1;fontSize=20;align=left;verticalAlign=middle;" value="&lt;b&gt;Flujo: de la Orden de Pedido (Ventas) a las Órdenes de Producción&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="40" width="1200" y="-60" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v2" parent="1" style="swimlane;horizontal=0;html=1;startSize=40;fontSize=14;fontStyle=1;swimlaneLine=1;fillColor=#eff6ff;strokeColor=#2563eb;" value="Ventas" vertex="1">
+                    <mxGeometry height="200" width="2260" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v5" parent="flujo-v2" style="ellipse;whiteSpace=wrap;html=1;fillColor=#1e293b;fontColor=#ffffff;fontSize=11;" value="Inicio" vertex="1">
+                    <mxGeometry height="50" width="50" x="70" y="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v6" parent="flujo-v2" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;arcSize=12;fillColor=#dbeafe;strokeColor=#2563eb;" value="&lt;b&gt;Crear orden de pedido&lt;/b&gt;&lt;br&gt;cliente, fecha de pedido, fecha máx. de entrega, ítems (producto y total kg)" vertex="1">
+                    <mxGeometry height="100" width="210" x="160" y="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v21" parent="flujo-v2" style="shape=note;whiteSpace=wrap;html=1;size=14;fontSize=11;align=left;spacingLeft=8;spacingRight=6;fillColor=#fffbeb;strokeColor=#d97706;dashed=1;" value="&lt;b&gt;Impresión, Sellado, Troquelado y Sliter&lt;/b&gt; siguen el mismo flujo. Sus datos técnicos se definirán después." vertex="1">
+                    <mxGeometry height="80" width="300" x="1190" y="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v3" parent="1" style="swimlane;horizontal=0;html=1;startSize=40;fontSize=14;fontStyle=1;swimlaneLine=1;fillColor=#f0fdf4;strokeColor=#16a34a;" value="Jefe de Producción" vertex="1">
+                    <mxGeometry height="420" width="2260" y="200" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v8" parent="flujo-v3" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;arcSize=12;fillColor=#dcfce7;strokeColor=#16a34a;" value="&lt;b&gt;Abrir orden de pedido&lt;/b&gt;&lt;br&gt;desde el módulo Producción" vertex="1">
+                    <mxGeometry height="80" width="200" x="410" y="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v9" parent="flujo-v3" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;arcSize=12;fillColor=#dcfce7;strokeColor=#16a34a;" value="&lt;b&gt;Seleccionar los ítems&lt;/b&gt;&lt;br&gt;que se van a producir" vertex="1">
+                    <mxGeometry height="80" width="200" x="660" y="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v10" parent="flujo-v3" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;arcSize=12;fillColor=#dcfce7;strokeColor=#16a34a;" value="&lt;b&gt;Por cada ítem, marcar sus procesos&lt;/b&gt;&lt;br&gt;☐ Extrusión ☐ Impresión ☐ Sellado&lt;br&gt;☐ Troquelado ☐ Sliter" vertex="1">
+                    <mxGeometry height="100" width="230" x="910" y="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v13" parent="flujo-v3" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;arcSize=12;fillColor=#dcfce7;strokeColor=#16a34a;" value="&lt;b&gt;Llenar datos técnicos&lt;/b&gt;&lt;br&gt;de la orden de Extrusión" vertex="1">
+                    <mxGeometry height="80" width="230" x="1190" y="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v14" parent="flujo-v3" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;arcSize=12;fillColor=#dcfce7;strokeColor=#16a34a;" value="&lt;b&gt;Receta de material&lt;/b&gt;&lt;br&gt;marcar materiales e ingresar % de uso, marca y código" vertex="1">
+                    <mxGeometry height="90" width="230" x="1470" y="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v19" parent="flujo-v3" style="ellipse;whiteSpace=wrap;html=1;fillColor=#1e293b;fontColor=#ffffff;fontSize=11;strokeWidth=3;" value="Fin" vertex="1">
+                    <mxGeometry height="50" width="50" x="2075" y="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v22" parent="flujo-v3" style="shape=note;whiteSpace=wrap;html=1;size=14;fontSize=11;align=left;spacingLeft=8;spacingRight=6;fillColor=#fffbeb;strokeColor=#d97706;dashed=1;" value="&lt;b&gt;Bloqueo:&lt;/b&gt; una vez guardados los procesos del ítem, los no marcados quedan deshabilitados." vertex="1">
+                    <mxGeometry height="80" width="230" x="660" y="250" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v4" parent="1" style="swimlane;horizontal=0;html=1;startSize=40;fontSize=14;fontStyle=1;swimlaneLine=1;fillColor=#f8fafc;strokeColor=#475569;" value="Sistema" vertex="1">
+                    <mxGeometry height="380" width="2260" y="620" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v7" parent="flujo-v4" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;arcSize=12;fillColor=#f1f5f9;strokeColor=#475569;" value="&lt;b&gt;Guardar orden de pedido&lt;/b&gt;&lt;br&gt;sales_orders + sales_order_items" vertex="1">
+                    <mxGeometry height="80" width="200" x="165" y="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v11" parent="flujo-v4" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;arcSize=12;fillColor=#f1f5f9;strokeColor=#475569;" value="&lt;b&gt;Bloquear los procesos no marcados&lt;/b&gt;&lt;br&gt;del ítem (no se pueden crear órdenes de ellos)" vertex="1">
+                    <mxGeometry height="90" width="230" x="910" y="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v12" parent="flujo-v4" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;arcSize=12;fillColor=#f1f5f9;strokeColor=#475569;" value="&lt;b&gt;Crear una orden de producción por cada proceso marcado&lt;/b&gt;&lt;br&gt;y precargar los datos de la orden de pedido" vertex="1">
+                    <mxGeometry height="110" width="230" x="1190" y="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v15" parent="flujo-v4" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;arcSize=12;fillColor=#f1f5f9;strokeColor=#475569;" value="&lt;b&gt;Calcular kg por material&lt;/b&gt;&lt;br&gt;kg = kg a fabricar × % de uso" vertex="1">
+                    <mxGeometry height="90" width="230" x="1470" y="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v16" parent="flujo-v4" style="rhombus;whiteSpace=wrap;html=1;fontSize=12;fillColor=#ffffff;strokeColor=#475569;" value="¿La suma de los %&lt;br&gt;es 100 %?" vertex="1">
+                    <mxGeometry height="120" width="170" x="1760" y="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v17" parent="flujo-v4" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;arcSize=12;fillColor=#fee2e2;strokeColor=#dc2626;" value="&lt;b&gt;Avisar:&lt;/b&gt; falta (o sobra) X % para cumplir los kg a fabricar. No deja guardar." vertex="1">
+                    <mxGeometry height="80" width="220" x="1735" y="255" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v18" parent="flujo-v4" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;arcSize=12;fillColor=#fef9c3;strokeColor=#ca8a04;" value="&lt;b&gt;Guardar orden de Extrusión&lt;/b&gt;&lt;br&gt;estado: Pendiente" vertex="1">
+                    <mxGeometry height="90" width="200" x="2000" y="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-v20" parent="flujo-v4" style="shape=note;whiteSpace=wrap;html=1;size=14;fontSize=11;align=left;spacingLeft=8;spacingRight=6;fillColor=#fffbeb;strokeColor=#d97706;dashed=1;" value="&lt;b&gt;Datos que trae la orden de pedido&lt;/b&gt; (solo lectura):&lt;br&gt;N° orden de pedido, ítem, fecha de pedido, cliente, fecha máx. de entrega, producto, total de kg" vertex="1">
+                    <mxGeometry height="90" width="310" x="1150" y="205" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-e23" edge="1" parent="1" source="flujo-v5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;" target="flujo-v6" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-e24" edge="1" parent="1" source="flujo-v6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;" target="flujo-v7" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-e25" edge="1" parent="1" source="flujo-v7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;exitX=1;exitY=0.5;entryX=0.5;entryY=1;" target="flujo-v8" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-e26" edge="1" parent="1" source="flujo-v8" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;" target="flujo-v9" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-e27" edge="1" parent="1" source="flujo-v9" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;" target="flujo-v10" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-e28" edge="1" parent="1" source="flujo-v10" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;" target="flujo-v11" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-e29" edge="1" parent="1" source="flujo-v11" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;" target="flujo-v12" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-e30" edge="1" parent="1" source="flujo-v12" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;" target="flujo-v13" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-e31" edge="1" parent="1" source="flujo-v13" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;" target="flujo-v14" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-e32" edge="1" parent="1" source="flujo-v14" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;" target="flujo-v15" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-e33" edge="1" parent="1" source="flujo-v15" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;" target="flujo-v16" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-e34" edge="1" parent="1" source="flujo-v16" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;fontStyle=1;fontColor=#16a34a;" target="flujo-v18" value="Sí">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-e35" edge="1" parent="1" source="flujo-v16" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;fontStyle=1;fontColor=#dc2626;" target="flujo-v17" value="No">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="flujo-e36" edge="1" parent="1" source="flujo-v17" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;dashed=1;strokeColor=#dc2626;fontColor=#dc2626;exitX=1;exitY=0.5;entryX=1;entryY=0.5;" target="flujo-v14" value="Corregir %">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1975" y="915"/>
+                            <mxPoint x="1975" y="310"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="flujo-e37" edge="1" parent="1" source="flujo-v18" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;" target="flujo-v19" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="form" name="2. Orden de Extrusión (datos)">
+        <mxGraphModel dx="1367" dy="1815" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2400" pageHeight="1100" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="form-v1" parent="1" style="text;html=1;fontSize=20;align=left;verticalAlign=middle;" value="&lt;b&gt;Orden de Extrusión: qué datos llegan y cuáles se llenan&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="40" width="1000" y="-60" as="geometry"/>
+                </mxCell>
+                <mxCell id="form-v2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;arcSize=4;fillColor=#dbeafe;strokeColor=#2563eb;" value="&lt;b style=&#39;font-size:14px&#39;&gt;Datos de la orden de pedido&lt;/b&gt;&lt;br&gt;&lt;i&gt;Se precargan y no se editan&lt;/i&gt;&lt;br&gt;&lt;br&gt;• N° orden de pedido&lt;br&gt;• Ítem&lt;br&gt;• Fecha de pedido&lt;br&gt;• Cliente&lt;br&gt;• Fecha máx. de entrega&lt;br&gt;• Producto&lt;br&gt;• Total de kg" vertex="1">
+                    <mxGeometry height="215" width="300" as="geometry"/>
+                </mxCell>
+                <mxCell id="form-v3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;arcSize=4;fillColor=#dcfce7;strokeColor=#16a34a;" value="&lt;b style=&#39;font-size:14px&#39;&gt;Datos técnicos (Jefe de Producción)&lt;/b&gt;&lt;br&gt;&lt;br&gt;• Orden de Extrusión (N°)&lt;br&gt;• Fecha de orden de extrusión&lt;br&gt;• Descripción de producto&lt;br&gt;• Color&lt;br&gt;• Kg a fabricar&lt;br&gt;• Ancho del rollo&lt;br&gt;• Espesor&lt;br&gt;• FL (fuelle lateral)&lt;br&gt;• FS (fuelle superior)&lt;br&gt;• FF (fuelle fondo)&lt;br&gt;• Kg por parada&lt;br&gt;• Indicaciones" vertex="1">
+                    <mxGeometry height="295" width="300" x="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="form-v4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;arcSize=4;fillColor=#dcfce7;strokeColor=#16a34a;" value="&lt;b style=&#39;font-size:14px&#39;&gt;Tipos de aditivos&lt;/b&gt;&lt;br&gt;&lt;i&gt;Selección múltiple&lt;/i&gt;&lt;br&gt;&lt;br&gt;☐ UV&lt;br&gt;☐ OXO&lt;br&gt;☐ AB&lt;br&gt;☐ Tratado" vertex="1">
+                    <mxGeometry height="165" width="220" x="680" as="geometry"/>
+                </mxCell>
+                <mxCell id="form-v5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;arcSize=4;fillColor=#f1f5f9;strokeColor=#475569;" value="&lt;b style=&#39;font-size:14px&#39;&gt;Materiales disponibles para la receta&lt;/b&gt;&lt;br&gt;&lt;br&gt;Alta virgen · Baja virgen · Lineal virgen · Metaloceno · Peletizado · Chicle · Reprocesado · Fill1 · Carbonato · Pigmento · Antiblock" vertex="1">
+                    <mxGeometry height="105" width="380" x="940" as="geometry"/>
+                </mxCell>
+                <mxCell id="form-v6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;arcSize=4;fillColor=#ffffff;strokeColor=#475569;" value="&lt;b style=&#39;font-size:14px&#39;&gt;Receta de material&lt;/b&gt;  &lt;span style=&#39;color:#64748b&#39;&gt;(ejemplo con kg a fabricar = 1000)&lt;/span&gt;&lt;br&gt;&lt;br&gt;&lt;table style=&#39;border-collapse:collapse;font-size:12px&#39;&gt;&lt;tr&gt;&lt;th style=&#39;border:1px solid #94a3b8;padding:4px 8px;background:#e2e8f0&#39;&gt;Material&lt;/th&gt;&lt;th style=&#39;border:1px solid #94a3b8;padding:4px 8px;background:#e2e8f0&#39;&gt;% de uso&lt;/th&gt;&lt;th style=&#39;border:1px solid #94a3b8;padding:4px 8px;background:#e2e8f0&#39;&gt;Kg a usar (calculado)&lt;/th&gt;&lt;th style=&#39;border:1px solid #94a3b8;padding:4px 8px;background:#e2e8f0&#39;&gt;Marca&lt;/th&gt;&lt;th style=&#39;border:1px solid #94a3b8;padding:4px 8px;background:#e2e8f0&#39;&gt;Código&lt;/th&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px&#39;&gt;Alta virgen&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px;text-align:right&#39;&gt;40 %&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px;text-align:right&#39;&gt;400&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px&#39;&gt;Marca A&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px&#39;&gt;AV-01&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px&#39;&gt;Lineal virgen&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px;text-align:right&#39;&gt;30 %&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px;text-align:right&#39;&gt;300&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px&#39;&gt;Marca B&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px&#39;&gt;LV-07&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px&#39;&gt;Reprocesado&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px;text-align:right&#39;&gt;25 %&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px;text-align:right&#39;&gt;250&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px&#39;&gt;—&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px&#39;&gt;RP-02&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px&#39;&gt;Pigmento&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px;text-align:right&#39;&gt;5 %&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px;text-align:right&#39;&gt;50&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px&#39;&gt;Marca C&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px&#39;&gt;PG-11&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px&#39;&gt;&lt;b&gt;Total&lt;/b&gt;&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px;text-align:right&#39;&gt;&lt;b&gt;100 %&lt;/b&gt;&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px;text-align:right&#39;&gt;&lt;b&gt;1000&lt;/b&gt;&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px&#39;&gt;&lt;/td&gt;&lt;td style=&#39;border:1px solid #cbd5e1;padding:4px 8px&#39;&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" vertex="1">
+                    <mxGeometry height="215" width="640" y="335" as="geometry"/>
+                </mxCell>
+                <mxCell id="form-v7" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=14;fontSize=11;align=left;spacingLeft=8;spacingRight=6;fillColor=#fffbeb;strokeColor=#d97706;dashed=1;" value="&lt;b&gt;Reglas de la receta&lt;/b&gt;&lt;br&gt;&lt;br&gt;1. Al marcar un material se habilita su fila: % de uso, kg a usar, marca y código.&lt;br&gt;2. Kg a usar = kg a fabricar × % de uso ÷ 100. Se recalcula al cambiar el % o los kg a fabricar.&lt;br&gt;3. La suma de los % debe ser exactamente 100 %.&lt;br&gt;4. Si no suma 100 %, se avisa cuánto falta o sobra y no se permite guardar." vertex="1">
+                    <mxGeometry height="170" width="380" x="680" y="335" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="datos" name="3. Modelo de datos (propuesta)">
+        <mxGraphModel dx="1256" dy="1757" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2400" pageHeight="1100" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="datos-v1" parent="1" style="text;html=1;fontSize=20;align=left;verticalAlign=middle;" value="&lt;b&gt;Modelo de datos propuesto&lt;/b&gt;  &lt;span style=&#39;font-size:13px;color:#64748b&#39;&gt;(azul = tablas existentes, verde = tablas nuevas)&lt;/span&gt;" vertex="1">
+                    <mxGeometry height="40" width="1200" y="-60" as="geometry"/>
+                </mxCell>
+                <mxCell id="datos-v2" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;collapsible=0;html=1;fontSize=13;rounded=1;arcSize=6;fillColor=#dbeafe;strokeColor=#2563eb;" value="sales_orders (existente)" vertex="1">
+                    <mxGeometry height="150" width="230" as="geometry"/>
+                </mxCell>
+                <mxCell id="datos-v3" parent="datos-v2" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=11;whiteSpace=wrap;" value="&lt;b&gt;id&lt;/b&gt; PK&lt;br&gt;client / client_id&lt;br&gt;order_date&lt;br&gt;delivery_date&lt;br&gt;seller_id&lt;br&gt;…" vertex="1">
+                    <mxGeometry height="120" width="230" y="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="datos-v4" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;collapsible=0;html=1;fontSize=13;rounded=1;arcSize=6;fillColor=#dbeafe;strokeColor=#2563eb;" value="sales_order_items (existente)" vertex="1">
+                    <mxGeometry height="168" width="260" y="230" as="geometry"/>
+                </mxCell>
+                <mxCell id="datos-v5" parent="datos-v4" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=11;whiteSpace=wrap;" value="&lt;b&gt;id&lt;/b&gt; PK&lt;br&gt;order_id FK&lt;br&gt;item_number&lt;br&gt;product&lt;br&gt;color, width, length, thickness&lt;br&gt;total_kg&lt;br&gt;…" vertex="1">
+                    <mxGeometry height="138" width="260" y="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="datos-v6" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;collapsible=0;html=1;fontSize=13;rounded=1;arcSize=6;fillColor=#dcfce7;strokeColor=#16a34a;" value="production_orders (nueva)" vertex="1">
+                    <mxGeometry height="186" width="330" x="380" y="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="datos-v7" parent="datos-v6" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=11;whiteSpace=wrap;" value="&lt;b&gt;id&lt;/b&gt; PK&lt;br&gt;sales_order_id FK&lt;br&gt;sales_order_item_id FK&lt;br&gt;process: extrusion | impresion | sellado | troquelado | sliter&lt;br&gt;status: pendiente | en_proceso | terminada&lt;br&gt;created_by FK users&lt;br&gt;created_at&lt;br&gt;UNIQUE (sales_order_item_id, process)" vertex="1">
+                    <mxGeometry height="156" width="330" y="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="datos-v8" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;collapsible=0;html=1;fontSize=13;rounded=1;arcSize=6;fillColor=#dcfce7;strokeColor=#16a34a;" value="extrusion_orders (nueva)" vertex="1">
+                    <mxGeometry height="222" width="340" x="820" y="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="datos-v9" parent="datos-v8" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=11;whiteSpace=wrap;" value="&lt;b&gt;id&lt;/b&gt; PK&lt;br&gt;production_order_id FK (1 a 1)&lt;br&gt;extrusion_number, extrusion_date&lt;br&gt;product_description, color&lt;br&gt;kg_to_produce&lt;br&gt;roll_width, thickness&lt;br&gt;fuelle_lateral, fuelle_superior, fuelle_fondo&lt;br&gt;additive_uv, additive_oxo, additive_ab, additive_tratado&lt;br&gt;kg_per_stop&lt;br&gt;instructions" vertex="1">
+                    <mxGeometry height="192" width="340" y="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="datos-v10" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;collapsible=0;html=1;fontSize=13;rounded=1;arcSize=6;fillColor=#dcfce7;strokeColor=#16a34a;" value="extrusion_recipe_lines (nueva)" vertex="1">
+                    <mxGeometry height="186" width="340" x="820" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="datos-v11" parent="datos-v10" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=11;whiteSpace=wrap;" value="&lt;b&gt;id&lt;/b&gt; PK&lt;br&gt;extrusion_order_id FK&lt;br&gt;material (11 opciones)&lt;br&gt;percentage&lt;br&gt;kg (kg_to_produce × % ÷ 100)&lt;br&gt;brand&lt;br&gt;material_code&lt;br&gt;UNIQUE (extrusion_order_id, material)" vertex="1">
+                    <mxGeometry height="156" width="340" y="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="datos-v12" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=14;fontSize=11;align=left;spacingLeft=8;spacingRight=6;fillColor=#fffbeb;strokeColor=#d97706;dashed=1;" value="&lt;b&gt;Pendiente:&lt;/b&gt; tablas impresion_orders, sellado_orders, troquelado_orders y sliter_orders, con la misma relación 1 a 1 con production_orders, cuando se definan sus datos técnicos." vertex="1">
+                    <mxGeometry height="90" width="330" x="380" y="360" as="geometry"/>
+                </mxCell>
+                <mxCell id="datos-e13" edge="1" parent="1" source="datos-v2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;edgeStyle=entityRelationEdgeStyle;endArrow=ERmany;startArrow=ERmandOne;endFill=0;startFill=0;" target="datos-v4" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="datos-e14" edge="1" parent="1" source="datos-v4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;edgeStyle=entityRelationEdgeStyle;endArrow=ERmany;startArrow=ERmandOne;endFill=0;startFill=0;" target="datos-v6" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="datos-e15" edge="1" parent="1" source="datos-v6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;edgeStyle=entityRelationEdgeStyle;endArrow=ERzeroToOne;startArrow=ERmandOne;endFill=0;startFill=0;" target="datos-v8" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="datos-e16" edge="1" parent="1" source="datos-v8" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#475569;fontSize=11;edgeStyle=entityRelationEdgeStyle;endArrow=ERmany;startArrow=ERmandOne;endFill=0;startFill=0;exitX=1;exitY=0.8;entryX=1;entryY=0.2;" target="datos-v10" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>
