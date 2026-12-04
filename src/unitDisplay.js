@@ -101,3 +101,14 @@ export function kgMinimo(product) {
   const kg = (((w + f.lateral * 2) * (l + f.fondo + f.superior) * t) / 33) * (Number(product.min_stock) || 0);
   return round2(kg);
 }
+
+// Total Kg de un ítem de pedido:
+// (((ancho + (fuelle lateral * 2)) * (largo + fuelle fondo + fuelle superior) * espesor) / 33) * cantidad
+export function orderItemTotalKg(item) {
+  const f = fuelleMeasures(item);
+  const w = Number(item.width) || 0;
+  const l = Number(item.length) || 0;
+  const t = Number(item.thickness) || 0;
+  const kg = (((w + (f.lateral * 2)) * (l + f.fondo + f.superior) * t) / 33) * (Number(item.quantity) || 0);
+  return kg ? round2(kg) : null;
+}

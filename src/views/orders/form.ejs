@@ -483,7 +483,7 @@
         <td><input type="number" step="any" class="qty-input" name="items[${index}][quantity]" style="width: 80px;"></td>
         <td><input type="number" step="any" class="bundle-input" name="items[${index}][qty_per_bundle]" style="width: 80px;"></td>
         <td><input type="number" step="any" class="package-input" name="items[${index}][qty_per_package]" style="width: 80px;"></td>
-        <td><input type="number" step="any" class="kg-input" name="items[${index}][total_kg]" style="width: 80px;"></td>
+        <td><input type="number" step="any" class="kg-input" name="items[${index}][total_kg]" readonly tabindex="-1" title="Se calcula automáticamente" style="width: 80px; background: var(--bg); cursor: not-allowed;"></td>
         <td><input type="number" step="any" class="price-input" name="items[${index}][unit_price]" style="width: 90px;"></td>
         <td class="line-total">$0.00</td>
         <td><input type="text" class="observation-input" name="items[${index}][observation]" style="width: 150px;"></td>
@@ -520,7 +520,17 @@
     const length = parseFloat(row.querySelector('.length-input').value) || 0;
     const thickness = parseFloat(row.querySelector('.thickness-input').value) || 0;
     const qty = parseFloat(row.querySelector('.qty-input').value) || 0;
-    const kg = ((width * length * thickness) / 33) * qty;
+    // Fuelle según su tipo (sin fuelle = 0)
+    let lateral = 0, superior = 0, fondo = 0;
+    if (row.querySelector('.has-fuelle-input').value === '1') {
+      const type = row.querySelector('.fuelle-type-input').value;
+      const m1 = parseFloat(row.querySelector('.fuelle-measure-1-input').value) || 0;
+      const m2 = parseFloat(row.querySelector('.fuelle-measure-2-input').value) || 0;
+      if (type === 'lateral') lateral = m1;
+      else if (type === 'fondo') fondo = m1;
+      else if (type === 'superior_fondo') { superior = m1; fondo = m2; }
+    }
+    const kg = (((width + (lateral * 2)) * (length + fondo + superior) * thickness) / 33) * qty;
     row.querySelector('.kg-input').value = kg ? Math.round(kg * 100) / 100 : '';
   }
 

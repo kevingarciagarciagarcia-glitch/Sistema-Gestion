@@ -4,6 +4,7 @@ import { requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { getColorHexMap } from '../colorPalette.js';
+import { orderItemTotalKg } from '../unitDisplay.js';
 
 const router = Router();
 const ITEM_TYPES = ['rollo', 'funda', 'lamina'];
@@ -217,11 +218,12 @@ function parseOrderItems(body) {
       quantity,
       qty_per_bundle: raw.qty_per_bundle ? Number(raw.qty_per_bundle) : null,
       qty_per_package: raw.qty_per_package ? Number(raw.qty_per_package) : null,
-      total_kg: raw.total_kg ? Number(raw.total_kg) : null,
+      total_kg: null,
       unit_price: unitPrice,
       line_total: round(quantity * unitPrice),
       observation: raw.observation?.trim() || null
     });
+    items[items.length - 1].total_kg = orderItemTotalKg(items[items.length - 1]);
   }
 
   if (items.length === 0) {
