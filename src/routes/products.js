@@ -26,10 +26,11 @@ async function getCategoryOptions() {
 
   const options = [];
   topLevel.forEach((parent) => {
-    options.push({ id: parent.id, label: parent.name });
+    const terminado = parent.name === 'Producto Terminado';
+    options.push({ id: parent.id, label: parent.name, terminado });
     categories
       .filter((c) => c.parent_id === parent.id)
-      .forEach((sub) => options.push({ id: sub.id, label: `— ${sub.name}` }));
+      .forEach((sub) => options.push({ id: sub.id, label: `— ${sub.name}`, terminado }));
   });
   return options;
 }

@@ -88,7 +88,7 @@
         <select id="category_id" name="category_id">
           <option value="">Sin categoría</option>
           <% categoryOptions.forEach(c => { %>
-            <option value="<%= c.id %>" <%= (product?.category_id ?? preselectCategoryId) === c.id ? 'selected' : '' %>><%= c.label %></option>
+            <option value="<%= c.id %>" <%= c.terminado ? 'data-terminado=1' : '' %> <%= (product?.category_id ?? preselectCategoryId) === c.id ? 'selected' : '' %>><%= c.label %></option>
           <% }) %>
         </select>
       </div>
@@ -116,7 +116,36 @@
         <label for="description">Descripción</label>
         <input type="text" id="description" name="description" value="<%= product?.description || '' %>">
       </div>
+      <div class="field">
+        <label for="kg_minimos">Kg mínimos</label>
+        <input type="text" id="kg_minimos" value="" readonly disabled title="Se calcula automáticamente">
+      </div>
     </div>
+    <script>
+      (function () {
+        const num = (id) => Number(document.getElementById(id)?.value) || 0;
+        function calcKgMinimos() {
+          let lateral = 0, superior = 0, fondo = 0;
+          if (document.getElementById('has_fuelle')?.checked) {
+            const type = document.getElementById('fuelle_type')?.value;
+            const m1 = num('fuelle_measure_1');
+            const m2 = num('fuelle_measure_2');
+            if (type === 'lateral') lateral = m1;
+            else if (type === 'fondo') fondo = m1;
+            else if (type === 'superior_fondo') { superior = m1; fondo = m2; }
+          }
+          const kg = (((num('width') + lateral * 2) * (num('length') + fondo + superior) * num('thickness')) / 33) * num('min_stock');
+          document.getElementById('kg_minimos').value = Math.round(kg * 100) / 100;
+        }
+        document.addEventListener('DOMContentLoaded', () => {
+          ['min_stock', 'width', 'length', 'thickness', 'fuelle_measure_1', 'fuelle_measure_2']
+            .forEach((id) => document.getElementById(id)?.addEventListener('input', calcKgMinimos));
+          ['has_fuelle', 'fuelle_type']
+            .forEach((id) => document.getElementById(id)?.addEventListener('change', calcKgMinimos));
+          calcKgMinimos();
+        });
+      })();
+    </script>
 
     <h2 style="margin-top: 0.5rem;">Dimensiones</h2>
     <div class="form-grid" style="margin-bottom: 1.5rem;">
@@ -238,6 +267,9 @@
     <p class="muted" style="margin: -0.25rem 0 1rem;">
       Equivalencias de este producto con otras unidades (máximo 4). Ej: 1 Millar equivalen a 1000 Unidad.
     </p>
+    <p class="muted" id="kg-formula-hint" style="margin: -0.5rem 0 1rem; display: none;">
+      Producto Terminado: la línea 1 se calcula sola como 1 Millar = ((ancho + 2 × fuelle lateral) × (largo + fuelle superior + fuelle fondo) × espesor) / 33 Kg al cambiar las medidas o el fuelle.
+    </p>
 
     <% for (let i = 1; i <= 4; i++) { const c = conversions[i - 1]; %>
       <div class="conversion-row">
@@ -281,6 +313,71 @@
 
   baseUnitSelect.addEventListener('change', updateUnitSuffixes);
   updateUnitSuffixes();
+
+  // Producto Terminado: línea 1 de conversiones =
+  // 1 Millar -> ((ancho + 2 * fuelle lateral) * (largo + fuelle superior + fuelle fondo) * espesor) / 33 Kg
+  (function () {
+    const categorySelect = document.getElementById('category_id');
+    const hint = document.getElementById('kg-formula-hint');
+    const dims = ['width', 'length', 'thickness'].map((id) => document.getElementById(id));
+    const kgOption = Array.from(document.querySelectorAll('select[name="conv_unit_1"] option')).find((o) => o.textContent.trim() === 'Kilogramo');
+    const millarOption = Array.from(baseUnitSelect.options).find((o) => o.textContent.trim() === 'Millar');
+    if (!categorySelect || !kgOption || dims.some((d) => !d)) return;
+
+    const row = (i) => ({
+      base: document.querySelector(`[name="conv_base_${i}"]`),
+      qty: document.querySelector(`[name="conv_qty_${i}"]`),
+      unit: document.querySelector(`[name="conv_unit_${i}"]`)
+    });
+    const isTerminado = () => categorySelect.options[categorySelect.selectedIndex]?.dataset.terminado === '1';
+
+    function shiftDown() {
+      // Mueve las líneas 1..3 una posición hacia abajo si la línea 4 está libre.
+      const last = row(4);
+      if (last.unit.value || last.qty.value) return false;
+      for (let i = 4; i > 1; i--) {
+        const to = row(i), from = row(i - 1);
+        to.base.value = from.base.value; to.qty.value = from.qty.value; to.unit.value = from.unit.value;
+      }
+      return true;
+    }
+
+    function applyFormula() {
+      hint.style.display = isTerminado() ? '' : 'none';
+      if (!isTerminado()) return;
+      const [w, l, t] = dims.map((d) => Number(d.value));
+      if (!(w > 0 && l > 0 && t > 0)) return;
+      const fuelle = { lateral: 0, superior: 0, fondo: 0 };
+      const hasFuelleEl = document.getElementById('has_fuelle');
+      const fuelleTypeEl = document.getElementById('fuelle_type');
+      if (hasFuelleEl && hasFuelleEl.checked && fuelleTypeEl) {
+        const m1 = Number(document.getElementById('fuelle_measure_1')?.value) || 0;
+        const m2 = Number(document.getElementById('fuelle_measure_2')?.value) || 0;
+        if (fuelleTypeEl.value === 'lateral') fuelle.lateral = m1;
+        else if (fuelleTypeEl.value === 'fondo') fuelle.fondo = m1;
+        else if (fuelleTypeEl.value === 'superior_fondo') { fuelle.superior = m1; fuelle.fondo = m2; }
+      }
+      const kg = Math.round(((w + 2 * fuelle.lateral) * (l + fuelle.superior + fuelle.fondo) * t / 33) * 10000) / 10000;
+      const first = row(1);
+      const firstUsed = first.unit.value || first.qty.value;
+      if (firstUsed && first.unit.value !== kgOption.value) {
+        if (!shiftDown()) return;
+      }
+      first.base.value = 1;
+      first.unit.value = kgOption.value;
+      first.qty.value = kg;
+      if (millarOption && !baseUnitSelect.value) {
+        baseUnitSelect.value = millarOption.value;
+        updateUnitSuffixes();
+      }
+    }
+
+    dims.forEach((d) => d.addEventListener('input', applyFormula));
+    ['fuelle_measure_1', 'fuelle_measure_2'].forEach((id) => document.getElementById(id)?.addEventListener('input', applyFormula));
+    ['has_fuelle', 'fuelle_type'].forEach((id) => document.getElementById(id)?.addEventListener('change', applyFormula));
+    categorySelect.addEventListener('change', applyFormula);
+    hint.style.display = isTerminado() ? '' : 'none';
+  })();
 
   const COLORS = <%- JSON.stringify(colors) %>;
   const EXISTING_PRINTING_COLORS = <%- JSON.stringify(printingColors) %>;

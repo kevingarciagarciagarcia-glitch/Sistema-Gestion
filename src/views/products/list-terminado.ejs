@@ -49,7 +49,7 @@
           <th class="checkbox-col"><input type="checkbox" data-select-all></th>
           <th data-sort>SKU</th><th data-sort>Nombre</th>
           <th data-sort>Color</th><th data-sort title="Ancho">A</th><th data-sort title="Largo">L</th><th data-sort title="Espesor">E</th><th data-sort>Fuelle</th>
-          <th data-sort>Referencia</th><th data-sort>Colores de Impresión</th><th data-sort>Subcategoría</th><th data-sort>Unidad</th><th data-sort>Stock</th><th data-sort>Mínimo</th>
+          <th data-sort>Referencia</th><th data-sort>Colores de Impresión</th><th data-sort>Subcategoría</th><th data-sort>Unidad</th><th data-sort>Stock</th><th data-sort>Mínimo</th><th data-sort>Kg mínimo</th>
           <th></th>
         </tr>
       </thead>
@@ -82,6 +82,12 @@
               <% } %>
             </td>
             <td><%= p.min_stock %></td>
+            <td><%
+              const fl = p.has_fuelle && p.fuelle_type === 'lateral' ? Number(p.fuelle_measure_1) || 0 : 0;
+              const fs = p.has_fuelle && p.fuelle_type === 'superior_fondo' ? Number(p.fuelle_measure_1) || 0 : 0;
+              const ff = !p.has_fuelle ? 0 : p.fuelle_type === 'fondo' ? Number(p.fuelle_measure_1) || 0 : p.fuelle_type === 'superior_fondo' ? Number(p.fuelle_measure_2) || 0 : 0;
+              const kgMin = (((Number(p.width) || 0) + fl * 2) * ((Number(p.length) || 0) + ff + fs) * (Number(p.thickness) || 0) / 33) * (Number(p.min_stock) || 0);
+            %><%= Math.round(kgMin * 100) / 100 %></td>
             <td class="actions-cell">
               <a class="btn secondary" href="/inventario/productos/<%= p.id %>/edit">Editar</a>
               <form class="inline" method="post" action="/inventario/productos/<%= p.id %>/delete" onsubmit="return confirm('¿Eliminar este producto?');">

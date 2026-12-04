@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import db from './db/index.js';
+import { setKgConversionAsFirstLine } from './unitDisplay.js';
 
 const SI_NO = { si: 1, sí: 1, no: 0 };
 const PRINTING_TYPE_LABELS = { serigrafia: 'Serigrafía', flexografia: 'Flexografía' };
@@ -341,6 +342,9 @@ async function importProducts(buffer, fixedCategoryKey) {
       const productId = await insertProduct(common, extra);
       if (extra.printingColorNames && extra.printingColorNames.length > 0) {
         await saveProductPrintingColors(productId, extra.printingColorNames);
+      }
+      if (fixedCategoryKey === 'terminado') {
+        await setKgConversionAsFirstLine(db, productId, extra);
       }
       created += 1;
     } catch (err) {
