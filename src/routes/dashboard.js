@@ -3,6 +3,7 @@ import db from '../db/index.js';
 import { requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { getColorHexMap } from '../colorPalette.js';
+import { kgMinimo } from '../unitDisplay.js';
 
 const router = Router();
 
@@ -38,6 +39,7 @@ router.get('/', requirePermission('dashboard', 'consultar'), asyncHandler(async 
     p.quantity = round2(p.quantity);
     p.min_stock = round2(p.min_stock);
     p.deficit = round2(p.min_stock - p.quantity);
+    p.kg_minimo = kgMinimo(p);
   });
 
   const lowStockFilters = {

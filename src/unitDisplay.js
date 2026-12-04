@@ -91,3 +91,13 @@ export async function setKgConversionAsFirstLine(executor, productId, product) {
   }
   return true;
 }
+
+// Kg mínimos = (((ancho + fuelle lateral * 2) * (largo + fuelle fondo + fuelle superior) * espesor) / 33) * stock mínimo
+export function kgMinimo(product) {
+  const f = fuelleMeasures(product);
+  const w = Number(product.width) || 0;
+  const l = Number(product.length) || 0;
+  const t = Number(product.thickness) || 0;
+  const kg = (((w + f.lateral * 2) * (l + f.fondo + f.superior) * t) / 33) * (Number(product.min_stock) || 0);
+  return round2(kg);
+}

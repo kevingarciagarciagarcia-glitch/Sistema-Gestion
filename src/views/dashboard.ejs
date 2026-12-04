@@ -37,7 +37,7 @@
     <div class="scroll-box">
       <table class="sortable-table">
         <thead>
-          <tr><th data-sort>SKU</th><th data-sort>Producto</th><th data-sort>Categoría</th><th data-sort>Medida</th><th data-sort>Color</th><th data-sort>Color Impresión</th><th data-sort>Stock actual</th><th data-sort>Mínimo</th><th data-sort>Déficit</th><th data-sort>Unidad</th><th data-sort>Severidad</th></tr>
+          <tr><th data-sort>SKU</th><th data-sort>Producto</th><th data-sort>Categoría</th><th data-sort>Medida</th><th data-sort>Color</th><th data-sort>Color Impresión</th><th data-sort>Stock actual</th><th data-sort>Mínimo</th><th data-sort>Kg mínimo</th><th data-sort>Déficit</th><th data-sort>Unidad</th><th data-sort>Severidad</th></tr>
         </thead>
         <tbody>
           <% lowStock.forEach(p => {
@@ -53,6 +53,7 @@
               <td><%- include('partials/color-swatches', { colorText: p.has_printing ? p.printing_colors_text : '', colorHexByName }) %></td>
               <td><span class="badge <%= isCritical ? 'critical' : 'low' %>"><%= p.quantity %></span></td>
               <td><%= p.min_stock %></td>
+              <td><%= p.kg_minimo %></td>
               <td class="<%= isCritical ? 'deficit-critical' : 'deficit-low' %>"><%= p.deficit > 0 ? `-${p.deficit}` : 0 %></td>
               <td><%= p.unit_name || '—' %></td>
               <td><span class="badge <%= isCritical ? 'critical' : 'low' %>"><%= isCritical ? 'Crítico' : 'Bajo' %></span></td>
