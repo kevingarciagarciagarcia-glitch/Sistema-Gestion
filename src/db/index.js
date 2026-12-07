@@ -319,6 +319,113 @@ async function initSchema() {
     );
   `);
 
+  await exec(`
+    CREATE SEQUENCE IF NOT EXISTS production_extrusion_number_seq;
+    CREATE SEQUENCE IF NOT EXISTS production_impression_number_seq;
+    CREATE SEQUENCE IF NOT EXISTS production_sealing_number_seq;
+
+    CREATE TABLE IF NOT EXISTS production_item_plans (
+      id SERIAL PRIMARY KEY,
+      sales_order_item_id INTEGER NOT NULL UNIQUE REFERENCES sales_order_items(id) ON DELETE CASCADE,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+    );
+
+    CREATE TABLE IF NOT EXISTS production_orders (
+      id SERIAL PRIMARY KEY,
+      sales_order_item_id INTEGER REFERENCES sales_order_items(id) ON DELETE CASCADE,
+      process TEXT NOT NULL CHECK (process IN ('extrusion', 'impresion', 'sellado')),
+      sequence INTEGER NOT NULL CHECK (sequence BETWEEN 1 AND 3),
+      status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente', 'en_proceso', 'terminada')),
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS'),
+      UNIQUE (sales_order_item_id, process)
+    );
+
+    CREATE TABLE IF NOT EXISTS extrusion_orders (
+      id SERIAL PRIMARY KEY,
+      production_order_id INTEGER NOT NULL UNIQUE REFERENCES production_orders(id) ON DELETE CASCADE,
+      extrusion_number INTEGER NOT NULL UNIQUE DEFAULT nextval('production_extrusion_number_seq'),
+      extrusion_date TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD'),
+      product_description TEXT NOT NULL,
+      color TEXT,
+      kg_to_produce DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (kg_to_produce >= 0),
+      roll_width DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (roll_width >= 0),
+      roll_width_source TEXT NOT NULL DEFAULT 'ancho' CHECK (roll_width_source IN ('ancho', 'largo', 'manual')),
+      thickness DOUBLE PRECISION,
+      fuelle_lateral DOUBLE PRECISION NOT NULL DEFAULT 0,
+      fuelle_superior DOUBLE PRECISION NOT NULL DEFAULT 0,
+      fuelle_fondo DOUBLE PRECISION NOT NULL DEFAULT 0,
+      additive_uv INTEGER NOT NULL DEFAULT 0,
+      additive_oxo INTEGER NOT NULL DEFAULT 0,
+      additive_ab INTEGER NOT NULL DEFAULT 0,
+      additive_tratado INTEGER NOT NULL DEFAULT 0,
+      kg_per_stop DOUBLE PRECISION,
+      instructions TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS extrusion_recipe_lines (
+      id SERIAL PRIMARY KEY,
+      extrusion_order_id INTEGER NOT NULL REFERENCES extrusion_orders(id) ON DELETE CASCADE,
+      material TEXT NOT NULL,
+      percentage DOUBLE PRECISION NOT NULL CHECK (percentage > 0 AND percentage <= 100),
+      kg DOUBLE PRECISION NOT NULL CHECK (kg >= 0),
+      brand TEXT,
+      material_code TEXT,
+      UNIQUE (extrusion_order_id, material)
+    );
+
+    CREATE TABLE IF NOT EXISTS art_codes (
+      id SERIAL PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      reference TEXT NOT NULL,
+      measure TEXT,
+      printed_area TEXT,
+      sealing TEXT,
+      sides_to_print TEXT,
+      roller TEXT,
+      clises TEXT,
+      plate TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS impresion_orders (
+      id SERIAL PRIMARY KEY,
+      production_order_id INTEGER NOT NULL UNIQUE REFERENCES production_orders(id) ON DELETE CASCADE,
+      extrusion_order_id INTEGER NOT NULL REFERENCES extrusion_orders(id) ON DELETE CASCADE,
+      impresion_number INTEGER NOT NULL UNIQUE DEFAULT nextval('production_impression_number_seq'),
+      impresion_date TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD'),
+      art_code_id INTEGER REFERENCES art_codes(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sellado_orders (
+      id SERIAL PRIMARY KEY,
+      production_order_id INTEGER NOT NULL UNIQUE REFERENCES production_orders(id) ON DELETE CASCADE,
+      extrusion_order_id INTEGER REFERENCES extrusion_orders(id) ON DELETE SET NULL,
+      sellado_number INTEGER NOT NULL UNIQUE DEFAULT nextval('production_sealing_number_seq'),
+      sellado_date TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD'),
+      is_manual INTEGER NOT NULL DEFAULT 0,
+      manual_client TEXT,
+      manual_product TEXT,
+      manual_quantity DOUBLE PRECISION,
+      manual_qty_per_bundle DOUBLE PRECISION,
+      manual_qty_per_package DOUBLE PRECISION,
+      manual_roll_width DOUBLE PRECISION,
+      manual_thickness DOUBLE PRECISION,
+      manual_fuelle_lateral DOUBLE PRECISION NOT NULL DEFAULT 0,
+      manual_fuelle_superior DOUBLE PRECISION NOT NULL DEFAULT 0,
+      manual_fuelle_fondo DOUBLE PRECISION NOT NULL DEFAULT 0,
+      manual_total_kg DOUBLE PRECISION,
+      seal_type TEXT CHECK (seal_type IN ('lateral', 'fondo', 'solo_corte')),
+      sack_type TEXT CHECK (sack_type IN ('60x80', '60x90', '60x110')),
+      strokes_per_minute DOUBLE PRECISION,
+      observation TEXT
+    );
+  `);
+  await exec(`
+    ALTER TABLE sellado_orders ALTER COLUMN seal_type DROP NOT NULL;
+    ALTER TABLE sellado_orders ALTER COLUMN sack_type DROP NOT NULL;
+  `);
+
   // sales_orders se crea antes que people en este script, así que el vínculo
   // a la persona (cliente) se agrega aquí, de forma idempotente.
   await exec('ALTER TABLE sales_orders ADD COLUMN IF NOT EXISTS client_id INTEGER REFERENCES people(id) ON DELETE SET NULL');

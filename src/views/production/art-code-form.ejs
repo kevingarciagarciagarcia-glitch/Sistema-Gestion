@@ -1,0 +1,23 @@
+<%- include('../partials/production-header', { currentPage: 'art-codes' }) %>
+
+<h1><%= artCode ? 'Editar código de arte' : 'Nuevo código de arte' %></h1>
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<div class="card">
+  <form method="post" action="<%= artCode ? `/produccion/codigos-arte/${artCode.id}` : '/produccion/codigos-arte' %>">
+    <div class="form-grid">
+      <div class="field"><label for="code">Código</label><input id="code" name="code" value="<%= artCode?.code || '' %>" required></div>
+      <div class="field"><label for="reference">Referencia</label><input id="reference" name="reference" value="<%= artCode?.reference || '' %>" required></div>
+      <div class="field"><label for="measure">Medida</label><input id="measure" name="measure" value="<%= artCode?.measure || '' %>"></div>
+      <div class="field"><label for="printed_area">Área impresa</label><input id="printed_area" name="printed_area" value="<%= artCode?.printed_area || '' %>"></div>
+      <div class="field"><label for="sealing">Sellado</label><input id="sealing" name="sealing" value="<%= artCode?.sealing || '' %>"></div>
+      <div class="field"><label for="sides_to_print">Lados a imprimir</label><input id="sides_to_print" name="sides_to_print" value="<%= artCode?.sides_to_print || '' %>"></div>
+      <div class="field"><label for="roller">Rodillo</label><input id="roller" name="roller" value="<%= artCode?.roller || '' %>"></div>
+      <div class="field"><label for="clises">Clises</label><input id="clises" name="clises" value="<%= artCode?.clises || '' %>"></div>
+      <div class="field"><label for="plate">Plancha</label><input id="plate" name="plate" value="<%= artCode?.plate || '' %>"></div>
+    </div>
+    <button class="btn" type="submit">Guardar</button>
+    <a class="btn secondary" href="/produccion/codigos-arte">Cancelar</a>
+  </form>
+</div>
+
+<%- include('../partials/footer') %>

@@ -43,6 +43,17 @@ export const MODULES = [
     ]
   },
   {
+    key: 'produccion',
+    label: 'Producción',
+    icon: '🏭',
+    description: 'Órdenes de Extrusión, Impresión y Sellado vinculadas a pedidos.',
+    homeUrl: '/produccion',
+    windows: [
+      { key: 'ordenes_produccion', label: 'Órdenes de Producción', url: '/produccion', actions: ['consultar', 'agregar', 'modificar'] },
+      { key: 'codigos_arte', label: 'Códigos de Arte', url: '/produccion/codigos-arte', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] }
+    ]
+  },
+  {
     key: 'logistica',
     label: 'Logística',
     icon: '🚚',

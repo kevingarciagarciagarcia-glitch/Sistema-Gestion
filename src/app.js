@@ -27,6 +27,7 @@ import ordersRouter from './routes/orders.js';
 import logisticsRouter from './routes/logistics.js';
 import sellersRouter from './routes/sellers.js';
 import peopleRouter from './routes/people.js';
+import productionRouter from './routes/production.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -73,6 +74,7 @@ app.use('/administracion/actividad', requireAuth, adminActivityRouter);
 app.use('/administracion/empresa', requireAuth, adminCompanyRouter);
 app.use('/pedidos/vendedores', requireAuth, sellersRouter);
 app.use('/pedidos', requireAuth, ordersRouter);
+app.use('/produccion', requireAuth, productionRouter);
 app.use('/logistica', requireAuth, logisticsRouter);
 app.use('/personas', requireAuth, peopleRouter);
 

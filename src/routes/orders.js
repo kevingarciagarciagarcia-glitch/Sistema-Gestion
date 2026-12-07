@@ -171,6 +171,16 @@ async function getOrderOr404(id) {
   return order;
 }
 
+async function orderHasProductionPlan(orderId) {
+  const result = await db.prepare(`
+    SELECT COUNT(*) AS count
+    FROM production_item_plans plan
+    JOIN sales_order_items item ON item.id = plan.sales_order_item_id
+    WHERE item.order_id = ?
+  `).get(orderId);
+  return Number(result.count) > 0;
+}
+
 function round(num) {
   return Math.round(num * 100) / 100;
 }
@@ -257,10 +267,12 @@ async function saveOrderItems(orderId, items) {
 router.get('/', requirePermission('ordenes', 'consultar'), asyncHandler(async (req, res) => {
   const search = req.query.q?.trim() || '';
   const orders = await db.prepare(`
-    SELECT o.*, s.name AS seller_name, COALESCE(SUM(i.line_total), 0) AS subtotal
+    SELECT o.*, s.name AS seller_name, COALESCE(SUM(i.line_total), 0) AS subtotal,
+      COUNT(DISTINCT plan.id) > 0 AS has_production_plan
     FROM sales_orders o
     LEFT JOIN sellers s ON s.id = o.seller_id
     LEFT JOIN sales_order_items i ON i.order_id = o.id
+    LEFT JOIN production_item_plans plan ON plan.sales_order_item_id = i.id
     WHERE o.client ILIKE ? OR o.proforma_number ILIKE ?
     GROUP BY o.id, s.name
     ORDER BY o.id DESC
@@ -325,6 +337,9 @@ router.post('/', requirePermission('ordenes', 'agregar'), asyncHandler(async (re
 }));
 
 router.get('/:id/edit', requirePermission('ordenes', 'modificar'), asyncHandler(async (req, res) => {
+  if (await orderHasProductionPlan(req.params.id)) {
+    return res.redirect(`/pedidos?error=${encodeURIComponent('No se puede editar un pedido que ya tiene procesos de producción definidos')}`);
+  }
   const order = await getOrderOr404(req.params.id);
   if (!order) return res.redirect('/pedidos');
 
@@ -339,6 +354,9 @@ router.get('/:id/edit', requirePermission('ordenes', 'modificar'), asyncHandler(
 }));
 
 router.post('/:id', requirePermission('ordenes', 'modificar'), asyncHandler(async (req, res) => {
+  if (await orderHasProductionPlan(req.params.id)) {
+    return res.redirect(`/pedidos?error=${encodeURIComponent('No se puede editar un pedido que ya tiene procesos de producción definidos')}`);
+  }
   const { client, client_id, proforma_number, order_date, delivery_date, city, branch, seller_id } = req.body;
 
   if (!client?.trim() || !seller_id) {
@@ -372,6 +390,9 @@ router.post('/:id', requirePermission('ordenes', 'modificar'), asyncHandler(asyn
 }));
 
 router.post('/:id/delete', requirePermission('ordenes', 'eliminar'), asyncHandler(async (req, res) => {
+  if (await orderHasProductionPlan(req.params.id)) {
+    return res.redirect(`/pedidos?error=${encodeURIComponent('No se puede eliminar un pedido que ya tiene procesos de producción definidos')}`);
+  }
   const order = await db.prepare('SELECT * FROM sales_orders WHERE id = ?').get(req.params.id);
   await db.prepare('DELETE FROM sales_orders WHERE id = ?').run(req.params.id);
   await logActivity(req, `Eliminó la orden de pedido #${req.params.id}${order ? ` ("${order.client}")` : ''}`);
@@ -384,8 +405,9 @@ router.get('/:id', requirePermission('ordenes', 'consultar'), asyncHandler(async
 
   const seller = order.seller_id ? await db.prepare('SELECT * FROM sellers WHERE id = ?').get(order.seller_id) : null;
   const colorHexByName = await getColorHexMap();
+  const isProductionLocked = await orderHasProductionPlan(order.id);
   order.items.forEach((it) => { it.characteristicsDetail = buildCharacteristicsDetail(it, colorHexByName); });
-  res.render('orders/view', { order, seller, colorHexByName });
+  res.render('orders/view', { order, seller, colorHexByName, isProductionLocked });
 }));
 
 export default router;

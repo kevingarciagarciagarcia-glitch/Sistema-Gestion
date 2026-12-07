@@ -40,10 +40,14 @@
             <td>$<%= o.subtotal.toFixed(2) %></td>
             <td class="actions-cell no-toggle">
               <a class="btn secondary" href="/pedidos/<%= o.id %>">Ver</a>
-              <a class="btn secondary" href="/pedidos/<%= o.id %>/edit">Editar</a>
-              <form class="inline" method="post" action="/pedidos/<%= o.id %>/delete" onsubmit="return confirm('¿Eliminar esta orden de pedido?');">
-                <button class="btn danger" type="submit">Eliminar</button>
-              </form>
+              <% if (!o.has_production_plan) { %>
+                <a class="btn secondary" href="/pedidos/<%= o.id %>/edit">Editar</a>
+                <form class="inline" method="post" action="/pedidos/<%= o.id %>/delete" onsubmit="return confirm('¿Eliminar esta orden de pedido?');">
+                  <button class="btn danger" type="submit">Eliminar</button>
+                </form>
+              <% } else { %>
+                <span class="badge">En producción</span>
+              <% } %>
             </td>
           </tr>
           <tr class="batch-detail-row" style="display: none;">

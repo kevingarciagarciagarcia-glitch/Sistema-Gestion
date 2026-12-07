@@ -1,0 +1,237 @@
+<%- include('../partials/production-header', { currentPage: order.process }) %>
+
+<div class="toolbar">
+  <h1 style="margin: 0;">
+    Orden de <%= order.process === 'extrusion' ? 'Extrusión' : order.process === 'impresion' ? 'Impresión' : 'Sellado' %>
+    · <%= order.process === 'extrusion' ? 'OE-' : order.process === 'impresion' ? 'OI-' : 'OS-' %><%= String(order.extrusion_number || order.impresion_number || order.sellado_number || '').padStart(5, '0') %>
+  </h1>
+  <a class="btn secondary" href="/produccion/<%= order.process %>">Volver</a>
+</div>
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+
+<% if (!order.is_manual) { %>
+  <div class="card" style="margin-bottom: 1rem;">
+    <h2 style="margin-top: 0;">Datos del pedido</h2>
+    <div class="form-grid">
+      <div><span class="muted">N° de pedido</span><br><strong>OP-<%= order.sales_order_id %></strong></div>
+      <div><span class="muted">Ítem</span><br><strong><%= order.item_number %></strong></div>
+      <div><span class="muted">Fecha de pedido</span><br><strong><%= order.order_date || '—' %></strong></div>
+      <div><span class="muted">Cliente</span><br><strong><%= order.client %></strong></div>
+      <div><span class="muted">Entrega máxima</span><br><strong><%= order.delivery_date || '—' %></strong></div>
+      <div><span class="muted">Producto</span><br><strong><%= order.product %></strong></div>
+      <div><span class="muted">Color</span><br><strong><%= order.item_color || '—' %></strong></div>
+      <% if (order.process === 'impresion') { %>
+        <div><span class="muted">Referencia de impresión</span><br><strong><%= order.printing_reference || '—' %></strong></div>
+      <% } %>
+      <% if (order.process === 'sellado') { %>
+        <div><span class="muted">Cantidad (millares)</span><br><strong><%= order.quantity ?? '—' %></strong></div>
+        <div><span class="muted">Fundas por bulto</span><br><strong><%= order.qty_per_bundle ?? '—' %></strong></div>
+        <div><span class="muted">Fundas por paquete</span><br><strong><%= order.qty_per_package ?? '—' %></strong></div>
+      <% } %>
+    </div>
+  </div>
+<% } %>
+
+<div class="card">
+  <form method="post" action="/produccion/ordenes/<%= order.production_id %>">
+    <div class="form-grid" style="margin-bottom: 1rem;">
+      <div><span class="muted">Fecha de la orden</span><br><strong><%= order.extrusion_date || order.impresion_date || order.sellado_date %></strong></div>
+      <div class="field">
+        <label for="status">Estado</label>
+        <select id="status" name="status" <%= canModify ? '' : 'disabled' %>>
+          <% statuses.forEach((status) => { %><option value="<%= status %>" <%= order.status === status ? 'selected' : '' %>><%= statusLabels[status] %></option><% }) %>
+        </select>
+      </div>
+    </div>
+
+    <% if (order.process === 'extrusion') { %>
+      <h2>Datos de Extrusión</h2>
+      <div class="form-grid">
+        <div class="field"><label>Descripción del producto</label><input value="<%= order.product_description %>" readonly></div>
+        <div class="field"><label>Color</label><input value="<%= order.color || '' %>" readonly></div>
+        <div class="field"><label for="kg_to_produce">Kg a fabricar</label><input id="kg_to_produce" name="kg_to_produce" type="number" min="0.01" step="any" value="<%= order.kg_to_produce %>" <%= canModify ? '' : 'disabled' %> required></div>
+        <div class="field">
+          <label for="roll_width_source">Origen del ancho del rollo</label>
+          <select id="roll_width_source" name="roll_width_source" data-width="<%= order.item_width || '' %>" data-length="<%= order.item_length || '' %>" <%= canModify ? '' : 'disabled' %>>
+            <option value="ancho" <%= order.roll_width_source === 'ancho' ? 'selected' : '' %>>Ancho del pedido</option>
+            <option value="largo" <%= order.roll_width_source === 'largo' ? 'selected' : '' %>>Largo del pedido</option>
+            <option value="manual" <%= order.roll_width_source === 'manual' ? 'selected' : '' %>>Ingresar manualmente</option>
+          </select>
+        </div>
+        <div class="field"><label for="roll_width">Ancho del rollo</label><input id="roll_width" name="roll_width" type="number" min="0.01" step="any" value="<%= order.roll_width %>" <%= canModify ? '' : 'disabled' %> required></div>
+        <div class="field"><label>Espesor</label><input value="<%= order.thickness ?? '' %>" readonly></div>
+        <div class="field"><label>Fuelle lateral (FL)</label><input value="<%= order.fuelle_lateral %>" readonly></div>
+        <div class="field"><label>Fuelle superior (FS)</label><input value="<%= order.fuelle_superior %>" readonly></div>
+        <div class="field"><label>Fuelle fondo (FF)</label><input value="<%= order.fuelle_fondo %>" readonly></div>
+        <div class="field"><label for="kg_per_stop">Kg por parada</label><input id="kg_per_stop" name="kg_per_stop" type="number" min="0" step="any" value="<%= order.kg_per_stop ?? '' %>" <%= canModify ? '' : 'disabled' %>></div>
+      </div>
+
+      <h2>Aditivos</h2>
+      <div class="form-grid">
+        <% [['additive_uv', 'UV'], ['additive_oxo', 'OXO'], ['additive_ab', 'AB'], ['additive_tratado', 'Tratado']].forEach(([name, label]) => { %>
+          <label style="display: flex; gap: 0.5rem; align-items: center;"><input type="checkbox" name="<%= name %>" value="1" <%= order[name] ? 'checked' : '' %> <%= canModify ? '' : 'disabled' %>><%= label %></label>
+        <% }) %>
+      </div>
+
+      <h2>Receta de material</h2>
+      <p class="muted">La suma de los porcentajes debe ser exactamente 100 %. Los kg por material se calculan sobre los kg a fabricar.</p>
+      <div style="overflow-x: auto;">
+        <table>
+          <thead><tr><th>Usar</th><th>Material</th><th>% de uso</th><th>Kg a usar</th><th>Marca</th><th>Código</th></tr></thead>
+          <tbody>
+            <% materials.forEach((material, index) => {
+              const line = recipeLines.find((candidate) => candidate.material === material.key);
+            %>
+              <tr data-recipe-row>
+                <td><input type="checkbox" name="recipe[<%= index %>][enabled]" value="1" data-recipe-enabled <%= line ? 'checked' : '' %> <%= canModify ? '' : 'disabled' %>></td>
+                <td><%= material.label %><input type="hidden" name="recipe[<%= index %>][material]" value="<%= material.key %>"></td>
+                <td><input class="recipe-percentage" name="recipe[<%= index %>][percentage]" type="number" min="0.01" max="100" step="any" value="<%= line?.percentage ?? '' %>" <%= line && canModify ? '' : 'disabled' %>></td>
+                <td><output data-recipe-kg><%= line?.kg ?? '—' %></output></td>
+                <td><input name="recipe[<%= index %>][brand]" value="<%= line?.brand || '' %>" <%= line && canModify ? '' : 'disabled' %>></td>
+                <td><input name="recipe[<%= index %>][material_code]" value="<%= line?.material_code || '' %>" <%= line && canModify ? '' : 'disabled' %>></td>
+              </tr>
+            <% }) %>
+          </tbody>
+          <tfoot><tr><th colspan="2">Total</th><th><output id="recipe-total">0</output>%</th><th colspan="3"><span id="recipe-message" class="muted"></span></th></tr></tfoot>
+        </table>
+      </div>
+      <div class="field" style="margin-top: 1rem;"><label for="instructions">Indicaciones</label><textarea id="instructions" name="instructions" rows="3" <%= canModify ? '' : 'disabled' %>><%= order.instructions || '' %></textarea></div>
+
+    <% } else if (order.process === 'impresion') { %>
+      <h2>Datos de Impresión</h2>
+      <div class="form-grid">
+        <div><span class="muted">N° de Extrusión</span><br><strong>OE-<%= String(order.source_extrusion_number || '').padStart(5, '0') %></strong></div>
+        <div><span class="muted">Kg a fabricar</span><br><strong><%= order.source_kg_to_produce ?? '—' %> kg</strong></div>
+        <div><span class="muted">Medida del rollo (ancho + FL + FF + FS × espesor)</span><br><strong><%= rollMeasure %></strong></div>
+        <div class="field">
+          <label for="art_code_id">Código de arte</label>
+          <select id="art_code_id" name="art_code_id" required <%= canModify ? '' : 'disabled' %>>
+            <option value="">Selecciona un código</option>
+            <% artCodes.forEach((code) => { %>
+              <option value="<%= code.id %>" data-reference="<%= code.reference %>" <%= Number(order.art_code_id) === code.id ? 'selected' : '' %>><%= code.code %> · <%= code.reference %></option>
+            <% }) %>
+          </select>
+          <% if (artCodes.length === 0 && hasPermission('codigos_arte', 'agregar')) { %>
+            <a href="/produccion/codigos-arte/new">Crear el primer código de arte</a>
+          <% } %>
+        </div>
+      </div>
+      <div class="card" style="margin-top: 1rem; background: var(--bg);">
+        <h3 style="margin-top: 0;">Datos del código de arte</h3>
+        <div class="form-grid">
+          <% [['Referencia', 'art_reference'], ['Medida', 'art_measure'], ['Área impresa', 'printed_area'], ['Sellado', 'art_sealing'], ['Lados a imprimir', 'sides_to_print'], ['Rodillo', 'roller'], ['Clises', 'clises'], ['Plancha', 'plate']].forEach(([label, field]) => { %>
+            <div><span class="muted"><%= label %></span><br><strong data-art-field="<%= field %>"><%= order[field] || '—' %></strong></div>
+          <% }) %>
+        </div>
+      </div>
+
+    <% } else if (order.is_manual) { %>
+      <h2>Datos manuales de Sellado</h2>
+      <div class="form-grid">
+        <div class="field"><label for="manual_client">Cliente</label><input id="manual_client" name="manual_client" value="<%= order.manual_client || '' %>" required <%= canModify ? '' : 'disabled' %>></div>
+        <div class="field"><label for="manual_product">Producto</label><input id="manual_product" name="manual_product" value="<%= order.manual_product || '' %>" required <%= canModify ? '' : 'disabled' %>></div>
+        <div class="field"><label for="manual_quantity">Cantidad (millares)</label><input id="manual_quantity" name="manual_quantity" type="number" min="0.01" step="any" value="<%= order.manual_quantity ?? '' %>" required <%= canModify ? '' : 'disabled' %>></div>
+        <div class="field"><label for="manual_total_kg">Kg a procesar</label><input id="manual_total_kg" name="manual_total_kg" type="number" min="0" step="any" value="<%= order.manual_total_kg ?? '' %>" <%= canModify ? '' : 'disabled' %>></div>
+        <div class="field"><label for="manual_qty_per_bundle">Fundas por bulto</label><input id="manual_qty_per_bundle" name="manual_qty_per_bundle" type="number" min="0" step="any" value="<%= order.manual_qty_per_bundle ?? '' %>" <%= canModify ? '' : 'disabled' %>></div>
+        <div class="field"><label for="manual_qty_per_package">Fundas por paquete</label><input id="manual_qty_per_package" name="manual_qty_per_package" type="number" min="0" step="any" value="<%= order.manual_qty_per_package ?? '' %>" <%= canModify ? '' : 'disabled' %>></div>
+        <div class="field"><label for="manual_roll_width">Ancho del rollo</label><input id="manual_roll_width" name="manual_roll_width" type="number" min="0" step="any" value="<%= order.manual_roll_width ?? '' %>" <%= canModify ? '' : 'disabled' %>></div>
+        <div class="field"><label for="manual_thickness">Espesor</label><input id="manual_thickness" name="manual_thickness" type="number" min="0" step="any" value="<%= order.manual_thickness ?? '' %>" <%= canModify ? '' : 'disabled' %>></div>
+        <div class="field"><label for="manual_fuelle_lateral">Fuelle lateral (FL)</label><input id="manual_fuelle_lateral" name="manual_fuelle_lateral" type="number" min="0" step="any" value="<%= order.manual_fuelle_lateral ?? 0 %>" <%= canModify ? '' : 'disabled' %>></div>
+        <div class="field"><label for="manual_fuelle_superior">Fuelle superior (FS)</label><input id="manual_fuelle_superior" name="manual_fuelle_superior" type="number" min="0" step="any" value="<%= order.manual_fuelle_superior ?? 0 %>" <%= canModify ? '' : 'disabled' %>></div>
+        <div class="field"><label for="manual_fuelle_fondo">Fuelle fondo (FF)</label><input id="manual_fuelle_fondo" name="manual_fuelle_fondo" type="number" min="0" step="any" value="<%= order.manual_fuelle_fondo ?? 0 %>" <%= canModify ? '' : 'disabled' %>></div>
+      </div>
+
+      <h2>Datos técnicos de Sellado</h2>
+      <%- include('sealing-fields', { order, canModify }) %>
+    <% } else { %>
+      <h2>Datos técnicos de Sellado</h2>
+      <div class="form-grid">
+        <div><span class="muted">N° de Extrusión</span><br><strong>OE-<%= String(order.source_extrusion_number || '').padStart(5, '0') %></strong></div>
+        <div><span class="muted">Kg a fabricar</span><br><strong><%= order.source_kg_to_produce ?? '—' %> kg</strong></div>
+        <div><span class="muted">Medida del rollo (ancho + FL + FF + FS × espesor)</span><br><strong><%= rollMeasure %></strong></div>
+      </div>
+      <%- include('sealing-fields', { order, canModify }) %>
+    <% } %>
+
+    <% if (canModify) { %>
+      <button class="btn" type="submit">Guardar cambios</button>
+    <% } %>
+    <a class="btn secondary" href="/produccion/<%= order.process %>">Volver a la lista</a>
+  </form>
+</div>
+
+<% if (order.process === 'extrusion' && canModify) { %>
+  <script>
+    (function () {
+      const kgInput = document.getElementById('kg_to_produce');
+      const widthSource = document.getElementById('roll_width_source');
+      const widthInput = document.getElementById('roll_width');
+      const rows = Array.from(document.querySelectorAll('[data-recipe-row]'));
+      const totalOutput = document.getElementById('recipe-total');
+      const message = document.getElementById('recipe-message');
+
+      function updateRecipe() {
+        let total = 0;
+        rows.forEach((row) => {
+          const enabled = row.querySelector('[data-recipe-enabled]');
+          const percentage = row.querySelector('.recipe-percentage');
+          const brand = row.querySelector('input[name$="[brand]"]');
+          const code = row.querySelector('input[name$="[material_code]"]');
+          const kgOutput = row.querySelector('[data-recipe-kg]');
+          percentage.disabled = !enabled.checked;
+          brand.disabled = !enabled.checked;
+          code.disabled = !enabled.checked;
+          const pct = Number(percentage.value) || 0;
+          if (enabled.checked) total += pct;
+          kgOutput.textContent = enabled.checked && pct > 0
+            ? (Number(kgInput.value || 0) * pct / 100).toFixed(2)
+            : '—';
+        });
+        totalOutput.textContent = total.toFixed(2);
+        const difference = Math.round((100 - total) * 10000) / 10000;
+        message.textContent = Math.abs(difference) < 0.0001
+          ? 'Receta completa'
+          : difference > 0 ? `Falta ${difference.toFixed(4)}%` : `Excede ${Math.abs(difference).toFixed(4)}%`;
+      }
+
+      widthSource.addEventListener('change', () => {
+        if (widthSource.value === 'ancho') widthInput.value = widthSource.dataset.width;
+        else if (widthSource.value === 'largo') widthInput.value = widthSource.dataset.length;
+      });
+      rows.forEach((row) => row.addEventListener('input', updateRecipe));
+      kgInput.addEventListener('input', updateRecipe);
+      updateRecipe();
+    })();
+  </script>
+<% } %>
+
+<% if (order.process === 'impresion' && canModify) { %>
+  <script>
+    (function () {
+      const select = document.getElementById('art_code_id');
+      const fields = Array.from(document.querySelectorAll('[data-art-field]'));
+      const map = {
+        art_reference: 'reference', art_measure: 'measure', printed_area: 'printed_area',
+        art_sealing: 'sealing', sides_to_print: 'sides_to_print', roller: 'roller',
+        clises: 'clises', plate: 'plate'
+      };
+      select.addEventListener('change', async () => {
+        const id = select.value;
+        if (!id) {
+          fields.forEach((field) => { field.textContent = '—'; });
+          return;
+        }
+        try {
+          const response = await fetch(`/produccion/codigos-arte/${id}/datos`);
+          if (!response.ok) throw new Error('No se pudieron cargar los datos del código de arte.');
+          const code = await response.json();
+          fields.forEach((field) => { field.textContent = code[map[field.dataset.artField]] || '—'; });
+        } catch (error) {
+          window.alert(error.message);
+        }
+      });
+    })();
+  </script>
+<% } %>
+
+<%- include('../partials/footer') %>

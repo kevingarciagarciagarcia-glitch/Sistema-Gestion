@@ -4,12 +4,13 @@
   <h1 style="margin: 0;">Orden de Pedido #<%= order.id %></h1>
   <div style="display: flex; gap: 0.5rem;">
     <button type="button" class="btn secondary" onclick="window.print()">🖨 Imprimir</button>
-    <% if (hasPermission('ordenes', 'modificar')) { %>
+    <% if (hasPermission('ordenes', 'modificar') && !isProductionLocked) { %>
       <a class="btn secondary" href="/pedidos/<%= order.id %>/edit">Editar</a>
     <% } %>
     <a class="btn secondary" href="/pedidos">Volver</a>
   </div>
 </div>
+<% if (isProductionLocked) { %><div class="alert">Este pedido está bloqueado porque ya tiene procesos de producción definidos.</div><% } %>
 
 <div class="card">
   <div class="form-grid" style="margin-bottom: 1.5rem;">

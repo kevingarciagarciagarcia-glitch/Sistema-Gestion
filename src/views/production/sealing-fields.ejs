@@ -1,0 +1,22 @@
+<div class="form-grid">
+  <div class="field">
+    <label for="seal_type">Tipo de sello</label>
+    <select id="seal_type" name="seal_type" required <%= canModify ? '' : 'disabled' %>>
+      <option value="">Selecciona un tipo de sello</option>
+      <option value="lateral" <%= order.seal_type === 'lateral' ? 'selected' : '' %>>Lateral</option>
+      <option value="fondo" <%= order.seal_type === 'fondo' ? 'selected' : '' %>>Fondo</option>
+      <option value="solo_corte" <%= order.seal_type === 'solo_corte' ? 'selected' : '' %>>Solo corte</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="sack_type">Tipo de saco</label>
+    <select id="sack_type" name="sack_type" required <%= canModify ? '' : 'disabled' %>>
+      <option value="">Selecciona un tipo de saco</option>
+      <option value="60x80" <%= order.sack_type === '60x80' ? 'selected' : '' %>>60x80</option>
+      <option value="60x90" <%= order.sack_type === '60x90' ? 'selected' : '' %>>60x90</option>
+      <option value="60x110" <%= order.sack_type === '60x110' ? 'selected' : '' %>>60x110</option>
+    </select>
+  </div>
+  <div class="field"><label for="strokes_per_minute">Golpes por minuto</label><input id="strokes_per_minute" name="strokes_per_minute" type="number" min="0" step="any" value="<%= order.strokes_per_minute ?? '' %>" <%= canModify ? '' : 'disabled' %>></div>
+  <div class="field"><label for="observation">Observación</label><textarea id="observation" name="observation" rows="3" <%= canModify ? '' : 'disabled' %>><%= order.observation || '' %></textarea></div>
+</div>

@@ -1,0 +1,47 @@
+<%- include('../partials/production-header', { currentPage: 'manual-sealing' }) %>
+
+<h1>Sellado manual</h1>
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<div class="card">
+  <p class="muted">Usa esta opción para rollos comprados o disponibles en stock, sin vincular un pedido ni una orden de Extrusión.</p>
+  <form method="post" action="/produccion/sellado/manual">
+    <h2>Datos del rollo y del producto</h2>
+    <div class="form-grid">
+      <div class="field"><label for="manual_client">Cliente</label><input id="manual_client" name="manual_client" required></div>
+      <div class="field"><label for="manual_product">Producto</label><input id="manual_product" name="manual_product" required></div>
+      <div class="field"><label for="manual_quantity">Cantidad (millares)</label><input id="manual_quantity" name="manual_quantity" type="number" min="0.01" step="any" required></div>
+      <div class="field"><label for="manual_total_kg">Kg a procesar</label><input id="manual_total_kg" name="manual_total_kg" type="number" min="0" step="any"></div>
+      <div class="field"><label for="manual_qty_per_bundle">Fundas por bulto</label><input id="manual_qty_per_bundle" name="manual_qty_per_bundle" type="number" min="0" step="any"></div>
+      <div class="field"><label for="manual_qty_per_package">Fundas por paquete</label><input id="manual_qty_per_package" name="manual_qty_per_package" type="number" min="0" step="any"></div>
+      <div class="field"><label for="manual_roll_width">Ancho del rollo</label><input id="manual_roll_width" name="manual_roll_width" type="number" min="0" step="any"></div>
+      <div class="field"><label for="manual_thickness">Espesor</label><input id="manual_thickness" name="manual_thickness" type="number" min="0" step="any"></div>
+      <div class="field"><label for="manual_fuelle_lateral">Fuelle lateral (FL)</label><input id="manual_fuelle_lateral" name="manual_fuelle_lateral" type="number" min="0" step="any" value="0"></div>
+      <div class="field"><label for="manual_fuelle_superior">Fuelle superior (FS)</label><input id="manual_fuelle_superior" name="manual_fuelle_superior" type="number" min="0" step="any" value="0"></div>
+      <div class="field"><label for="manual_fuelle_fondo">Fuelle fondo (FF)</label><input id="manual_fuelle_fondo" name="manual_fuelle_fondo" type="number" min="0" step="any" value="0"></div>
+    </div>
+
+    <h2>Datos técnicos de Sellado</h2>
+    <div class="form-grid">
+      <div class="field">
+        <label for="seal_type">Tipo de sello</label>
+        <select id="seal_type" name="seal_type" required>
+          <option value="">Selecciona un tipo de sello</option>
+          <option value="lateral">Lateral</option><option value="fondo">Fondo</option><option value="solo_corte">Solo corte</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="sack_type">Tipo de saco</label>
+        <select id="sack_type" name="sack_type" required>
+          <option value="">Selecciona un tipo de saco</option>
+          <option value="60x80">60x80</option><option value="60x90">60x90</option><option value="60x110">60x110</option>
+        </select>
+      </div>
+      <div class="field"><label for="strokes_per_minute">Golpes por minuto</label><input id="strokes_per_minute" name="strokes_per_minute" type="number" min="0" step="any"></div>
+      <div class="field"><label for="observation">Observación</label><textarea id="observation" name="observation" rows="3"></textarea></div>
+    </div>
+    <button class="btn" type="submit">Crear orden de Sellado</button>
+    <a class="btn secondary" href="/produccion">Cancelar</a>
+  </form>
+</div>
+
+<%- include('../partials/footer') %>

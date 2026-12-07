@@ -1,0 +1,43 @@
+<%- include('../partials/production-header', { currentPage: process || 'orders' }) %>
+
+<h1><%= title %></h1>
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+
+<div class="toolbar">
+  <% if (hasPermission('ordenes_produccion', 'agregar')) { %>
+    <a class="btn" href="/produccion/pedidos">+ Planificar pedido</a>
+    <% if (!process || process === 'sellado') { %>
+      <a class="btn secondary" href="/produccion/sellado/manual">+ Sellado manual</a>
+    <% } %>
+  <% } %>
+</div>
+
+<div class="card">
+  <% if (orders.length === 0) { %>
+    <p class="empty">Todavía no hay <%= process ? title.toLowerCase() : 'órdenes de producción' %>.</p>
+  <% } else { %>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Proceso</th><th>N° Orden</th><th>N° Pedido</th><th>Ítem / Cliente</th><th>Producto</th><th>Entrega máx.</th><th>Estado</th><th></th></tr>
+        </thead>
+        <tbody>
+          <% orders.forEach((order) => { %>
+            <tr>
+              <td><strong><%= order.process_label %><%= order.is_manual ? ' (manual)' : '' %></strong></td>
+              <td><%= order.process === 'extrusion' ? 'OE-' : order.process === 'impresion' ? 'OI-' : 'OS-' %><%= String(order.order_number || '').padStart(5, '0') %></td>
+              <td><%= order.sales_order_id ? `OP-${order.sales_order_id}` : '—' %></td>
+              <td><%= order.is_manual ? order.client : `${order.item_number} · ${order.client || '—'}` %></td>
+              <td><%= order.product || '—' %></td>
+              <td><%= order.delivery_date || '—' %></td>
+              <td><span class="badge"><%= order.status_label %></span></td>
+              <td class="actions-cell"><a class="btn secondary" href="/produccion/ordenes/<%= order.production_id %>">Abrir</a></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/footer') %>

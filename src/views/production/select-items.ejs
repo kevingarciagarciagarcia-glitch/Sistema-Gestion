@@ -1,0 +1,542 @@
+<%- include('../partials/production-header', { currentPage: 'sales-orders' }) %>
+<%
+  const PROCESS_NAMES = { extrusion: 'Extrusión', impresion: 'Impresión', sellado: 'Sellado' };
+  const show = (value) => (value === null || value === undefined || value === '' ? '—' : value);
+  const ART_FIELDS = [
+    ['Referencia', 'reference'], ['Medida', 'measure'], ['Área impresa', 'printed_area'], ['Sellado', 'sealing'],
+    ['Lados a imprimir', 'sides_to_print'], ['Rodillo', 'roller'], ['Clisés', 'clises'], ['Plancha', 'plate']
+  ];
+%>
+
+<div class="toolbar">
+  <h1 style="margin: 0;">Planificar pedido #<%= order.id %></h1>
+  <a class="btn secondary" href="/produccion/pedidos">Volver a pedidos</a>
+</div>
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+
+<div class="card" style="margin-bottom: 1rem;">
+  <div class="form-grid">
+    <div><span class="muted">Cliente</span><br><strong><%= order.client %></strong></div>
+    <div><span class="muted">Fecha de pedido</span><br><strong><%= show(order.order_date) %></strong></div>
+    <div><span class="muted">Entrega máxima</span><br><strong><%= show(order.delivery_date) %></strong></div>
+    <div><span class="muted">N° Proforma</span><br><strong><%= show(order.proforma_number) %></strong></div>
+  </div>
+</div>
+
+<% if (items.length === 0) { %>
+  <div class="card"><p class="empty">Esta orden no tiene ítems.</p></div>
+<% } else { %>
+  <div class="card">
+    <p class="muted">
+      Marca los procesos de cada ítem y pulsa <strong>Definir procesos</strong>. Se abrirá una ventana por proceso, en orden
+      (Extrusión → Impresión → Sellado). Las órdenes se crean todas juntas al confirmar la última ventana y, desde ese momento,
+      los procesos del ítem quedan bloqueados. Impresión y Sellado requieren Extrusión.
+    </p>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead><tr><th>Ítem</th><th>Producto</th><th>Color</th><th>Medidas (A × L × E)</th><th>Kg pedido</th><th>Procesos</th><th></th></tr></thead>
+        <tbody>
+          <% items.forEach((item) => { %>
+            <tr data-plan-row data-item-id="<%= item.id %>">
+              <td><strong><%= item.item_number %></strong></td>
+              <td><%= item.product %></td>
+              <td><%= show(item.color) %></td>
+              <td><%= [item.width, item.length, item.thickness].map(show).join(' × ') %></td>
+              <td><%= show(item.total_kg) %></td>
+              <td>
+                <% if (item.plan_id) { %>
+                  <span class="badge">Bloqueado</span>
+                  <%= item.selected_processes.map((process) => PROCESS_NAMES[process]).join(' · ') %>
+                <% } else { %>
+                  <% ['extrusion', 'impresion', 'sellado'].forEach((process) => { %>
+                    <label style="display: inline-flex; gap: 0.3rem; align-items: center; margin-right: 0.7rem;">
+                      <input type="checkbox" value="<%= process %>" data-process-option
+                        <%= process === 'extrusion' ? 'data-process-root' : 'disabled' %>>
+                      <%= PROCESS_NAMES[process] %>
+                    </label>
+                  <% }) %>
+                <% } %>
+              </td>
+              <td class="actions-cell">
+                <% if (!item.plan_id) { %>
+                  <button type="button" class="btn" data-open-plan disabled>Definir procesos</button>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% } %>
+
+<% items.filter((item) => !item.plan_id).forEach((item) => {
+  const pre = item.preload;
+%>
+  <div class="item-modal-overlay" id="plan-modal-<%= item.id %>" data-plan-modal
+    data-thickness="<%= pre.thickness ?? '' %>" data-fl="<%= pre.fuelle.lateral %>"
+    data-ff="<%= pre.fuelle.fondo %>" data-fs="<%= pre.fuelle.superior %>">
+    <form class="item-modal plan-modal" method="post" action="/produccion/pedidos/<%= order.id %>/items/<%= item.id %>" novalidate>
+      <div class="item-modal-header">
+        <div>
+          <h2 style="margin: 0;">Ítem <%= item.item_number %> · <span data-step-title></span></h2>
+          <div class="muted" style="font-size: 0.85rem;"><%= item.product %></div>
+        </div>
+        <button type="button" class="btn secondary" data-cancel style="padding: 0.3rem 0.6rem;" aria-label="Cerrar">✕</button>
+      </div>
+      <ol class="plan-steps" data-indicator></ol>
+
+      <div class="item-modal-body">
+        <%# ---------- Extrusión ---------- %>
+        <fieldset class="plan-step" data-step="extrusion">
+          <h3>Datos del pedido <span class="muted">(solo lectura)</span></h3>
+          <div class="form-grid readonly-grid">
+            <div><span class="muted">N° de pedido</span><br><strong>OP-<%= order.id %></strong></div>
+            <div><span class="muted">Ítem</span><br><strong><%= item.item_number %></strong></div>
+            <div><span class="muted">Fecha de pedido</span><br><strong><%= show(order.order_date) %></strong></div>
+            <div><span class="muted">Cliente</span><br><strong><%= order.client %></strong></div>
+            <div><span class="muted">Entrega máxima</span><br><strong><%= show(order.delivery_date) %></strong></div>
+            <div><span class="muted">Descripción</span><br><strong><%= pre.description %></strong></div>
+            <div><span class="muted">Color</span><br><strong><%= show(item.color) %></strong></div>
+            <div><span class="muted">Espesor</span><br><strong><%= show(pre.thickness) %></strong></div>
+            <div><span class="muted">FL · FS · FF</span><br><strong><%= pre.fuelle.lateral %> · <%= pre.fuelle.superior %> · <%= pre.fuelle.fondo %></strong></div>
+          </div>
+
+          <h3>Datos de Extrusión</h3>
+          <p class="muted" style="margin-top: 0;">N° de OE y fecha se asignan automáticamente al guardar.</p>
+          <div class="form-grid">
+            <div class="field">
+              <label>Kg a fabricar <span class="muted">(pedido × 1.05)</span></label>
+              <input name="extrusion[kg_to_produce]" type="number" min="0.01" step="any" value="<%= pre.kgToProduce %>" required data-kg>
+            </div>
+            <div class="field">
+              <label>Ancho del rollo tomado de</label>
+              <select name="extrusion[roll_width_source]" data-width-source data-width="<%= pre.width %>" data-length="<%= pre.length %>">
+                <option value="ancho">Ancho del pedido (<%= pre.width %>)</option>
+                <option value="largo">Largo del pedido (<%= pre.length %>)</option>
+                <option value="manual">Ingresar manualmente</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Ancho del rollo</label>
+              <input name="extrusion[roll_width]" type="number" min="0.01" step="any" value="<%= pre.width %>" required data-width-input>
+            </div>
+            <div class="field">
+              <label>Kg por parada</label>
+              <input name="extrusion[kg_per_stop]" type="number" min="0" step="any">
+            </div>
+          </div>
+
+          <h4>Aditivos</h4>
+          <div style="display: flex; gap: 1.2rem; flex-wrap: wrap;">
+            <% [['additive_uv', 'UV'], ['additive_oxo', 'OXO'], ['additive_ab', 'AB'], ['additive_tratado', 'Tratado']].forEach(([name, label]) => { %>
+              <label style="display: flex; gap: 0.4rem; align-items: center;"><input type="checkbox" name="extrusion[<%= name %>]" value="1"><%= label %></label>
+            <% }) %>
+          </div>
+
+          <h4>Receta de material</h4>
+          <div style="overflow-x: auto;">
+            <table class="recipe-table">
+              <thead><tr><th>Usar</th><th>Material</th><th>% de uso</th><th>Kg a usar</th><th>Marca</th><th>Código</th></tr></thead>
+              <tbody>
+                <% materials.forEach((material, index) => { %>
+                  <tr data-recipe-row>
+                    <td><input type="checkbox" name="extrusion[recipe][<%= index %>][enabled]" value="1" data-recipe-enabled></td>
+                    <td><%= material.label %><input type="hidden" name="extrusion[recipe][<%= index %>][material]" value="<%= material.key %>"></td>
+                    <td><input name="extrusion[recipe][<%= index %>][percentage]" type="number" min="0.01" max="100" step="any" data-recipe-pct disabled required></td>
+                    <td><output data-recipe-kg>—</output></td>
+                    <td><input name="extrusion[recipe][<%= index %>][brand]" data-recipe-extra disabled></td>
+                    <td><input name="extrusion[recipe][<%= index %>][material_code]" data-recipe-extra disabled></td>
+                  </tr>
+                <% }) %>
+              </tbody>
+              <tfoot><tr><th colspan="2">Total</th><th><output data-recipe-total>0.00</output> %</th><th colspan="3"><span data-recipe-message class="muted"></span></th></tr></tfoot>
+            </table>
+          </div>
+          <div class="field" style="margin-top: 1rem;">
+            <label>Indicaciones</label>
+            <textarea name="extrusion[instructions]" rows="2"></textarea>
+          </div>
+        </fieldset>
+
+        <%# ---------- Impresión ---------- %>
+        <fieldset class="plan-step" data-step="impresion">
+          <h3>Datos del pedido y de la OE <span class="muted">(solo lectura)</span></h3>
+          <div class="form-grid readonly-grid">
+            <div><span class="muted">N° de pedido · Ítem</span><br><strong>OP-<%= order.id %> · <%= item.item_number %></strong></div>
+            <div><span class="muted">Fecha de pedido</span><br><strong><%= show(order.order_date) %></strong></div>
+            <div><span class="muted">Cliente</span><br><strong><%= order.client %></strong></div>
+            <div><span class="muted">Entrega máxima</span><br><strong><%= show(order.delivery_date) %></strong></div>
+            <div><span class="muted">Producto</span><br><strong><%= item.product %></strong></div>
+            <div><span class="muted">Referencia de impresión</span><br><strong><%= show(item.printing_reference) %></strong></div>
+            <div><span class="muted">N° de OE</span><br><strong>Se asigna al guardar</strong></div>
+            <div><span class="muted">Medida del rollo (ancho + FL + FF + FS × espesor)</span><br><strong data-live-measure></strong></div>
+            <div><span class="muted">Kg a fabricar</span><br><strong data-live-kg></strong></div>
+          </div>
+
+          <h3>Datos de Impresión</h3>
+          <p class="muted" style="margin-top: 0;">N° de orden y fecha se asignan automáticamente al guardar.</p>
+          <div class="field">
+            <label>Código de arte</label>
+            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+              <select name="impresion[art_code_id]" required data-art-select style="flex: 1; min-width: 220px;">
+                <option value="">Selecciona un código</option>
+                <% artCodes.forEach((code) => { %>
+                  <option value="<%= code.id %>"
+                    <% ART_FIELDS.forEach(([, field]) => { %> data-<%= field.replace(/_/g, '-') %>="<%= code[field] || '' %>"<% }) %>>
+                    <%= code.code %> · <%= code.reference %>
+                  </option>
+                <% }) %>
+              </select>
+              <% if (hasPermission('codigos_arte', 'agregar')) { %>
+                <a class="btn secondary" href="/produccion/codigos-arte/new" target="_blank" rel="noopener">Nuevo código</a>
+              <% } %>
+              <button type="button" class="btn secondary" data-art-refresh>Actualizar lista</button>
+            </div>
+          </div>
+          <div class="card" style="margin-top: 0.75rem; background: var(--bg);">
+            <div class="form-grid readonly-grid">
+              <% ART_FIELDS.forEach(([label, field]) => { %>
+                <div><span class="muted"><%= label %></span><br><strong data-art-field="<%= field %>">—</strong></div>
+              <% }) %>
+            </div>
+          </div>
+        </fieldset>
+
+        <%# ---------- Sellado ---------- %>
+        <fieldset class="plan-step" data-step="sellado">
+          <h3>Datos del pedido y de la OE <span class="muted">(solo lectura)</span></h3>
+          <div class="form-grid readonly-grid">
+            <div><span class="muted">N° de pedido · Ítem</span><br><strong>OP-<%= order.id %> · <%= item.item_number %></strong></div>
+            <div><span class="muted">Fecha de pedido</span><br><strong><%= show(order.order_date) %></strong></div>
+            <div><span class="muted">Cliente</span><br><strong><%= order.client %></strong></div>
+            <div><span class="muted">Entrega máxima</span><br><strong><%= show(order.delivery_date) %></strong></div>
+            <div><span class="muted">Producto</span><br><strong><%= item.product %></strong></div>
+            <div><span class="muted">Cantidad (millares)</span><br><strong><%= show(item.quantity) %></strong></div>
+            <div><span class="muted">Fundas por bulto</span><br><strong><%= show(item.qty_per_bundle) %></strong></div>
+            <div><span class="muted">Fundas por paquete</span><br><strong><%= show(item.qty_per_package) %></strong></div>
+            <div><span class="muted">N° de OE</span><br><strong>Se asigna al guardar</strong></div>
+            <div><span class="muted">Medida del rollo (ancho + FL + FF + FS × espesor)</span><br><strong data-live-measure></strong></div>
+            <div><span class="muted">Kg a fabricar</span><br><strong data-live-kg></strong></div>
+          </div>
+
+          <h3>Datos de Sellado</h3>
+          <p class="muted" style="margin-top: 0;">N° de orden y fecha se asignan automáticamente al guardar.</p>
+          <div class="form-grid">
+            <div class="field">
+              <label>Tipo de sello</label>
+              <select name="sellado[seal_type]" required>
+                <option value="">Selecciona un tipo de sello</option>
+                <option value="lateral">Lateral</option>
+                <option value="fondo">Fondo</option>
+                <option value="solo_corte">Solo corte</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Tipo de saco</label>
+              <select name="sellado[sack_type]" required>
+                <option value="">Selecciona un tipo de saco</option>
+                <option value="60x80">60x80</option>
+                <option value="60x90">60x90</option>
+                <option value="60x110">60x110</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Golpes por minuto</label>
+              <input name="sellado[strokes_per_minute]" type="number" min="0" step="any">
+            </div>
+            <div class="field">
+              <label>Observación</label>
+              <textarea name="sellado[observation]" rows="2"></textarea>
+            </div>
+          </div>
+        </fieldset>
+      </div>
+
+      <div class="item-modal-footer">
+        <span class="plan-error" data-step-error></span>
+        <button type="button" class="btn secondary" data-cancel>Cancelar</button>
+        <button type="button" class="btn secondary" data-back>← Atrás</button>
+        <button type="button" class="btn" data-next>Siguiente →</button>
+        <button type="submit" class="btn" data-save>Guardar todo</button>
+      </div>
+    </form>
+  </div>
+<% }) %>
+
+<style>
+  .item-modal-overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(15, 23, 42, 0.5);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+  }
+  .item-modal {
+    background: var(--card);
+    border-radius: 10px;
+    width: min(860px, 94vw);
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .item-modal-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    padding: 1rem 1.25rem; border-bottom: 1px solid var(--border);
+  }
+  .item-modal-body { padding: 1.25rem; overflow-y: auto; }
+  .item-modal-footer {
+    display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem;
+    padding: 1rem 1.25rem; border-top: 1px solid var(--border);
+  }
+  .plan-step { border: 0; padding: 0; margin: 0; min-width: 0; }
+  .plan-step h3 { margin: 0 0 0.6rem; font-size: 1rem; }
+  .plan-step h3 + .form-grid { margin-bottom: 1.2rem; }
+  .plan-step h4 { margin: 1.2rem 0 0.5rem; font-size: 0.95rem; }
+  .readonly-grid { background: var(--bg); border-radius: 8px; padding: 0.75rem; }
+  .recipe-table input { width: 100%; min-width: 70px; }
+  .plan-steps {
+    display: flex; gap: 0.5rem; list-style: none; margin: 0; padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid var(--border); flex-wrap: wrap;
+  }
+  .plan-steps li {
+    font-size: 0.85rem; padding: 0.25rem 0.7rem; border-radius: 999px;
+    background: var(--bg); color: var(--muted);
+  }
+  .plan-steps li.current { background: var(--primary); color: #fff; font-weight: 600; }
+  .plan-steps li.done { color: var(--success); }
+  .plan-error { color: var(--danger); font-size: 0.85rem; margin-right: auto; }
+</style>
+
+<script>
+  (function () {
+    const PROCESS_ORDER = ['extrusion', 'impresion', 'sellado'];
+    const PROCESS_NAMES = { extrusion: 'Extrusión', impresion: 'Impresión', sellado: 'Sellado' };
+    const ART_FIELDS = ['reference', 'measure', 'printed_area', 'sealing', 'sides_to_print', 'roller', 'clises', 'plate'];
+    const showValue = (value) => (value === null || value === undefined || value === '' ? '—' : value);
+
+    // ---------- Filas de la tabla: casillas de procesos ----------
+    document.querySelectorAll('[data-plan-row]').forEach((row) => {
+      const openButton = row.querySelector('[data-open-plan]');
+      if (!openButton) return;
+      const root = row.querySelector('[data-process-root]');
+      const options = Array.from(row.querySelectorAll('[data-process-option]'));
+      root.addEventListener('change', () => {
+        options.forEach((option) => {
+          if (option === root) return;
+          option.disabled = !root.checked;
+          if (!root.checked) option.checked = false;
+        });
+        openButton.disabled = !root.checked;
+      });
+      openButton.addEventListener('click', () => {
+        const processes = options.filter((option) => option.checked).map((option) => option.value);
+        openWizard(document.getElementById(`plan-modal-${row.dataset.itemId}`), processes);
+      });
+    });
+
+    // ---------- Asistente por ítem ----------
+    function openWizard(overlay, processes) {
+      const steps = PROCESS_ORDER.filter((process) => processes.includes(process));
+      const state = overlay._wizard || setupWizard(overlay);
+      state.steps = steps;
+      state.current = 0;
+
+      const form = overlay.querySelector('form');
+      form.querySelectorAll('input[name="processes[]"]').forEach((input) => input.remove());
+      steps.forEach((process) => {
+        const hidden = document.createElement('input');
+        hidden.type = 'hidden';
+        hidden.name = 'processes[]';
+        hidden.value = process;
+        form.appendChild(hidden);
+      });
+      // Una ventana desactivada no envía sus campos.
+      overlay.querySelectorAll('[data-step]').forEach((fieldset) => {
+        fieldset.disabled = !steps.includes(fieldset.dataset.step);
+      });
+      render(overlay);
+      overlay.style.display = 'flex';
+    }
+
+    function setupWizard(overlay) {
+      const state = { steps: [], current: 0 };
+      overlay._wizard = state;
+      const form = overlay.querySelector('form');
+
+      // Receta
+      const kgInput = overlay.querySelector('[data-kg]');
+      const recipeRows = Array.from(overlay.querySelectorAll('[data-recipe-row]'));
+      state.updateRecipe = () => {
+        let total = 0;
+        let count = 0;
+        recipeRows.forEach((row) => {
+          const enabled = row.querySelector('[data-recipe-enabled]').checked;
+          const pctInput = row.querySelector('[data-recipe-pct]');
+          pctInput.disabled = !enabled;
+          row.querySelectorAll('[data-recipe-extra]').forEach((input) => { input.disabled = !enabled; });
+          const pct = Number(pctInput.value) || 0;
+          if (enabled) { total += pct; count += 1; }
+          row.querySelector('[data-recipe-kg]').textContent = enabled && pct > 0
+            ? (Number(kgInput.value || 0) * pct / 100).toFixed(2)
+            : '—';
+        });
+        overlay.querySelector('[data-recipe-total]').textContent = total.toFixed(2);
+        const difference = Math.round((100 - total) * 10000) / 10000;
+        const message = overlay.querySelector('[data-recipe-message]');
+        message.textContent = Math.abs(difference) < 0.0001
+          ? 'Receta completa'
+          : difference > 0 ? `Falta ${difference}%` : `Excede ${Math.abs(difference)}%`;
+        message.style.color = Math.abs(difference) < 0.0001 ? 'var(--success)' : 'var(--danger)';
+        return { total, count, difference };
+      };
+      recipeRows.forEach((row) => row.addEventListener('input', state.updateRecipe));
+      recipeRows.forEach((row) => row.addEventListener('change', state.updateRecipe));
+      kgInput.addEventListener('input', state.updateRecipe);
+
+      // Ancho del rollo
+      const widthSource = overlay.querySelector('[data-width-source]');
+      const widthInput = overlay.querySelector('[data-width-input]');
+      widthSource.addEventListener('change', () => {
+        if (widthSource.value === 'ancho') widthInput.value = widthSource.dataset.width;
+        else if (widthSource.value === 'largo') widthInput.value = widthSource.dataset.length;
+        else widthInput.focus();
+      });
+      widthInput.addEventListener('input', () => {
+        const preset = { ancho: widthSource.dataset.width, largo: widthSource.dataset.length }[widthSource.value];
+        if (preset !== undefined && widthInput.value !== preset) widthSource.value = 'manual';
+      });
+
+      // Código de arte
+      const artSelect = overlay.querySelector('[data-art-select]');
+      const fillArt = () => {
+        const option = artSelect.selectedOptions[0];
+        overlay.querySelectorAll('[data-art-field]').forEach((field) => {
+          const key = field.dataset.artField.replace(/_/g, '-');
+          field.textContent = option && option.value ? showValue(option.dataset[toCamel(key)]) : '—';
+        });
+      };
+      artSelect.addEventListener('change', fillArt);
+      overlay.querySelector('[data-art-refresh]').addEventListener('click', async () => {
+        try {
+          const response = await fetch('/produccion/codigos-arte/lista');
+          if (!response.ok) throw new Error();
+          const codes = await response.json();
+          const selected = artSelect.value;
+          artSelect.innerHTML = '<option value="">Selecciona un código</option>';
+          codes.forEach((code) => {
+            const option = document.createElement('option');
+            option.value = code.id;
+            option.textContent = `${code.code} · ${code.reference}`;
+            ART_FIELDS.forEach((field) => { option.dataset[toCamel(field.replace(/_/g, '-'))] = code[field] || ''; });
+            artSelect.appendChild(option);
+          });
+          artSelect.value = selected;
+          fillArt();
+        } catch {
+          window.alert('No se pudo actualizar la lista de códigos de arte.');
+        }
+      });
+
+      // Navegación
+      overlay.querySelectorAll('[data-cancel]').forEach((button) => button.addEventListener('click', () => {
+        if (!window.confirm('¿Cancelar? No se guardará nada de este ítem.')) return;
+        form.reset();
+        state.updateRecipe();
+        fillArt();
+        overlay.style.display = 'none';
+      }));
+      overlay.querySelector('[data-back]').addEventListener('click', () => {
+        state.current = Math.max(0, state.current - 1);
+        render(overlay);
+      });
+      overlay.querySelector('[data-next]').addEventListener('click', () => {
+        if (!validateStep(overlay, state.steps[state.current])) return;
+        state.current += 1;
+        render(overlay);
+      });
+      form.addEventListener('submit', (event) => {
+        for (let index = 0; index < state.steps.length; index += 1) {
+          if (!validateStep(overlay, state.steps[index], index !== state.current)) {
+            event.preventDefault();
+            if (index !== state.current) {
+              state.current = index;
+              render(overlay);
+              validateStep(overlay, state.steps[index]);
+            }
+            return;
+          }
+        }
+        overlay.querySelector('[data-save]').disabled = true;
+      });
+
+      state.updateRecipe();
+      return state;
+    }
+
+    function toCamel(value) {
+      return value.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+    }
+
+    function validateStep(overlay, process, silent = false) {
+      const errorBox = overlay.querySelector('[data-step-error]');
+      errorBox.textContent = '';
+      const fieldset = overlay.querySelector(`[data-step="${process}"]`);
+      const fields = Array.from(fieldset.querySelectorAll('input, select, textarea')).filter((field) => !field.disabled);
+      const invalid = fields.find((field) => !field.checkValidity());
+      if (invalid) {
+        if (!silent) invalid.reportValidity();
+        return false;
+      }
+      if (process === 'extrusion') {
+        const recipe = overlay._wizard.updateRecipe();
+        let message = '';
+        if (recipe.count === 0) message = 'Selecciona al menos un material para la receta.';
+        else if (Math.abs(recipe.difference) >= 0.0001) {
+          message = recipe.difference > 0
+            ? `A la receta le falta ${recipe.difference}% para completar el 100%.`
+            : `La receta supera el 100% por ${Math.abs(recipe.difference)}%.`;
+        }
+        if (message) {
+          if (!silent) errorBox.textContent = message;
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function render(overlay) {
+      const state = overlay._wizard;
+      const current = state.steps[state.current];
+      overlay.querySelectorAll('[data-step]').forEach((fieldset) => {
+        fieldset.style.display = fieldset.dataset.step === current ? '' : 'none';
+      });
+      overlay.querySelector('[data-step-title]').textContent =
+        `${PROCESS_NAMES[current]} (${state.current + 1} de ${state.steps.length})`;
+      overlay.querySelector('[data-indicator]').innerHTML = state.steps.map((process, index) => {
+        const css = index === state.current ? 'current' : index < state.current ? 'done' : '';
+        return `<li class="${css}">${index < state.current ? '✓ ' : ''}${index + 1}. ${PROCESS_NAMES[process]}</li>`;
+      }).join('');
+      const isLast = state.current === state.steps.length - 1;
+      overlay.querySelector('[data-back]').style.display = state.current === 0 ? 'none' : '';
+      overlay.querySelector('[data-next]').style.display = isLast ? 'none' : '';
+      overlay.querySelector('[data-save]').style.display = isLast ? '' : 'none';
+      overlay.querySelector('[data-step-error]').textContent = '';
+
+      // Medida y kg que vienen de la ventana de Extrusión
+      const width = overlay.querySelector('[data-width-input]').value;
+      const kg = overlay.querySelector('[data-kg]').value;
+      const { thickness, fl, ff, fs } = overlay.dataset;
+      overlay.querySelectorAll('[data-live-measure]').forEach((element) => {
+        element.textContent = `${showValue(width)} + FL ${showValue(fl)} + FF ${showValue(ff)} + FS ${showValue(fs)} × ${showValue(thickness)}`;
+      });
+      overlay.querySelectorAll('[data-live-kg]').forEach((element) => { element.textContent = `${showValue(kg)} kg`; });
+      overlay.querySelector('.item-modal-body').scrollTop = 0;
+    }
+  })();
+</script>
+
+<%- include('../partials/footer') %>

@@ -1,0 +1,41 @@
+<%- include('../partials/production-header', { currentPage: 'sales-orders' }) %>
+
+<h1>Seleccionar orden de pedido</h1>
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (!hasPermission('ordenes_produccion', 'agregar')) { %><p class="muted">No tienes permiso para crear órdenes de producción.</p><% } %>
+
+<div class="card">
+  <% if (orders.length === 0) { %>
+    <p class="empty">No hay órdenes de pedido disponibles.</p>
+  <% } else { %>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead><tr><th>N° OP</th><th>Cliente</th><th>Proforma</th><th>Fecha pedido</th><th>Entrega máx.</th><th>Ítems</th><th>Por planificar</th><th></th></tr></thead>
+        <tbody>
+          <% orders.forEach((order) => { %>
+            <tr>
+              <td><strong>#<%= order.id %></strong></td>
+              <td><%= order.client %></td>
+              <td><%= order.proforma_number || '—' %></td>
+              <td><%= order.order_date || '—' %></td>
+              <td><%= order.delivery_date || '—' %></td>
+              <td><%= order.item_count %></td>
+              <td><%= order.available_items %></td>
+              <td class="actions-cell">
+                <% if (hasPermission('ordenes_produccion', 'agregar') && Number(order.available_items) > 0) { %>
+                  <a class="btn secondary" href="/produccion/pedidos/<%= order.id %>">Seleccionar ítems</a>
+                <% } else if (Number(order.available_items) === 0) { %>
+                  <span class="muted">Planificación completa</span>
+                <% } else { %>
+                  <span class="muted">Sin permiso para planificar</span>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/footer') %>

@@ -1,0 +1,38 @@
+<%- include('../partials/production-header', { currentPage: 'art-codes' }) %>
+
+<h1>Códigos de Arte</h1>
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<div class="toolbar">
+  <% if (hasPermission('codigos_arte', 'agregar')) { %><a class="btn" href="/produccion/codigos-arte/new">+ Nuevo código de arte</a><% } %>
+</div>
+
+<div class="card">
+  <% if (artCodes.length === 0) { %>
+    <p class="empty">Todavía no hay códigos de arte registrados.</p>
+  <% } else { %>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead><tr><th>Código</th><th>Referencia</th><th>Medida</th><th>Área impresa</th><th>Sellado</th><th>Lados</th><th></th></tr></thead>
+        <tbody>
+          <% artCodes.forEach((code) => { %>
+            <tr>
+              <td><strong><%= code.code %></strong></td><td><%= code.reference %></td>
+              <td><%= code.measure || '—' %></td><td><%= code.printed_area || '—' %></td>
+              <td><%= code.sealing || '—' %></td><td><%= code.sides_to_print || '—' %></td>
+              <td class="actions-cell">
+                <% if (hasPermission('codigos_arte', 'modificar')) { %><a class="btn secondary" href="/produccion/codigos-arte/<%= code.id %>/edit">Editar</a><% } %>
+                <% if (hasPermission('codigos_arte', 'eliminar')) { %>
+                  <form class="inline" method="post" action="/produccion/codigos-arte/<%= code.id %>/delete" onsubmit="return confirm('¿Eliminar este código de arte?');">
+                    <button class="btn danger" type="submit">Eliminar</button>
+                  </form>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/footer') %>
