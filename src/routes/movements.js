@@ -563,6 +563,16 @@ async function canReverseLine(executor, line) {
   return { ok: true };
 }
 
+// Despacho de Logística que generó esta hoja (si lo hay). Esas hojas no se editan ni eliminan
+// desde Movimientos: se corrigen eliminando el despacho en Logística, que revierte el stock.
+async function getDispatchForBatch(batchId) {
+  return db.prepare('SELECT id, order_id FROM order_dispatches WHERE movement_batch_id = ?').get(batchId);
+}
+
+function dispatchLockMessage(dispatch) {
+  return `Esta hoja la generó el despacho #${dispatch.id} de la orden de pedido #${dispatch.order_id} y no se puede editar ni eliminar desde Movimientos. Para corregirla, elimina el despacho en Logística.`;
+}
+
 async function getBatchLines(batchId) {
   return db.prepare('SELECT * FROM movements WHERE batch_id = ? ORDER BY id').all(batchId);
 }
@@ -910,10 +920,13 @@ router.get('/lote/:id', requirePermission('movimientos', 'consultar'), asyncHand
     ORDER BY m.id
   `).all(req.params.id);
 
-  res.render('movements/batch-view', { batch, lines, colorHexByName: await getColorHexMap() });
+  const dispatch = await getDispatchForBatch(batch.id);
+  res.render('movements/batch-view', { batch, lines, dispatch, colorHexByName: await getColorHexMap() });
 }));
 
 router.get('/lote/:id/edit', requirePermission('movimientos', 'modificar'), asyncHandler(async (req, res) => {
+  const lockedBy = await getDispatchForBatch(req.params.id);
+  if (lockedBy) return res.redirect(`/inventario/movimientos/lote/${req.params.id}?error=${encodeURIComponent(dispatchLockMessage(lockedBy))}`);
   const batch = await db.prepare('SELECT * FROM movement_batches WHERE id = ?').get(req.params.id);
   if (!batch) return res.redirect('/inventario/movimientos');
 
@@ -947,6 +960,8 @@ router.get('/lote/:id/edit', requirePermission('movimientos', 'modificar'), asyn
 }));
 
 router.post('/lote/:id', requirePermission('movimientos', 'modificar'), asyncHandler(async (req, res) => {
+  const lockedBy = await getDispatchForBatch(req.params.id);
+  if (lockedBy) return res.redirect(`/inventario/movimientos/lote/${req.params.id}?error=${encodeURIComponent(dispatchLockMessage(lockedBy))}`);
   const batch = await db.prepare('SELECT * FROM movement_batches WHERE id = ?').get(req.params.id);
   if (!batch) return res.redirect('/inventario/movimientos');
 
@@ -1081,6 +1096,8 @@ router.post('/lote/:id', requirePermission('movimientos', 'modificar'), asyncHan
 }));
 
 router.post('/lote/:id/delete', requirePermission('movimientos', 'eliminar'), asyncHandler(async (req, res) => {
+  const lockedBy = await getDispatchForBatch(req.params.id);
+  if (lockedBy) return res.redirect(`/inventario/movimientos/lote/${req.params.id}?error=${encodeURIComponent(dispatchLockMessage(lockedBy))}`);
   const batch = await db.prepare('SELECT * FROM movement_batches WHERE id = ?').get(req.params.id);
   if (!batch) return res.redirect('/inventario/movimientos');
 
