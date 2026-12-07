@@ -4,6 +4,7 @@ import { requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { getColorHexMap } from '../colorPalette.js';
+import { adjustWarehouseStock, getWarehouseStock, findConversionFactor, reverseLineEffect } from './movements.js';
 
 const router = Router();
 
@@ -57,6 +58,36 @@ async function getOrdersWithProgress() {
 
 const STATUS_LABELS = { pendiente: 'Pendiente', parcial: 'Parcial', completo: 'Completo' };
 
+// Bodega configurada en Administración › Config. Empresa para los egresos de despacho.
+async function getDispatchWarehouse(executor = db) {
+  return executor.prepare(`
+    SELECT w.* FROM company_settings cs JOIN warehouses w ON w.id = cs.dispatch_warehouse_id WHERE cs.id = 1
+  `).get();
+}
+
+// Unidades en que se puede indicar la cantidad despachada de un producto: su unidad base y sus conversiones.
+async function getUnitOptionsByProduct(productIds) {
+  if (productIds.length === 0) return {};
+  const products = await db.prepare(`
+    SELECT p.id, p.unit_id, u.name AS unit_name FROM products p LEFT JOIN units u ON u.id = p.unit_id WHERE p.id = ANY(?)
+  `).all(productIds);
+  const conversions = await db.prepare(`
+    SELECT c.product_id, c.target_unit_id, u.name AS unit_name
+    FROM product_unit_conversions c JOIN units u ON u.id = c.target_unit_id
+    WHERE c.product_id = ANY(?) ORDER BY c.id
+  `).all(productIds);
+  const options = {};
+  products.forEach((p) => {
+    options[p.id] = p.unit_id ? [{ id: p.unit_id, name: p.unit_name, base: true }] : [];
+  });
+  conversions.forEach((c) => {
+    if (options[c.product_id] && !options[c.product_id].some((o) => o.id === c.target_unit_id)) {
+      options[c.product_id].push({ id: c.target_unit_id, name: c.unit_name, base: false });
+    }
+  });
+  return options;
+}
+
 router.get('/', requirePermission('logistica', 'consultar'), asyncHandler(async (req, res) => {
   const { estado, cliente, from, to, q } = req.query;
   const search = q?.trim().toLowerCase() || '';
@@ -104,9 +135,10 @@ router.get('/:id', requirePermission('logistica', 'consultar'), asyncHandler(asy
   const dispatchIds = dispatches.map((d) => d.id);
   const dispatchItems = dispatchIds.length > 0
     ? await db.prepare(`
-        SELECT di.*, i.product, i.product_code
+        SELECT di.*, i.product, i.product_code, i.product_id, un.name AS unit_name
         FROM order_dispatch_items di
         JOIN sales_order_items i ON i.id = di.order_item_id
+        LEFT JOIN units un ON un.id = di.input_unit_id
         WHERE di.dispatch_id = ANY(?)
         ORDER BY di.id
       `).all(dispatchIds)
@@ -119,12 +151,24 @@ router.get('/:id', requirePermission('logistica', 'consultar'), asyncHandler(asy
   });
   dispatches.forEach((d) => { d.items = dispatchItemsByDispatch[d.id] || []; });
 
+  const dispatchWarehouse = await getDispatchWarehouse();
+  const productIds = [...new Set(order.items.map((it) => it.product_id).filter(Boolean))];
+  const unitOptions = await getUnitOptionsByProduct(productIds);
+  const stockRows = dispatchWarehouse && productIds.length
+    ? await db.prepare('SELECT product_id, quantity FROM product_warehouse_stock WHERE warehouse_id = ? AND product_id = ANY(?)').all(dispatchWarehouse.id, productIds)
+    : [];
+  const stockByProduct = Object.fromEntries(stockRows.map((row) => [row.product_id, row.quantity]));
+
   order.items.forEach((it) => {
     it.pendingBalance = round(Math.max(0, it.quantity - it.dispatched));
+    it.unitOptions = it.product_id ? (unitOptions[it.product_id] || []) : [];
+    it.warehouseStock = it.product_id ? (stockByProduct[it.product_id] ?? 0) : null;
   });
 
   res.render('logistics/order', {
     order, dispatches, typeLabels, STATUS_LABELS, query: req.query,
+    dispatchWarehouse,
+    canSeeMovements: res.locals.hasPermission('movimientos', 'consultar'),
     colorHexByName: await getColorHexMap()
   });
 }));
@@ -132,48 +176,152 @@ router.get('/:id', requirePermission('logistica', 'consultar'), asyncHandler(asy
 router.post('/:id/despachar', requirePermission('logistica', 'agregar'), asyncHandler(async (req, res) => {
   const order = await db.prepare('SELECT * FROM sales_orders WHERE id = ?').get(req.params.id);
   if (!order) return res.redirect('/logistica');
+  const back = (message) => res.redirect(`/logistica/${order.id}?error=${encodeURIComponent(message)}`);
 
   const { dispatch_date, reference, observation } = req.body;
   const rawItems = req.body.items ? Object.values(req.body.items) : [];
 
   const lines = rawItems
-    .map((raw) => ({ orderItemId: Number(raw.order_item_id), quantity: Number(raw.quantity) || 0 }))
+    .map((raw) => ({
+      orderItemId: Number(raw.order_item_id),
+      quantity: Number(raw.quantity) || 0,
+      unitId: raw.unit_id ? Number(raw.unit_id) : null
+    }))
     .filter((l) => l.quantity > 0);
 
-  if (lines.length === 0) {
-    return res.redirect(`/logistica/${order.id}?error=${encodeURIComponent('Ingresa al menos una cantidad a despachar')}`);
-  }
+  if (lines.length === 0) return back('Ingresa al menos una cantidad a despachar');
 
   const tx = await db.beginTransaction();
+  let dispatchId;
+  let batchId = null;
+  let skipped = [];
   try {
+    // Solo se aceptan ítems de esta orden.
+    const orderItems = await tx.prepare('SELECT * FROM sales_order_items WHERE order_id = ? AND id = ANY(?)')
+      .all(order.id, lines.map((l) => l.orderItemId));
+    const itemsById = new Map(orderItems.map((it) => [it.id, it]));
+    if (lines.some((l) => !itemsById.has(l.orderItemId))) {
+      await tx.rollback();
+      return back('Uno de los ítems no pertenece a esta orden de pedido');
+    }
+
+    // Egreso: solo los ítems enlazados a un producto del inventario.
+    const egressByProduct = new Map();
+    for (const line of lines) {
+      const item = itemsById.get(line.orderItemId);
+      if (!item.product_id) {
+        skipped.push(`ítem ${item.item_number} (${item.product})`);
+        line.unitId = null;
+        continue;
+      }
+      const product = await tx.prepare('SELECT * FROM products WHERE id = ? FOR UPDATE').get(item.product_id);
+      if (!product) {
+        skipped.push(`ítem ${item.item_number} (${item.product})`);
+        line.unitId = null;
+        continue;
+      }
+      const label = `${product.sku} — ${product.name}`;
+      if (!line.unitId) line.unitId = product.unit_id;
+      const factor = await findConversionFactor(tx, product, line.unitId);
+      if (factor === null) {
+        await tx.rollback();
+        return back(`Selecciona una unidad válida para "${label}"`);
+      }
+      const entry = egressByProduct.get(product.id) || { product, label, convertedQty: 0, lines: [] };
+      entry.convertedQty = round(entry.convertedQty + line.quantity * factor);
+      entry.lines.push(line);
+      egressByProduct.set(product.id, entry);
+    }
+
+    let warehouse = null;
+    if (egressByProduct.size > 0) {
+      warehouse = await getDispatchWarehouse(tx);
+      if (!warehouse) {
+        await tx.rollback();
+        return back('No hay bodega de despacho configurada. Elígela en Administración › Config. Empresa antes de despachar productos del inventario.');
+      }
+      for (const entry of egressByProduct.values()) {
+        const warehouseStock = await getWarehouseStock(tx, 'product', entry.product.id, warehouse.id);
+        if (entry.convertedQty > entry.product.quantity || entry.convertedQty > warehouseStock) {
+          await tx.rollback();
+          return back(`No hay suficiente stock de "${entry.label}" en la bodega ${warehouse.name}: se necesitan ${entry.convertedQty} y hay ${round(Math.min(warehouseStock, entry.product.quantity))}. No se registró el despacho.`);
+        }
+      }
+    }
+
     const info = await tx.prepare(`
       INSERT INTO order_dispatches (order_id, dispatch_date, reference, observation, created_by)
       VALUES (?, ?, ?, ?, ?)
       RETURNING id
     `).run(order.id, dispatch_date || null, reference?.trim() || null, observation?.trim() || null, req.user.id);
+    dispatchId = info.lastInsertRowid;
 
     for (const line of lines) {
-      await tx.prepare('INSERT INTO order_dispatch_items (dispatch_id, order_item_id, quantity) VALUES (?, ?, ?)')
-        .run(info.lastInsertRowid, line.orderItemId, line.quantity);
+      await tx.prepare('INSERT INTO order_dispatch_items (dispatch_id, order_item_id, quantity, input_unit_id) VALUES (?, ?, ?, ?)')
+        .run(dispatchId, line.orderItemId, line.quantity, line.unitId);
+    }
+
+    if (egressByProduct.size > 0) {
+      const reason = `Despacho #${dispatchId} de la orden de pedido #${order.id}${reference?.trim() ? ` · ${reference.trim()}` : ''}`;
+      const batch = await tx.prepare(`
+        INSERT INTO movement_batches (type, warehouse_id, reason, load_type, client_name, order_number, created_by)
+        VALUES ('out', ?, ?, 'terminado', ?, ?, ?)
+        RETURNING id
+      `).run(warehouse.id, reason, order.client, String(order.id), req.user.id);
+      batchId = batch.lastInsertRowid;
+
+      for (const entry of egressByProduct.values()) {
+        // Una línea de movimiento por línea del despacho, con la unidad y cantidad que eligió Logística.
+        for (const line of entry.lines) {
+          const factor = await findConversionFactor(tx, entry.product, line.unitId);
+          const qty = round(line.quantity * factor);
+          await tx.prepare(`
+            INSERT INTO movements (batch_id, item_type, product_id, type, quantity, input_unit_id, input_quantity, warehouse_id, reason, created_by)
+            VALUES (?, 'product', ?, 'out', ?, ?, ?, ?, ?, ?)
+          `).run(batchId, entry.product.id, qty, line.unitId, line.quantity, warehouse.id, reason, req.user.id);
+        }
+        const fresh = await tx.prepare('SELECT quantity FROM products WHERE id = ?').get(entry.product.id);
+        await tx.prepare('UPDATE products SET quantity = ? WHERE id = ?').run(round(fresh.quantity - entry.convertedQty), entry.product.id);
+        await adjustWarehouseStock(tx, 'product', entry.product.id, warehouse.id, -entry.convertedQty);
+      }
+      await tx.prepare('UPDATE order_dispatches SET movement_batch_id = ? WHERE id = ?').run(batchId, dispatchId);
     }
 
     await tx.commit();
   } catch (err) {
-    await tx.rollback();
-    return res.redirect(`/logistica/${order.id}?error=${encodeURIComponent('No se pudo registrar el despacho')}`);
+    await tx.rollback().catch(() => {});
+    return back('No se pudo registrar el despacho');
   }
 
-  await logActivity(req, `Registró un despacho para la orden de pedido #${order.id} ("${order.client}")`);
-  res.redirect(`/logistica/${order.id}`);
+  await logActivity(req, `Registró el despacho #${dispatchId} para la orden de pedido #${order.id} ("${order.client}")${batchId ? ` con la hoja de salida #${batchId}` : ''}`);
+  const notice = [
+    batchId ? `Despacho registrado. Se generó la hoja de salida #${batchId} en Movimientos.` : 'Despacho registrado.',
+    skipped.length ? `Sin egreso (no están enlazados a inventario): ${skipped.join(', ')}.` : ''
+  ].filter(Boolean).join(' ');
+  res.redirect(`/logistica/${order.id}?ok=${encodeURIComponent(notice)}`);
 }));
 
 router.post('/:id/despachos/:dispatchId/delete', requirePermission('logistica', 'eliminar'), asyncHandler(async (req, res) => {
   const dispatch = await db.prepare('SELECT * FROM order_dispatches WHERE id = ? AND order_id = ?').get(req.params.dispatchId, req.params.id);
-  if (dispatch) {
-    await db.prepare('DELETE FROM order_dispatches WHERE id = ?').run(dispatch.id);
-    await logActivity(req, `Eliminó el despacho #${dispatch.id} de la orden de pedido #${req.params.id}`);
+  if (!dispatch) return res.redirect(`/logistica/${req.params.id}`);
+
+  const tx = await db.beginTransaction();
+  try {
+    // Al eliminar el despacho se elimina su egreso y el stock vuelve a la bodega.
+    if (dispatch.movement_batch_id) {
+      const lines = await tx.prepare('SELECT * FROM movements WHERE batch_id = ?').all(dispatch.movement_batch_id);
+      for (const line of lines) await reverseLineEffect(tx, line);
+      await tx.prepare('DELETE FROM movement_batches WHERE id = ?').run(dispatch.movement_batch_id);
+    }
+    await tx.prepare('DELETE FROM order_dispatches WHERE id = ?').run(dispatch.id);
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback().catch(() => {});
+    return res.redirect(`/logistica/${req.params.id}?error=${encodeURIComponent('No se pudo eliminar el despacho')}`);
   }
-  res.redirect(`/logistica/${req.params.id}`);
+
+  await logActivity(req, `Eliminó el despacho #${dispatch.id} de la orden de pedido #${req.params.id}${dispatch.movement_batch_id ? ` y su hoja de salida #${dispatch.movement_batch_id}` : ''}`);
+  res.redirect(`/logistica/${req.params.id}?ok=${encodeURIComponent(dispatch.movement_batch_id ? 'Despacho eliminado. Se eliminó su hoja de salida y el stock volvió a la bodega.' : 'Despacho eliminado.')}`);
 }));
 
 export default router;

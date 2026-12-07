@@ -487,6 +487,11 @@ async function initSchema() {
     )
   `);
   await exec('INSERT INTO company_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING');
+  // Bodega de la que salen los despachos de Logística (egreso automático).
+  await exec('ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS dispatch_warehouse_id INTEGER REFERENCES warehouses(id) ON DELETE SET NULL');
+  // Hoja de salida generada por cada despacho y unidad elegida en cada línea.
+  await exec('ALTER TABLE order_dispatches ADD COLUMN IF NOT EXISTS movement_batch_id INTEGER REFERENCES movement_batches(id) ON DELETE SET NULL');
+  await exec('ALTER TABLE order_dispatch_items ADD COLUMN IF NOT EXISTS input_unit_id INTEGER REFERENCES units(id) ON DELETE SET NULL');
 
   // Cliente y número de orden de pedido asociados a una hoja de movimiento.
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS client_name TEXT');

@@ -56,7 +56,7 @@ function getItemColumn(itemType) {
   return itemType === 'product' ? 'product_id' : 'supply_id';
 }
 
-async function adjustWarehouseStock(executor, itemType, itemId, warehouseId, delta) {
+export async function adjustWarehouseStock(executor, itemType, itemId, warehouseId, delta) {
   const table = getStockTable(itemType);
   const column = getItemColumn(itemType);
   const existing = await executor.prepare(`SELECT * FROM ${table} WHERE ${column} = ? AND warehouse_id = ?`).get(itemId, warehouseId);
@@ -67,7 +67,7 @@ async function adjustWarehouseStock(executor, itemType, itemId, warehouseId, del
   }
 }
 
-async function getWarehouseStock(executor, itemType, itemId, warehouseId) {
+export async function getWarehouseStock(executor, itemType, itemId, warehouseId) {
   const table = getStockTable(itemType);
   const column = getItemColumn(itemType);
   const row = await executor.prepare(`SELECT quantity FROM ${table} WHERE ${column} = ? AND warehouse_id = ?`).get(itemId, warehouseId);
@@ -163,7 +163,7 @@ function buildSupplySearchMeta(supply) {
   return { searchText, detail: detailParts.join(' · ') };
 }
 
-async function findConversionFactor(executor, item, chosenUnitId) {
+export async function findConversionFactor(executor, item, chosenUnitId) {
   if (Number(chosenUnitId) === Number(item.unit_id)) return 1;
 
   const conv = await executor.prepare(`
@@ -518,7 +518,7 @@ async function insertMovementRows(tx, batchId, type, { warehouse_id, from_wareho
 }
 
 // Revierte el efecto de stock de una línea de movimiento YA registrada (deshacer).
-async function reverseLineEffect(tx, line) {
+export async function reverseLineEffect(tx, line) {
   const itemType = line.item_type;
   const itemId = line.product_id || line.supply_id;
   const itemTable = itemType === 'product' ? 'products' : 'supplies';

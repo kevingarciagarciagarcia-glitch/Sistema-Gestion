@@ -102,6 +102,20 @@
           </td>
         </tr>
         <tr>
+          <td>
+            <label for="dispatch_warehouse_id">Bodega de despacho:</label>
+            <span class="hint">(Logística descuenta de aquí los productos que despacha)</span>
+          </td>
+          <td>
+            <select id="dispatch_warehouse_id" name="dispatch_warehouse_id" <%= dis %>>
+              <option value="">Sin configurar</option>
+              <% warehouses.forEach(w => { %>
+                <option value="<%= w.id %>" <%= Number(s.dispatch_warehouse_id) === w.id ? 'selected' : '' %>><%= w.name %></option>
+              <% }) %>
+            </select>
+          </td>
+        </tr>
+        <tr>
           <td><label for="notification_email">Email Notificación:</label></td>
           <td><input type="email" id="notification_email" name="notification_email" value="<%= s.notification_email || '' %>" <%= dis %>></td>
         </tr>

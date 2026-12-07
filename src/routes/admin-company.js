@@ -84,15 +84,16 @@ async function getSettings() {
   return db.prepare(`
     SELECT id, ruc, business_name, trade_name, establishments, keeps_accounting, special_taxpayer,
            large_taxpayer, exporter, exporter_type, rimpe, withholding_agent, city, phones, address,
-           decimals, notification_email, default_warranty, default_payment_terms, updated_at,
+           decimals, notification_email, default_warranty, default_payment_terms, updated_at, dispatch_warehouse_id,
            logo_data IS NOT NULL AS has_logo, signature_data IS NOT NULL AS has_signature
     FROM company_settings WHERE id = 1
   `).get();
 }
 
-function renderForm(res, settings, { error = null, saved = false } = {}) {
+async function renderForm(res, settings, { error = null, saved = false } = {}) {
   res.render('admin/company-settings', {
     settings,
+    warehouses: await db.prepare('SELECT id, name FROM warehouses ORDER BY name').all(),
     error,
     saved,
     decimalOptions: DECIMAL_OPTIONS,
@@ -101,7 +102,7 @@ function renderForm(res, settings, { error = null, saved = false } = {}) {
 }
 
 router.get('/', requirePermission('config_empresa', 'consultar'), asyncHandler(async (req, res) => {
-  renderForm(res, await getSettings(), { saved: req.query.saved === '1' });
+  await renderForm(res, await getSettings(), { saved: req.query.saved === '1' });
 }));
 
 router.get('/logo', requirePermission('config_empresa', 'consultar'), asyncHandler(async (req, res) => {
@@ -127,7 +128,7 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
     const message = err.code === 'LIMIT_FILE_SIZE'
       ? 'Cada imagen puede pesar como máximo 2 MB.'
       : 'No se pudo recibir la imagen. Intenta nuevamente.';
-    renderForm(res, { ...current, ...req.body }, { error: message });
+    await renderForm(res, { ...current, ...req.body }, { error: message });
   });
 }, asyncHandler(async (req, res) => {
   const body = req.body;
@@ -155,7 +156,8 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
     decimals,
     notification_email: cleanText(body.notification_email),
     default_warranty: cleanText(body.default_warranty),
-    default_payment_terms: cleanText(body.default_payment_terms)
+    default_payment_terms: cleanText(body.default_payment_terms),
+    dispatch_warehouse_id: Number(body.dispatch_warehouse_id) || null
   };
 
   // Para volver a mostrar el formulario con lo que el usuario escribió si algo falla.
@@ -174,6 +176,9 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
   if (values.notification_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.notification_email)) {
     return fail('El email de notificación no es válido.');
   }
+  if (values.dispatch_warehouse_id && !await db.prepare('SELECT id FROM warehouses WHERE id = ?').get(values.dispatch_warehouse_id)) {
+    return fail('Selecciona una bodega de despacho válida.');
+  }
 
   const logoFile = req.files?.logo?.[0];
   const signatureFile = req.files?.signature?.[0];
@@ -191,13 +196,13 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
     SET ruc = ?, business_name = ?, trade_name = ?, establishments = ?, keeps_accounting = ?,
         special_taxpayer = ?, large_taxpayer = ?, exporter = ?, exporter_type = ?, rimpe = ?,
         withholding_agent = ?, city = ?, phones = ?, address = ?, decimals = ?, notification_email = ?,
-        default_warranty = ?, default_payment_terms = ?, updated_at = ?
+        default_warranty = ?, default_payment_terms = ?, dispatch_warehouse_id = ?, updated_at = ?
     WHERE id = 1
   `).run(
     values.ruc, values.business_name, values.trade_name, values.establishments, values.keeps_accounting,
     values.special_taxpayer, values.large_taxpayer, values.exporter, values.exporter_type, values.rimpe,
     values.withholding_agent, values.city, values.phones, values.address, values.decimals, values.notification_email,
-    values.default_warranty, values.default_payment_terms, nowEcuador()
+    values.default_warranty, values.default_payment_terms, values.dispatch_warehouse_id, nowEcuador()
   );
 
   if (logoFile) {

@@ -11,6 +11,9 @@
 <% if (query.error) { %>
   <div class="alert error"><%= query.error %></div>
 <% } %>
+<% if (query.ok) { %>
+  <div class="alert"><%= query.ok %></div>
+<% } %>
 
 <div class="card">
   <div class="form-grid" style="margin-bottom: 1rem;">
@@ -35,6 +38,18 @@
 
 <div class="card">
   <h2 style="margin-top: 0;">Registrar despacho</h2>
+  <% const hasInventoryItems = order.items.some((it) => it.product_id); %>
+  <% if (dispatchWarehouse) { %>
+    <p class="muted" style="margin-top: 0;">
+      Los productos del inventario se descuentan automáticamente de la bodega <strong><%= dispatchWarehouse.name %></strong>
+      con una hoja de salida en Movimientos. Los ítems personalizados se despachan sin egreso.
+    </p>
+  <% } else if (hasInventoryItems) { %>
+    <div class="alert error">
+      No hay bodega de despacho configurada. Elígela en <strong>Administración › Config. Empresa</strong>
+      para poder despachar productos del inventario.
+    </div>
+  <% } %>
   <form method="post" action="/logistica/<%= order.id %>/despachar" id="dispatch-form">
     <div class="form-grid" style="margin-bottom: 1rem;">
       <div class="field">
@@ -56,7 +71,7 @@
       <thead>
         <tr>
           <th>N°</th><th>Tipo</th><th>Producto</th><th>Color</th><th>Medida</th>
-          <th>Pedido</th><th>Despachado</th><th>Saldo</th><th>Despachar ahora</th>
+          <th>Pedido</th><th>Despachado</th><th>Saldo</th><th>Despachar ahora</th><th>Unidad</th><th>Stock en bodega</th>
         </tr>
       </thead>
       <tbody>
@@ -73,6 +88,26 @@
             <td>
               <input type="hidden" name="items[<%= idx %>][order_item_id]" value="<%= it.id %>">
               <input type="number" step="any" min="0" class="dispatch-qty-input" name="items[<%= idx %>][quantity]" style="width: 100px;">
+            </td>
+            <td>
+              <% if (it.product_id && it.unitOptions.length) { %>
+                <select name="items[<%= idx %>][unit_id]" style="min-width: 110px;">
+                  <% it.unitOptions.forEach((u) => { %>
+                    <option value="<%= u.id %>"><%= u.name %><%= u.base ? ' (base)' : '' %></option>
+                  <% }) %>
+                </select>
+              <% } else if (it.product_id) { %>
+                <span class="muted">—</span>
+              <% } else { %>
+                <span class="muted" title="Ítem personalizado: no está enlazado a un producto del inventario">Sin inventario</span>
+              <% } %>
+            </td>
+            <td>
+              <% if (it.product_id && dispatchWarehouse) { %>
+                <%= it.warehouseStock %> <span class="muted"><%= it.unitOptions[0]?.name || '' %></span>
+              <% } else { %>
+                <span class="muted">—</span>
+              <% } %>
             </td>
           </tr>
         <% }) %>
@@ -95,8 +130,16 @@
           <div>
             <strong><%= d.dispatch_date || d.created_at %></strong>
             <span class="muted"> · <%= d.reference || 'Sin referencia' %></span>
+            <% if (d.movement_batch_id) { %>
+              <span class="muted"> · Egreso:</span>
+              <% if (canSeeMovements) { %>
+                <a href="/inventario/movimientos/lote/<%= d.movement_batch_id %>">hoja de salida #<%= d.movement_batch_id %></a>
+              <% } else { %>
+                hoja de salida #<%= d.movement_batch_id %>
+              <% } %>
+            <% } %>
           </div>
-          <form class="inline" method="post" action="/logistica/<%= order.id %>/despachos/<%= d.id %>/delete" onsubmit="return confirm('¿Eliminar este despacho? Esto reducirá la cantidad despachada de la orden.');">
+          <form class="inline" method="post" action="/logistica/<%= order.id %>/despachos/<%= d.id %>/delete" onsubmit="return confirm('¿Eliminar este despacho? Esto reducirá la cantidad despachada de la orden<%= d.movement_batch_id ? ' y eliminará su hoja de salida: el stock volverá a la bodega' : '' %>.');">
             <button class="btn danger" type="submit" style="padding: 0.3rem 0.6rem;">Eliminar</button>
           </form>
         </div>
@@ -106,7 +149,7 @@
           </thead>
           <tbody>
             <% d.items.forEach(di => { %>
-              <tr><td><%= di.product %></td><td><%= di.quantity %></td></tr>
+              <tr><td><%= di.product %></td><td><%= di.quantity %> <%= di.unit_name || '' %><%= di.product_id ? '' : ' (sin egreso)' %></td></tr>
             <% }) %>
           </tbody>
         </table>
