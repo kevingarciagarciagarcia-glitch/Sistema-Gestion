@@ -12,75 +12,187 @@
 </head>
 <body style="padding: 1rem;">
 <% } %>
+<%
+  const p = person || {};
+  const value = (v, fallback = '') => (v === null || v === undefined ? fallback : v);
+  const deliveryDays = String(p.delivery_days || '').split(',').filter(Boolean);
+  const isEdit = Boolean(p.id);
+  const errorMessage = formError || null;
+%>
 
-<h1><%= person ? 'Editar persona' : 'Nueva persona' %></h1>
+<h1><%= isEdit ? 'Editar persona' : 'Nueva persona' %></h1>
 
-<% if (query.error) { %>
-  <div class="alert error"><%= query.error %></div>
+<% if (errorMessage) { %>
+  <div class="alert error"><%= errorMessage %></div>
 <% } %>
 
 <div class="card">
-  <form method="post" action="<%= person ? `/personas/${person.id}` : '/personas' %>">
+  <form method="post" action="<%= isEdit ? `/personas/${p.id}` : '/personas' %>" id="person-form">
     <% if (isModal) { %><input type="hidden" name="modal" value="1"><% } %>
+    <p class="muted" style="margin-top: 0;">Todos los campos son obligatorios.</p>
+
+    <h2>Datos generales</h2>
     <div class="form-grid">
       <div class="field">
         <label for="type">Tipo</label>
         <select id="type" name="type" required>
           <option value="">Selecciona...</option>
-          <option value="natural" <%= person?.type === 'natural' ? 'selected' : '' %>>Natural</option>
-          <option value="juridico" <%= person?.type === 'juridico' ? 'selected' : '' %>>Jurídico</option>
-          <option value="sin_ruc" <%= person?.type === 'sin_ruc' ? 'selected' : '' %>>Sin RUC/CI</option>
+          <% Object.entries(PERSON_TYPE_LABELS).forEach(([key, label]) => { %>
+            <option value="<%= key %>" <%= p.type === key ? 'selected' : '' %>><%= label %></option>
+          <% }) %>
         </select>
       </div>
       <div class="field" id="ruc-field">
         <label for="ruc">RUC</label>
-        <input type="text" id="ruc" name="ruc" value="<%= person?.ruc || '' %>">
+        <input type="text" id="ruc" name="ruc" value="<%= value(p.ruc) %>">
       </div>
       <div class="field" id="cedula-field">
         <label for="cedula">Cédula</label>
-        <input type="text" id="cedula" name="cedula" value="<%= person?.cedula || '' %>">
+        <input type="text" id="cedula" name="cedula" value="<%= value(p.cedula) %>">
+      </div>
+      <div class="field" id="passport-field">
+        <label for="passport">Pasaporte / Identificación</label>
+        <input type="text" id="passport" name="passport" value="<%= value(p.passport) %>">
       </div>
       <div class="field">
-        <label for="name">Nombre</label>
-        <input type="text" id="name" name="name" value="<%= person?.name || '' %>" required>
+        <label for="name">Nombre y apellido</label>
+        <input type="text" id="name" name="name" value="<%= value(p.name) %>" required>
       </div>
       <div class="field">
         <label for="commercial_name">Nombre comercial</label>
-        <input type="text" id="commercial_name" name="commercial_name" value="<%= person?.commercial_name || '' %>">
+        <input type="text" id="commercial_name" name="commercial_name" value="<%= value(p.commercial_name) %>" required>
+        <span class="muted" style="font-size: 0.8rem;">Por defecto es el mismo nombre; puedes modificarlo.</span>
       </div>
       <div class="field">
         <label for="phone">Teléfono</label>
-        <input type="text" id="phone" name="phone" value="<%= person?.phone || '' %>">
+        <input type="text" id="phone" name="phone" value="<%= value(p.phone) %>" required>
       </div>
       <div class="field">
         <label for="email">Correo</label>
-        <input type="email" id="email" name="email" value="<%= person?.email || '' %>">
+        <input type="email" id="email" name="email" value="<%= value(p.email) %>" required>
       </div>
       <div class="field">
         <label for="province">Provincia</label>
-        <select id="province" name="province">
+        <select id="province" name="province" required>
           <option value="">Selecciona...</option>
           <% PROVINCES.forEach(prov => { %>
-            <option value="<%= prov %>" <%= person?.province === prov ? 'selected' : '' %>><%= prov %></option>
+            <option value="<%= prov %>" <%= p.province === prov ? 'selected' : '' %>><%= prov %></option>
           <% }) %>
         </select>
       </div>
       <div class="field">
-        <label for="address">Dirección</label>
-        <input type="text" id="address" name="address" value="<%= person?.address || '' %>">
+        <label for="city">Ciudad</label>
+        <select id="city" name="city" required data-selected="<%= value(p.city) %>">
+          <option value="">Selecciona primero la provincia</option>
+        </select>
+      </div>
+      <div class="field" style="grid-column: 1 / -1;">
+        <label for="address">Dirección Matriz</label>
+        <input type="text" id="address" name="address" value="<%= value(p.address) %>" required>
       </div>
     </div>
 
     <h2>Roles</h2>
-    <p class="muted" style="margin: -0.25rem 0 1rem;">Selecciona uno o más roles que esta persona cumple en el sistema.</p>
+    <p class="muted" style="margin: -0.25rem 0 1rem;">Selecciona uno o más roles. Al marcar <strong>Cliente</strong> se piden los datos comerciales y de entrega.</p>
     <div class="form-grid" style="margin-bottom: 1.5rem;">
       <% ROLES.forEach(role => { %>
         <label style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0;">
-          <input type="checkbox" name="roles" value="<%= role %>" style="width: auto;" <%= roles.includes(role) ? 'checked' : '' %>>
+          <input type="checkbox" name="roles" value="<%= role %>" style="width: auto;" <%= roles.includes(role) ? 'checked' : '' %> <%= role === 'cliente' ? 'id=role-cliente' : '' %>>
           <%= ROLE_LABELS[role] %>
         </label>
       <% }) %>
     </div>
+
+    <fieldset id="client-section" class="person-section">
+      <h2>Datos de cliente</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="payment_days">Días plazo</label>
+          <input type="number" id="payment_days" name="payment_days" min="0" step="1" value="<%= value(p.payment_days, 0) %>" required>
+        </div>
+        <div class="field">
+          <label for="credit_amount">Monto de crédito</label>
+          <input type="number" id="credit_amount" name="credit_amount" min="0" step="0.01" value="<%= value(p.credit_amount, 0) %>" required>
+        </div>
+        <div class="field">
+          <label for="client_category">Categoría de cliente</label>
+          <select id="client_category" name="client_category" required>
+            <option value="">Selecciona...</option>
+            <% CLIENT_CATEGORIES.forEach(category => { %>
+              <option value="<%= category %>" <%= p.client_category === category ? 'selected' : '' %>><%= category %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="field">
+          <label for="seller_id">Vendedor</label>
+          <select id="seller_id" name="seller_id" required>
+            <option value="">Selecciona...</option>
+            <% sellers.forEach(seller => { %>
+              <option value="<%= seller.id %>" <%= Number(p.seller_id) === seller.id ? 'selected' : '' %>><%= seller.name %></option>
+            <% }) %>
+          </select>
+          <% if (sellers.length === 0) { %>
+            <span class="muted" style="font-size: 0.8rem;">No hay vendedores registrados. Créalos en Pedidos › Vendedores.</span>
+          <% } %>
+        </div>
+        <div class="field">
+          <label for="invoice_cutoff_day">Fecha límite de factura</label>
+          <select id="invoice_cutoff_day" name="invoice_cutoff_day" required>
+            <option value="">Día del mes...</option>
+            <% for (let day = 1; day <= 31; day += 1) { %>
+              <option value="<%= day %>" <%= Number(p.invoice_cutoff_day) === day ? 'selected' : '' %>>Día <%= day %></option>
+            <% } %>
+          </select>
+        </div>
+      </div>
+
+      <h2>Detalles de entrega</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="delivery_contact">Contacto</label>
+          <input type="text" id="delivery_contact" name="delivery_contact" value="<%= value(p.delivery_contact) %>" required>
+        </div>
+        <div class="field">
+          <label for="delivery_phone">Teléfono</label>
+          <input type="text" id="delivery_phone" name="delivery_phone" value="<%= value(p.delivery_phone) %>" required>
+        </div>
+        <div class="field">
+          <label for="delivery_time_from">Hora de entrega desde</label>
+          <input type="time" id="delivery_time_from" name="delivery_time_from" value="<%= value(p.delivery_time_from) %>" required>
+        </div>
+        <div class="field">
+          <label for="delivery_time_to">Hora de entrega hasta</label>
+          <input type="time" id="delivery_time_to" name="delivery_time_to" value="<%= value(p.delivery_time_to) %>" required>
+        </div>
+        <div class="field" style="grid-column: 1 / -1;">
+          <label>Días de entrega</label>
+          <div class="weekday-options" id="delivery-days">
+            <% WEEKDAYS.forEach(day => { %>
+              <label><input type="checkbox" name="delivery_days" value="<%= day.key %>" <%= deliveryDays.includes(day.key) ? 'checked' : '' %>> <%= day.label %></label>
+            <% }) %>
+          </div>
+        </div>
+        <div class="field" style="grid-column: 1 / -1;">
+          <label for="delivery_address">Dirección de entrega principal</label>
+          <input type="text" id="delivery_address" name="delivery_address" value="<%= value(p.delivery_address) %>" required>
+        </div>
+      </div>
+
+      <label style="display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0 1rem;">
+        <input type="checkbox" id="has_branches" name="has_branches" value="1" style="width: auto;" <%= Number(p.has_branches) === 1 ? 'checked' : '' %>>
+        <strong>Sucursales</strong>
+      </label>
+
+      <fieldset id="branches-section" class="person-section">
+        <div class="form-grid">
+          <div class="field">
+            <label for="branch_count">Cantidad de sucursales</label>
+            <input type="number" id="branch_count" name="branch_count" min="1" max="<%= MAX_BRANCHES %>" step="1" value="<%= value(p.branch_count) %>" required>
+          </div>
+        </div>
+        <div id="branch-rows"></div>
+      </fieldset>
+    </fieldset>
 
     <button class="btn" type="submit">Guardar</button>
     <% if (isModal) { %>
@@ -91,6 +203,15 @@
   </form>
 </div>
 
+<style>
+  .person-section { border: 0; padding: 0; margin: 0; min-width: 0; }
+  .weekday-options { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+  .weekday-options label { display: flex; align-items: center; gap: 0.35rem; margin: 0; font-weight: normal; }
+  .weekday-options input { width: auto; }
+  .branch-row { border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 0.75rem; }
+  .branch-row h3 { margin: 0 0 0.5rem; font-size: 0.95rem; }
+</style>
+
 <script>
   <% if (isModal) { %>
   document.getElementById('cancel-modal-btn').addEventListener('click', () => {
@@ -98,22 +219,126 @@
   });
   <% } %>
 
-  const typeSelect = document.getElementById('type');
-  const rucField = document.getElementById('ruc-field');
-  const cedulaField = document.getElementById('cedula-field');
-  const rucInput = document.getElementById('ruc');
-  const cedulaInput = document.getElementById('cedula');
+  (function () {
+    const CITIES = <%- JSON.stringify(CITIES_BY_PROVINCE).replace(/</g, '\\u003c') %>;
+    const INITIAL_BRANCHES = <%- JSON.stringify(branches || []).replace(/</g, '\\u003c') %>;
+    const MAX_BRANCHES = <%= MAX_BRANCHES %>;
 
-  function updateTypeFields() {
-    const type = typeSelect.value;
-    rucField.style.display = type === 'juridico' ? '' : 'none';
-    cedulaField.style.display = type === 'natural' ? '' : 'none';
-    rucInput.required = type === 'juridico';
-    cedulaInput.required = type === 'natural';
-  }
+    // ---- Tipo: identificación según el tipo de persona
+    const typeSelect = document.getElementById('type');
+    const idFields = {
+      juridico: ['ruc-field', 'ruc'],
+      natural: ['cedula-field', 'cedula'],
+      extranjero: ['passport-field', 'passport']
+    };
+    function updateTypeFields() {
+      Object.entries(idFields).forEach(([type, [fieldId, inputId]]) => {
+        const active = typeSelect.value === type;
+        document.getElementById(fieldId).style.display = active ? '' : 'none';
+        document.getElementById(inputId).required = active;
+      });
+    }
+    typeSelect.addEventListener('change', updateTypeFields);
+    updateTypeFields();
 
-  typeSelect.addEventListener('change', updateTypeFields);
-  updateTypeFields();
+    // ---- Nombre comercial: por defecto igual al nombre, hasta que se modifique
+    const nameInput = document.getElementById('name');
+    const commercialInput = document.getElementById('commercial_name');
+    let commercialTouched = commercialInput.value !== '' && commercialInput.value !== nameInput.value;
+    nameInput.addEventListener('input', () => {
+      if (!commercialTouched) commercialInput.value = nameInput.value;
+    });
+    commercialInput.addEventListener('input', () => {
+      commercialTouched = commercialInput.value !== '' && commercialInput.value !== nameInput.value;
+    });
+    if (!commercialInput.value) commercialInput.value = nameInput.value;
+
+    // ---- Ciudad: depende de la provincia
+    const provinceSelect = document.getElementById('province');
+    const citySelect = document.getElementById('city');
+    function fillCities(selected) {
+      const cities = CITIES[provinceSelect.value] || [];
+      citySelect.innerHTML = '';
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = cities.length ? 'Selecciona...' : 'Selecciona primero la provincia';
+      citySelect.appendChild(placeholder);
+      cities.forEach((city) => {
+        const option = document.createElement('option');
+        option.value = city;
+        option.textContent = city;
+        if (city === selected) option.selected = true;
+        citySelect.appendChild(option);
+      });
+    }
+    provinceSelect.addEventListener('change', () => fillCities(''));
+    fillCities(citySelect.dataset.selected);
+
+    // ---- Datos de cliente: solo si tiene el rol Cliente (una sección desactivada no se envía)
+    const clientRole = document.getElementById('role-cliente');
+    const clientSection = document.getElementById('client-section');
+    const hasBranches = document.getElementById('has_branches');
+    const branchesSection = document.getElementById('branches-section');
+    function updateSections() {
+      clientSection.disabled = !clientRole.checked;
+      clientSection.style.display = clientRole.checked ? '' : 'none';
+      branchesSection.disabled = !clientRole.checked || !hasBranches.checked;
+      branchesSection.style.display = clientRole.checked && hasBranches.checked ? '' : 'none';
+    }
+    clientRole.addEventListener('change', updateSections);
+    hasBranches.addEventListener('change', updateSections);
+
+    // ---- Sucursales: una fila por sucursal según la cantidad
+    const countInput = document.getElementById('branch_count');
+    const rowsBox = document.getElementById('branch-rows');
+    const escapeAttr = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    function renderBranches() {
+      const current = Array.from(rowsBox.querySelectorAll('.branch-row')).map((row) => ({
+        address: row.querySelector('[data-f="address"]').value,
+        manager_name: row.querySelector('[data-f="manager_name"]').value,
+        manager_phone: row.querySelector('[data-f="manager_phone"]').value
+      }));
+      const source = current.length ? current : INITIAL_BRANCHES;
+      const count = Math.min(Math.max(parseInt(countInput.value, 10) || 0, 0), MAX_BRANCHES);
+      rowsBox.innerHTML = '';
+      for (let i = 0; i < count; i += 1) {
+        const b = source[i] || {};
+        const row = document.createElement('div');
+        row.className = 'branch-row';
+        row.innerHTML = `
+          <h3>Sucursal ${i + 1}</h3>
+          <div class="form-grid">
+            <div class="field" style="grid-column: 1 / -1;"><label>Dirección</label>
+              <input type="text" data-f="address" name="branches[${i}][address]" value="${escapeAttr(b.address)}" required></div>
+            <div class="field"><label>Nombre del encargado</label>
+              <input type="text" data-f="manager_name" name="branches[${i}][manager_name]" value="${escapeAttr(b.manager_name)}" required></div>
+            <div class="field"><label>Teléfono del encargado</label>
+              <input type="text" data-f="manager_phone" name="branches[${i}][manager_phone]" value="${escapeAttr(b.manager_phone)}" required></div>
+          </div>`;
+        rowsBox.appendChild(row);
+      }
+    }
+    countInput.addEventListener('input', renderBranches);
+    renderBranches();
+    updateSections();
+
+    // ---- Validaciones que el navegador no hace solo
+    document.getElementById('person-form').addEventListener('submit', (event) => {
+      if (!clientRole.checked) return;
+      const days = document.querySelectorAll('input[name="delivery_days"]:checked').length;
+      if (days === 0) {
+        event.preventDefault();
+        alert('Detalles de entrega: selecciona al menos un día de entrega.');
+        return;
+      }
+      const from = document.getElementById('delivery_time_from').value;
+      const to = document.getElementById('delivery_time_to').value;
+      if (from && to && from >= to) {
+        event.preventDefault();
+        alert('Detalles de entrega: la hora «desde» debe ser anterior a la hora «hasta».');
+      }
+    });
+  })();
 </script>
 
 <% if (!isModal) { %>

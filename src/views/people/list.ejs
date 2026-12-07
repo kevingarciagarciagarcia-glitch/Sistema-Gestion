@@ -22,19 +22,20 @@
       <thead>
         <tr>
           <th>Tipo</th><th>RUC/Cédula</th><th>Nombre</th><th>Nombre comercial</th>
-          <th>Teléfono</th><th>Correo</th><th>Provincia</th><th>Roles</th><th></th>
+          <th>Teléfono</th><th>Correo</th><th>Provincia</th><th>Ciudad</th><th>Roles</th><th></th>
         </tr>
       </thead>
       <tbody>
         <% people.forEach(p => { %>
           <tr>
-            <td><%= p.type === 'natural' ? 'Natural' : p.type === 'juridico' ? 'Jurídico' : 'Sin RUC/CI' %></td>
-            <td><%= p.ruc || p.cedula || '—' %></td>
+            <td><%= PERSON_TYPE_LABELS[p.type] || p.type %></td>
+            <td><%= p.ruc || p.cedula || p.passport || '—' %></td>
             <td><%= p.name %></td>
             <td><%= p.commercial_name || '—' %></td>
             <td><%= p.phone || '—' %></td>
             <td><%= p.email || '—' %></td>
             <td><%= p.province || '—' %></td>
+            <td><%= p.city || '—' %></td>
             <td><%= (rolesByPerson[p.id] || []).join(', ') || '—' %></td>
             <td class="actions-cell">
               <a class="btn secondary" href="/personas/<%= p.id %>/edit">Editar</a>

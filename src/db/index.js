@@ -487,6 +487,36 @@ async function initSchema() {
     )
   `);
   await exec('INSERT INTO company_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING');
+  // Personas: tipo Extranjero, ciudad, datos comerciales y detalles de entrega del cliente.
+  await exec(`
+    ALTER TABLE people DROP CONSTRAINT IF EXISTS people_type_check;
+    ALTER TABLE people ADD CONSTRAINT people_type_check CHECK (type IN ('natural', 'juridico', 'sin_ruc', 'extranjero'));
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS passport TEXT;
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS city TEXT;
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS payment_days INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS credit_amount DOUBLE PRECISION NOT NULL DEFAULT 0;
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS client_category TEXT;
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS seller_id INTEGER REFERENCES sellers(id) ON DELETE SET NULL;
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS invoice_cutoff_day INTEGER CHECK (invoice_cutoff_day BETWEEN 1 AND 31);
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS delivery_contact TEXT;
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS delivery_phone TEXT;
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS delivery_days TEXT;
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS delivery_time_from TEXT;
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS delivery_time_to TEXT;
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS delivery_address TEXT;
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS has_branches INTEGER NOT NULL DEFAULT 0;
+
+    CREATE TABLE IF NOT EXISTS person_branches (
+      id SERIAL PRIMARY KEY,
+      person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      address TEXT NOT NULL,
+      manager_name TEXT NOT NULL,
+      manager_phone TEXT NOT NULL,
+      UNIQUE (person_id, position)
+    );
+  `);
+
   // Bodega de la que salen los despachos de Logística (egreso automático).
   await exec('ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS dispatch_warehouse_id INTEGER REFERENCES warehouses(id) ON DELETE SET NULL');
   // Hoja de salida generada por cada despacho y unidad elegida en cada línea.
