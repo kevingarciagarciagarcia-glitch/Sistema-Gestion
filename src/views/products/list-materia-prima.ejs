@@ -8,10 +8,49 @@
 
 <%- include('../partials/import-result') %>
 
+<% const filtersActive = Boolean(search || color || brand || family || selectedCategoryId); %>
+<form class="card filter-card" method="get" action="/inventario/productos/materia-prima">
+  <div class="filter-grid">
+    <div class="field">
+      <label for="f-q">Nombre o SKU</label>
+      <input type="text" id="f-q" name="q" placeholder="Buscar..." value="<%= search %>">
+    </div>
+    <div class="field">
+      <label for="f-color">Color</label>
+      <input type="text" id="f-color" name="color" list="mp-color-options" placeholder="Todos" value="<%= color %>">
+      <datalist id="mp-color-options">
+        <% colors.forEach((c) => { %><option value="<%= c.name %>"><% }) %>
+      </datalist>
+    </div>
+    <div class="field">
+      <label for="f-marca">Marca</label>
+      <input type="text" id="f-marca" name="marca" placeholder="Todas" value="<%= brand %>">
+    </div>
+    <div class="field">
+      <label for="f-familia">Familia</label>
+      <input type="text" id="f-familia" name="familia" placeholder="Todas" value="<%= family %>">
+    </div>
+    <div class="field">
+      <label for="f-categoria">Categoría</label>
+      <select id="f-categoria" name="categoria">
+        <option value="">Todas</option>
+        <% subcategories.forEach((c) => { %>
+          <option value="<%= c.id %>" <%= selectedCategoryId === c.id ? 'selected' : '' %>><%= c.name %></option>
+        <% }) %>
+      </select>
+    </div>
+  </div>
+  <div class="filter-actions">
+    <button class="btn" type="submit">Filtrar</button>
+    <% if (filtersActive) { %>
+      <a class="btn secondary" href="/inventario/productos/materia-prima">Limpiar filtros</a>
+      <span class="muted"><%= products.length %> resultado(s)</span>
+    <% } %>
+  </div>
+</form>
+
 <div class="toolbar">
-  <form class="search-box" method="get" action="/inventario/productos/materia-prima">
-    <input type="text" name="q" placeholder="Buscar por nombre o SKU..." value="<%= search %>">
-  </form>
+  <div></div>
   <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
     <%- include('../partials/bulk-import-buttons', { templateUrl: '/inventario/productos/materia-prima/plantilla', importUrl: '/inventario/productos/materia-prima/importar' }) %>
     <a class="btn" href="/inventario/productos/new?category_id=<%= topCategoryId %>">+ Nuevo producto</a>
@@ -20,7 +59,7 @@
 
 <div class="card">
   <% if (products.length === 0) { %>
-    <p class="empty">No hay productos de materia prima registrados.</p>
+    <p class="empty"><%= filtersActive ? 'No hay productos de materia prima que coincidan con los filtros.' : 'No hay productos de materia prima registrados.' %></p>
   <% } else { %>
     <form data-bulk-form method="post" action="/inventario/productos/bulk-delete" style="display:none;">
       <input type="hidden" name="category_id" value="<%= topCategoryId %>">
@@ -42,7 +81,7 @@
       <thead>
         <tr>
           <th class="checkbox-col"><input type="checkbox" data-select-all></th>
-          <th data-sort>SKU</th><th data-sort>Nombre</th><th data-sort>Color</th><th data-sort>Código</th><th data-sort>Marca</th>
+          <th data-sort>SKU</th><th data-sort>Nombre</th><th data-sort>Color</th><th data-sort>Código</th><th data-sort>Marca</th><th data-sort>Familia</th>
           <th data-sort>Subcategoría</th><th data-sort>Unidad</th><th data-sort>Presentación</th><th data-sort>Stock</th><th data-sort>Mínimo</th>
           <th></th>
         </tr>
@@ -56,6 +95,7 @@
             <td><%- include('../partials/color-swatches', { colorText: p.color, colorHexByName }) %></td>
             <td><%= p.spec_code || '—' %></td>
             <td><%= p.spec_brand || '—' %></td>
+            <td><%= p.spec_family || '—' %></td>
             <td><%= p.category_name || '—' %></td>
             <td><%= p.unit_name || '—' %></td>
             <td><%= p.spec_presentation || '—' %></td>
@@ -80,6 +120,13 @@
     </div>
   <% } %>
 </div>
+
+<style>
+  .filter-card { margin-bottom: 1rem; }
+  .filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; }
+  .filter-grid .field { margin-bottom: 0; }
+  .filter-actions { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.75rem; flex-wrap: wrap; }
+</style>
 
 <script src="/js/table-sort.js"></script>
 <script src="/js/bulk-select.js"></script>

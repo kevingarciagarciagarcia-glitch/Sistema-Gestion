@@ -101,7 +101,7 @@
               <table class="batch-detail-table">
                 <thead>
                   <% if (isBatchMateriaPrima) { %>
-                    <tr><th>N°</th><th>SKU</th><th>Nombre</th><th>Color</th><th>Marca</th><th>Código</th><th>Cantidad</th></tr>
+                    <tr><th>N°</th><th>SKU</th><th>Nombre</th><th>Color</th><th>Marca</th><th>Código</th><th>Familia</th><th>Cantidad</th></tr>
                   <% } else { %>
                     <tr><th>N°</th><th>Código</th><th>Elemento</th><th>Medidas</th><th>Color</th><th>Colores de Impresión</th><th>Cantidad</th></tr>
                   <% } %>
@@ -116,6 +116,7 @@
                         <td><%- include('../partials/color-swatches', { colorText: line.color, colorHexByName }) %></td>
                         <td><%= line.spec_brand || '—' %></td>
                         <td><%= line.spec_code || '—' %></td>
+                        <td><%= line.spec_family || '—' %></td>
                         <td>
                           <% if (line.input_unit_id && Number(line.input_unit_id) !== Number(line.item_unit_id)) { %>
                             <%= line.input_quantity %> <%= line.input_unit_name %> <span class="muted">(= <%= line.quantity %> <%= line.unit_name || '—' %>)</span>

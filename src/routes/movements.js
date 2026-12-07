@@ -129,9 +129,10 @@ function buildProductSearchMeta(product, categoriesById, colorHexByName, printin
     if (product.thickness !== null && product.thickness !== undefined) detailParts.push(`E: ${product.thickness}`);
   }
   if (SPEC_CATEGORIES.includes(fixedCategory)) {
-    extraFields.push(product.spec_code, product.spec_brand, product.color);
+    extraFields.push(product.spec_code, product.spec_brand, product.spec_family, product.color);
     if (product.spec_code) detailParts.push(`Código: ${escapeHtml(product.spec_code)}`);
     if (product.spec_brand) detailParts.push(`Marca: ${escapeHtml(product.spec_brand)}`);
+    if (product.spec_family) detailParts.push(`Familia: ${escapeHtml(product.spec_family)}`);
     if (product.color) detailParts.push(`Color: ${swatchHtml(product.color, colorHexByName)}`);
   }
 
@@ -644,7 +645,7 @@ router.get('/', requirePermission('movimientos', 'consultar'), asyncHandler(asyn
                COALESCE(p.name, s.description) AS item_name,
                COALESCE(p.unit_id, s.unit_id) AS item_unit_id,
                p.width, p.length, p.color, p.has_printing, ppc.printing_colors_text,
-               p.spec_code, p.spec_brand,
+               p.spec_code, p.spec_brand, p.spec_family,
                baseUnit.name AS unit_name, inputUnit.name AS input_unit_name
         FROM movements m
         LEFT JOIN products p ON p.id = m.product_id
@@ -893,7 +894,7 @@ router.get('/lote/:id', requirePermission('movimientos', 'consultar'), asyncHand
            COALESCE(p.name, s.description) AS item_name,
            COALESCE(p.unit_id, s.unit_id) AS item_unit_id,
            p.width, p.length, p.color, p.has_printing, ppc.printing_colors_text,
-           p.spec_code, p.spec_brand,
+           p.spec_code, p.spec_brand, p.spec_family,
            baseUnit.name AS unit_name, inputUnit.name AS input_unit_name
     FROM movements m
     LEFT JOIN products p ON p.id = m.product_id
@@ -1116,7 +1117,7 @@ router.get('/:id', requirePermission('movimientos', 'consultar'), asyncHandler(a
            p.color, p.width, p.length, p.thickness,
            p.has_fuelle, p.fuelle_type, p.fuelle_measure_1, p.fuelle_measure_2,
            p.has_printing, p.printing_type, p.printing_side, p.printing_reference, p.printing_colors,
-           p.spec_code, p.spec_brand, p.spec_presentation,
+           p.spec_code, p.spec_brand, p.spec_family, p.spec_presentation,
            baseUnit.name AS unit_name, inputUnit.name AS input_unit_name,
            w.name AS warehouse_name, fromW.name AS from_warehouse_name, toW.name AS to_warehouse_name,
            u.full_name AS created_by_full_name, u.username AS created_by_username

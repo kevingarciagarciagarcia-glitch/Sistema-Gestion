@@ -75,6 +75,15 @@ function listProductsByFixedCategory(categoryName, view) {
     const search = req.query.q?.trim() || '';
     const measures = req.query.medidas?.trim() || '';
     const color = req.query.color?.trim() || '';
+    const brand = req.query.marca?.trim() || '';
+    const family = req.query.familia?.trim() || '';
+    const subcategoryId = Number(req.query.categoria) || null;
+
+    // Subcategorías creadas dentro de la categoría fija (lista desplegable del filtro).
+    const subcategories = top
+      ? await db.prepare('SELECT id, name FROM categories WHERE parent_id = ? ORDER BY name').all(top.id)
+      : [];
+    const selectedCategoryId = subcategoryId && categoryIds.includes(subcategoryId) ? subcategoryId : null;
 
     let products = [];
     if (categoryIds.length > 0) {
@@ -89,6 +98,18 @@ function listProductsByFixedCategory(categoryName, view) {
       if (color) {
         conditions.push('p.color ILIKE ?');
         params.push(`%${color}%`);
+      }
+      if (brand) {
+        conditions.push('p.spec_brand ILIKE ?');
+        params.push(`%${brand}%`);
+      }
+      if (family) {
+        conditions.push('p.spec_family ILIKE ?');
+        params.push(`%${family}%`);
+      }
+      if (selectedCategoryId) {
+        conditions.push('p.category_id = ?');
+        params.push(selectedCategoryId);
       }
 
       products = await db.prepare(`
@@ -109,7 +130,12 @@ function listProductsByFixedCategory(categoryName, view) {
     const importResult = req.session.importResult || null;
     delete req.session.importResult;
 
-    res.render(view, { products, search, measures, color, topCategoryId: top?.id || '', importResult, colorHexByName: await getColorHexMap() });
+    res.render(view, {
+      products, search, measures, color, brand, family,
+      subcategories, selectedCategoryId,
+      colors: await getColors(),
+      topCategoryId: top?.id || '', importResult, colorHexByName: await getColorHexMap()
+    });
   });
 }
 
@@ -272,6 +298,7 @@ function parseProductExtras(body) {
     fuelle_measure_2: null,
     spec_code: body.spec_code?.trim() || null,
     spec_brand: body.spec_brand?.trim() || null,
+    spec_family: body.spec_family?.trim() || null,
     spec_presentation: body.spec_presentation?.trim() || null
   };
 
@@ -408,9 +435,9 @@ router.post('/', requireProductPermission('agregar'), asyncHandler(async (req, r
         width, length, thickness, color,
         has_printing, printing_type, printing_side, printing_reference, printing_colors,
         has_fuelle, fuelle_type, fuelle_measure_1, fuelle_measure_2,
-        spec_code, spec_brand, spec_presentation
+        spec_code, spec_brand, spec_family, spec_presentation
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING id
     `).run(
       sku.trim(),
@@ -435,6 +462,7 @@ router.post('/', requireProductPermission('agregar'), asyncHandler(async (req, r
       extras.fuelle_measure_2,
       extras.spec_code,
       extras.spec_brand,
+      extras.spec_family,
       extras.spec_presentation
     );
     productId = info.lastInsertRowid;
@@ -587,7 +615,7 @@ router.post('/:id', requireProductPermission('modificar'), asyncHandler(async (r
           width = ?, length = ?, thickness = ?, color = ?,
           has_printing = ?, printing_type = ?, printing_side = ?, printing_reference = ?, printing_colors = ?,
           has_fuelle = ?, fuelle_type = ?, fuelle_measure_1 = ?, fuelle_measure_2 = ?,
-          spec_code = ?, spec_brand = ?, spec_presentation = ?
+          spec_code = ?, spec_brand = ?, spec_family = ?, spec_presentation = ?
       WHERE id = ?
     `).run(
       sku.trim(),
@@ -611,6 +639,7 @@ router.post('/:id', requireProductPermission('modificar'), asyncHandler(async (r
       extras.fuelle_measure_2,
       extras.spec_code,
       extras.spec_brand,
+      extras.spec_family,
       extras.spec_presentation,
       req.params.id
     );

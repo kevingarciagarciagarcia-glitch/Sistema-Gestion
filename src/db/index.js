@@ -451,6 +451,8 @@ async function initSchema() {
 
   // Para bases ya existentes: movements fue creada antes de que existiera movement_batches.
   await exec('ALTER TABLE movements ADD COLUMN IF NOT EXISTS batch_id INTEGER REFERENCES movement_batches(id) ON DELETE CASCADE');
+  // Familia de materia prima (texto libre, como Código y Marca).
+  await exec('ALTER TABLE products ADD COLUMN IF NOT EXISTS spec_family TEXT');
 
   // Para bases ya existentes: movement_batches fue creada antes de que existiera load_type.
   await exec("ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS load_type TEXT CHECK (load_type IN ('materia_prima', 'terminado'))");

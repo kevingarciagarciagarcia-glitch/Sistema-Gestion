@@ -94,7 +94,7 @@ export function sheetRows(worksheet) {
 const PRODUCT_STOCK_COLUMN = 'Cantidad en Stock';
 const SUPPLY_STOCK_COLUMN = 'Stock Actual';
 const PRODUCT_COMMON_COLUMNS = ['SKU', 'Nombre', 'Subcategoría', 'Unidad de Medida', PRODUCT_STOCK_COLUMN, 'Stock Mínimo', 'Descripción'];
-const MATERIA_PRIMA_COLUMNS = [...PRODUCT_COMMON_COLUMNS, 'Color', 'Código', 'Marca', 'Presentación'];
+const MATERIA_PRIMA_COLUMNS = [...PRODUCT_COMMON_COLUMNS, 'Color', 'Código', 'Marca', 'Familia', 'Presentación'];
 const PRINTING_DIMENSION_COLUMNS = [
   'Color', 'Ancho', 'Largo', 'Espesor',
   'Lleva Fuelle', 'Tipo de Fuelle', 'Medida Fuelle 1', 'Medida Fuelle 2',
@@ -169,7 +169,7 @@ function buildExportRow(type, p) {
   ];
 
   if (type === 'materia_prima') {
-    return [...common, p.color || '', p.spec_code || '', p.spec_brand || '', p.spec_presentation || ''];
+    return [...common, p.color || '', p.spec_code || '', p.spec_brand || '', p.spec_family || '', p.spec_presentation || ''];
   }
 
   const printingColorCells = [];
@@ -292,9 +292,9 @@ async function insertProduct(fields, extra) {
       width, length, thickness, color,
       has_printing, printing_type, printing_side, printing_reference, printing_colors,
       has_fuelle, fuelle_type, fuelle_measure_1, fuelle_measure_2,
-      spec_code, spec_brand, spec_presentation
+      spec_code, spec_brand, spec_family, spec_presentation
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     RETURNING id
   `).run(
     fields.sku.trim(), fields.name.trim(), fields.category_id, fields.unit_id,
@@ -303,7 +303,7 @@ async function insertProduct(fields, extra) {
     extra.has_printing ?? 0, extra.printing_type ?? null, extra.printing_side ?? null,
     extra.printing_reference ?? null, extra.printing_colors ?? null,
     extra.has_fuelle ?? 0, extra.fuelle_type ?? null, extra.fuelle_measure_1 ?? null, extra.fuelle_measure_2 ?? null,
-    extra.spec_code ?? null, extra.spec_brand ?? null, extra.spec_presentation ?? null
+    extra.spec_code ?? null, extra.spec_brand ?? null, extra.spec_family ?? null, extra.spec_presentation ?? null
   );
   return info.lastInsertRowid;
 }
@@ -329,6 +329,7 @@ async function importProducts(buffer, fixedCategoryKey) {
           color: data['Color']?.trim() || null,
           spec_code: data['Código']?.trim() || null,
           spec_brand: data['Marca']?.trim() || null,
+          spec_family: data['Familia']?.trim() || null,
           spec_presentation: data['Presentación']?.trim() || null
         }
       : await parsePrintingDimensionFields(data);

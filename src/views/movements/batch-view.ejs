@@ -57,7 +57,7 @@
   <table>
     <thead>
       <% if (isMateriaPrima) { %>
-        <tr><th>N°</th><th>SKU</th><th>Nombre</th><th>Color</th><th>Marca</th><th>Código</th><th>Cantidad</th></tr>
+        <tr><th>N°</th><th>SKU</th><th>Nombre</th><th>Color</th><th>Marca</th><th>Código</th><th>Familia</th><th>Cantidad</th></tr>
       <% } else { %>
         <tr><th>N°</th><th>Código</th><th>Elemento</th><th>Medidas</th><th>Color</th><th>Colores de Impresión</th><th>Cantidad</th></tr>
       <% } %>
@@ -72,6 +72,7 @@
             <td><%- include('../partials/color-swatches', { colorText: m.color, colorHexByName }) %></td>
             <td><%= m.spec_brand || '—' %></td>
             <td><%= m.spec_code || '—' %></td>
+            <td><%= m.spec_family || '—' %></td>
             <td>
               <% if (m.input_unit_id && Number(m.input_unit_id) !== Number(m.item_unit_id)) { %>
                 <%= m.input_quantity %> <%= m.input_unit_name %> <span class="muted">(= <%= m.quantity %> <%= m.unit_name || '—' %>)</span>
