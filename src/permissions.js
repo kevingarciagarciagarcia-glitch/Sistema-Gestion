@@ -50,6 +50,7 @@ export const MODULES = [
     homeUrl: '/produccion',
     windows: [
       { key: 'ordenes_produccion', label: 'Órdenes de Producción', url: '/produccion', actions: ['consultar', 'agregar', 'modificar'] },
+      { key: 'detalle_planificacion', label: 'Detalle de pedidos planificados', url: '/produccion/pedidos', actions: ['consultar'] },
       { key: 'codigos_arte', label: 'Códigos de Arte', url: '/produccion/codigos-arte', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] }
     ]
   },

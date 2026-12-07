@@ -29,6 +29,9 @@
                 <% } else { %>
                   <span class="muted">Sin permiso para planificar</span>
                 <% } %>
+                <% if (Number(order.planned_items) > 0 && hasPermission('detalle_planificacion', 'consultar')) { %>
+                  <a class="btn secondary" href="/produccion/pedidos/<%= order.id %>/detalle">Ver detalle</a>
+                <% } %>
               </td>
             </tr>
           <% }) %>

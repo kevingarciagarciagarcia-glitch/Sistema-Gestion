@@ -217,7 +217,8 @@ router.get('/pedidos', requirePermission('ordenes_produccion', 'consultar'), asy
   const orders = await db.prepare(`
     SELECT so.id, so.client, so.order_date, so.delivery_date, so.proforma_number,
       COUNT(soi.id) AS item_count,
-      COUNT(soi.id) FILTER (WHERE plan.id IS NULL) AS available_items
+      COUNT(soi.id) FILTER (WHERE plan.id IS NULL) AS available_items,
+      COUNT(plan.id) AS planned_items
     FROM sales_orders so
     LEFT JOIN sales_order_items soi ON soi.order_id = so.id
     LEFT JOIN production_item_plans plan ON plan.sales_order_item_id = soi.id
@@ -225,6 +226,72 @@ router.get('/pedidos', requirePermission('ordenes_produccion', 'consultar'), asy
     ORDER BY so.id DESC
   `).all();
   res.render('production/orders', { orders });
+}));
+
+// Detalle de solo lectura de lo ya planificado en un pedido (permiso especial).
+router.get('/pedidos/:orderId/detalle', requirePermission('detalle_planificacion', 'consultar'), asyncHandler(async (req, res) => {
+  const order = await db.prepare('SELECT * FROM sales_orders WHERE id = ?').get(req.params.orderId);
+  if (!order) return errorRedirect(res, '/produccion/pedidos', 'No se encontró la orden de pedido.');
+
+  const items = await db.prepare(`
+    SELECT soi.*, plan.id AS plan_id, plan.created_at AS planned_at,
+      COALESCE(u.full_name, u.username) AS planned_by
+    FROM sales_order_items soi
+    LEFT JOIN production_item_plans plan ON plan.sales_order_item_id = soi.id
+    LEFT JOIN users u ON u.id = plan.created_by
+    WHERE soi.order_id = ?
+    ORDER BY soi.item_number
+  `).all(order.id);
+
+  const productionOrders = await db.prepare(`
+    SELECT po.id AS production_id, po.sales_order_item_id, po.process, po.status,
+      eo.id AS extrusion_order_id, eo.extrusion_number, eo.extrusion_date, eo.product_description,
+      eo.color, eo.kg_to_produce, eo.roll_width, eo.roll_width_source, eo.thickness,
+      eo.fuelle_lateral, eo.fuelle_superior, eo.fuelle_fondo,
+      eo.additive_uv, eo.additive_oxo, eo.additive_ab, eo.additive_tratado,
+      eo.kg_per_stop, eo.instructions,
+      io.impresion_number, io.impresion_date, ac.code AS art_code, ac.reference AS art_reference,
+      se.sellado_number, se.sellado_date, se.seal_type, se.sack_type, se.strokes_per_minute, se.observation
+    FROM production_orders po
+    JOIN sales_order_items soi ON soi.id = po.sales_order_item_id
+    LEFT JOIN extrusion_orders eo ON eo.production_order_id = po.id
+    LEFT JOIN impresion_orders io ON io.production_order_id = po.id
+    LEFT JOIN art_codes ac ON ac.id = io.art_code_id
+    LEFT JOIN sellado_orders se ON se.production_order_id = po.id
+    WHERE soi.order_id = ?
+    ORDER BY po.sequence
+  `).all(order.id);
+
+  const extrusionIds = productionOrders.map((po) => po.extrusion_order_id).filter(Boolean);
+  const recipeLines = extrusionIds.length
+    ? await db.prepare('SELECT * FROM extrusion_recipe_lines WHERE extrusion_order_id = ANY(?) ORDER BY id').all(extrusionIds)
+    : [];
+  const materialLabels = Object.fromEntries(MATERIALS.map((material) => [material.key, material.label]));
+
+  items.forEach((item) => {
+    item.orders = productionOrders.filter((po) => po.sales_order_item_id === item.id);
+    const extrusion = item.orders.find((po) => po.process === 'extrusion');
+    item.rollMeasure = extrusion ? rollMeasureLabel({
+      width: extrusion.roll_width,
+      lateral: extrusion.fuelle_lateral,
+      fondo: extrusion.fuelle_fondo,
+      superior: extrusion.fuelle_superior,
+      thickness: extrusion.thickness
+    }) : null;
+    item.kgToProduce = extrusion?.kg_to_produce ?? null;
+    item.orders.forEach((po) => {
+      po.recipe = recipeLines
+        .filter((line) => line.extrusion_order_id === po.extrusion_order_id)
+        .map((line) => ({ ...line, label: materialLabels[line.material] || line.material }));
+    });
+  });
+
+  res.render('production/plan-detail', {
+    order,
+    items,
+    processLabels: PROCESS_LABELS,
+    statusLabels: STATUS_LABELS
+  });
 }));
 
 router.get('/pedidos/:orderId', requirePermission('ordenes_produccion', 'agregar'), asyncHandler(async (req, res) => {
