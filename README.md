@@ -4,7 +4,7 @@ Proyecto personal para practicar programación: una aplicación web modular cons
 
 ## Estado
 
-✅ Funcional — módulos implementados: **Inventario**, **Pedidos** y **Producción**.
+✅ Funcional — módulos implementados: **Inventario**, **Pedidos**, **Producción**, **Logística**, **Personas** y **Administración**.
 
 ## Descripción
 
@@ -18,6 +18,8 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 - Módulo **Administración** (`/administracion`, visible solo para quien tenga permiso):
   - **Perfiles**: crear/editar perfiles y, para cada uno, asignar permisos mediante una matriz por módulo (checkboxes de Consultar/Agregar/Modificar/Eliminar por cada ventana, con un "Seleccionar Todo" por módulo y secciones colapsables).
   - **Usuarios**: crear/editar usuarios, asignarles un perfil, activarlos/desactivarlos y cambiar su contraseña.
+  - **Log de Actividades**: registro de quién creó, editó o eliminó cada registro.
+  - **Config. Empresa**: datos tributarios y de contacto de la empresa, logo, firma de proforma, garantía, forma de pago y la **bodega de despacho** de la que salen los egresos de Logística.
 - Las pestañas de navegación y las tarjetas de módulos en el inicio se filtran automáticamente según los permisos del usuario conectado (lo que no se tiene acceso, ni se muestra). Un intento de entrar directamente por URL a algo sin permiso muestra una pantalla de "Acceso denegado".
 
 ### Módulo: Inventario (`/inventario`)
@@ -34,6 +36,10 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 - Gestionar **bodegas** (nombre y descripción).
 - Registrar **movimientos de stock** para **productos y suministros por igual**: **Entrada**, **Salida** o **Traspaso entre bodegas** (traspaso solo disponible para productos; los suministros solo manejan Entrada/Salida). El buscador del formulario de movimiento combina productos y suministros en una sola lista (con una etiqueta `[Producto]`/`[Suministro]`), y la unidad se autocompleta según el elemento elegido — con sus conversiones si es producto, o su única unidad fija si es un suministro. Entrada/Salida piden una bodega; Traspaso pide bodega origen y destino (deben ser distintas) y mueve el stock entre ellas sin afectar la cantidad total.
 - **Formato imprimible por movimiento**: al registrar un movimiento (o desde "Ver / Imprimir" en la lista), se abre un comprobante con los datos del movimiento (incluye Producto y Categoría) y tres firmas — **Elaborado por** (autocompletado con el usuario que lo registró), **Aprobado por** y **Recibido por** (en blanco, para firma física). Un botón "🖨 Imprimir" oculta el encabezado/navegación al imprimir, dejando solo el comprobante. Según la categoría del producto, el comprobante agrega secciones adicionales: **Dimensiones** (Color, Ancho, Largo, Espesor, Fuelle) e **Impresión** (Tipo, Lado, Referencia, Cantidad de colores) para Producto Terminado/Producción, o **Especificaciones** (Código, Marca, Familia, Presentación) para Materia Prima.
+- **Colores**: paleta de colores (nombre y muestra) que usan los productos y los artes de impresión.
+- **Kardex**: historial de entradas y salidas por elemento, con filtros por bodega, tipo, código de movimiento y fechas.
+- **Stock**: existencias por bodega, con vistas por Materia Prima, Producción y Producto Terminado.
+- **Toma Física**: registrar la cantidad contada por bodega y ver la diferencia contra el sistema.
 - Ver un **dashboard** con totales del inventario, alertas de bajo stock y los últimos movimientos.
 - **Carga masiva por Excel**: en Materia Prima, Producción, Producto Terminado y Suministros Varios hay dos botones — **"Plantilla Excel"** descarga un `.xlsx` con las columnas exactas de esa pestaña (más una hoja "Instrucciones" con los valores válidos para cada campo), e **"Importar"** sube esa plantilla ya llena para crear los elementos en bloque. El resultado se muestra como un resumen (creados vs. filas con error y el motivo de cada una); las filas con error no detienen el resto de la carga. Subcategoría y Unidad de Medida deben coincidir exactamente con un nombre ya existente en el sistema.
 
@@ -47,15 +53,30 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 ### Módulo: Producción (`/produccion`)
 
 - **Planificar pedido**: en cada ítem de una orden de pedido se marcan sus procesos (Extrusión, Impresión, Sellado; Impresión y Sellado requieren Extrusión) y se abre una **ventana emergente por proceso, en secuencia**. Cada ventana valida sus datos antes de avanzar, se puede volver atrás, y **todas las órdenes del ítem se guardan juntas** en una sola transacción.
-- Después de guardar, los procesos del ítem quedan bloqueados y no se permite editar ni eliminar el pedido de origen. Los datos del pedido se muestran en solo lectura.
+- Después de guardar, los procesos del ítem quedan bloqueados y no se permite editar ni eliminar el pedido de origen. Los datos del pedido se muestran en solo lectura. Ver el detalle de un pedido ya planificado requiere el permiso especial **«Detalle de pedidos planificados»**.
 - El menú tiene una lista por proceso (**Extrusión**, **Impresión**, **Sellado**) desde donde se abren y editan las órdenes.
 - Extrusión precarga descripción, kg (total del pedido + 5 %), medidas y fuelles; permite ajustar el ancho, definir aditivos y una receta de materiales cuya suma debe ser 100 %.
-- Impresión toma la referencia del pedido y los datos de Extrusión; permite seleccionar un código de arte del catálogo interno.
+- Impresión toma la referencia del pedido y los datos de Extrusión; permite elegir un **arte de impresión** del catálogo.
 - Sellado precarga los datos del pedido y de Extrusión, y también admite órdenes manuales para rollos comprados o de stock.
-- El catálogo de códigos de arte incluye referencia, medida, área impresa, sellado, lados a imprimir, rodillo, clises y plancha.
+- **Códigos automáticos**: cada orden recibe al crearse un código **prefijo + número** (por ejemplo `OE-00012`) que queda fijo.
+- **Artes de Impresión** (`/produccion/codigos-arte`): catálogo de artes con código automático (`ART-00001`…), fecha de recepción, referencia, cliente (cuadro de texto con sugerencias mientras se escribe), medida, área de impresión, sellado, código de barras (opcional), lados a imprimir y máquina (listas), rodillo, clisés, plancha, **referencia de colores** (de 1 a 12, sin superar la máquina; cada color con su código, un color de la paleta o ambos) y el **PDF del diseño** (hasta 15 MB). La lista muestra Código, Referencia, Cliente, Medida, Sellado y Rodillo, con un botón **«Ver diseño»** que abre el PDF dentro de la página.
+- **Configuración** (`/produccion/configuracion`): prefijo y número inicial de los códigos de Extrusión, Sellado, Impresión, Troquelado, Sliter y Artes (el número inicial solo se aplica si cambia y debe ser mayor que el último usado), y la lista de **tipos de saco** de Sellado.
 - Troquelado y Sliter se agregarán cuando se definan sus datos técnicos.
 
-Futuros módulos (compras, etc.) se agregarán como tarjetas nuevas en la pantalla de inicio, cada uno bajo su propio prefijo de URL.
+### Módulo: Logística (`/logistica`)
+
+- **Despachos**: lista de órdenes de pedido con su avance (pendiente, parcial, completo) y saldo por despachar. En cada orden se registra un despacho por líneas, eligiendo la unidad de cada una.
+- Cada despacho genera automáticamente una **hoja de salida (egreso)** de inventario desde la bodega de despacho configurada en Config. Empresa. Si alguna línea no tiene stock suficiente, no se registra el despacho. Los ítems personalizados se despachan sin egreso. Las hojas generadas por un despacho no se pueden editar ni eliminar desde Movimientos.
+- **Transporte** (`/logistica/transportes`): registro de transportistas con código automático (`TR-00001`…), RUC o cédula (opcional), nombre, contacto y teléfono, **enlace de la ubicación** (por ejemplo, Google Maps), horario de atención, frecuencia de salidas (días, horas de recepción y horas de salida), destinos (rutas), precios por tipo de cobro (unidad de medida y valor) y mercadería asegurada. La lista se filtra por transporte, destino y texto.
+
+### Módulo: Personas (`/personas`)
+
+- Registro de personas con uno o varios roles: **Cliente**, **Proveedor**, **Empleado** y **Accionista**.
+- Tipos: Natural (cédula), Jurídico (RUC), Sin RUC/CI y Extranjero (pasaporte). Datos generales: nombre, nombre comercial (por defecto, el mismo nombre), teléfono, correo, provincia, ciudad (filtrada por provincia) y dirección matriz.
+- Si tiene el rol Cliente: días de plazo y monto de crédito (por defecto 0), categoría de cliente, vendedor, fecha límite de factura (día del mes), detalles de entrega (contacto, teléfono, días, horario y dirección) y sucursales opcionales con su encargado.
+- **Carga masiva de clientes**: se descarga una plantilla Excel (con ejemplos, listas desplegables e instrucciones) y se sube llena. Si alguna celda está vacía o tiene un formato no válido no se guarda nada y se indica la hoja, fila, celda y columna por corregir; al guardar se informa cuántos clientes y sucursales se cargaron.
+
+Futuros módulos (compras, etc.) se agregarán como tarjetas nuevas en la pantalla de inicio, cada uno bajo su propio prefijo de URL. Si un perfil no tiene acceso a la página principal de un módulo, su tarjeta abre la primera ventana permitida.
 
 ### Tecnologías
 
@@ -63,7 +84,7 @@ Futuros módulos (compras, etc.) se agregarán como tarjetas nuevas en la pantal
 - **EJS** para las vistas renderizadas en el servidor.
 - **PostgreSQL** (vía el paquete `pg`) como base de datos — pensado para desplegarse contra un proveedor administrado (Neon, Supabase, Railway, Render, etc.).
 - **`express-session`** para las sesiones de usuario; contraseñas con hash `scrypt` del módulo nativo `node:crypto` (sin dependencias extra de criptografía).
-- **`exceljs`** para generar y leer los archivos `.xlsx` de la carga masiva; **`multer`** para recibir el archivo subido.
+- **`exceljs`** para generar y leer los archivos `.xlsx` de la carga masiva; **`multer`** para recibir archivos subidos (Excel, imágenes de la empresa y PDF de los diseños).
 
 ## Cómo empezar
 
@@ -96,6 +117,14 @@ src/
   asyncHandler.js       # Envuelve handlers async para que Express 4 reenvíe sus errores
   password.js          # Hash y verificación de contraseñas (scrypt)
   permissions.js         # Catálogo de módulos/ventanas/acciones del sistema
+  bulkImport.js          # Plantillas e importación Excel de productos y suministros
+  peopleImport.js        # Plantilla e importación Excel de clientes (todo o nada, errores por celda)
+  personFields.js        # Validación del formulario de Personas
+  transportFields.js     # Validación del formulario de Transporte
+  production/
+    rules.js             # Reglas de producción: receta al 100 %, kg × 1.05, descripción «Rollo», medida del rollo
+    settings.js          # Códigos automáticos (prefijo + número) y tipos de saco
+    artFields.js         # Validación de los artes de impresión (lados, máquinas, colores, PDF)
   db/
     index.js         # Pool de PostgreSQL, esquema de tablas y siembra (incluye perfil Administrador + usuario admin)
   routes/
@@ -110,9 +139,16 @@ src/
     warehouses.js                       # Módulo Inventario → Bodegas ("/inventario/bodegas")
     supplies.js                           # Módulo Inventario → Suministros Varios, inventario aislado ("/inventario/suministros")
     movements.js                            # Módulo Inventario → Movimientos de stock, incl. traspasos ("/inventario/movimientos")
+    colors.js, kardex.js, stock.js, toma-fisica.js # Inventario → Colores, Kardex, Stock y Toma Física
     orders.js                                 # Módulo Pedidos → Órdenes de pedido ("/pedidos")
     sellers.js                                  # Módulo Pedidos → Vendedores ("/pedidos/vendedores")
-  views/              # Plantillas EJS (login, home, 403, admin/, inventario y pedidos)
+    production.js                               # Módulo Producción: planificación, órdenes, Artes de Impresión y Configuración ("/produccion")
+    logistics.js                                # Módulo Logística → Despachos con egreso automático ("/logistica")
+    transports.js                               # Módulo Logística → Transporte ("/logistica/transportes")
+    people.js                                   # Módulo Personas, incluida la carga masiva de clientes ("/personas")
+    admin-activity.js, admin-company.js         # Administración → Log de actividades y Config. Empresa
+  views/              # Plantillas EJS por módulo (login, home, 403, admin/, inventario, pedidos, producción, logística y personas)
+test/                 # Pruebas unitarias (npm test, con node --test)
 public/
   css/style.css       # Estilos
 .env                  # DATABASE_URL, SESSION_SECRET, PORT (ignorado por git; ver .env.example)
@@ -132,5 +168,5 @@ public/
 - No se puede eliminar una **categoría** (ni sus subcategorías) ni una **unidad de medida** mientras algún producto las tenga asignadas (como categoría o como unidad base), ni una unidad usada en alguna conversión de un producto; en esos casos el botón "Eliminar" se reemplaza por la etiqueta "En uso". Lo mismo aplica a una **bodega** con movimientos registrados.
 - El botón "+ Nuevo producto" en cada una de las 3 vistas de inventario preselecciona automáticamente la categoría principal correspondiente en el formulario.
 - El stock se registra por producto (cantidad total) y, a partir de los movimientos, también por bodega: una Entrada suma al total y a la bodega elegida; una Salida resta del total (se valida contra el total); un Traspaso solo mueve cantidad entre la bodega origen y destino (se valida contra el stock que esa bodega tiene registrado) sin alterar el total del producto.
-- Las ventanas de este sistema solo exponen las acciones que realmente implementan: Categorías, Unidades y Bodegas no tienen "Modificar" (no hay edición, solo alta y baja); Movimientos solo tiene "Consultar" y "Agregar" (no hay edición ni borrado de movimientos); Dashboard solo tiene "Consultar". El resto de ventanas de Inventario y ambas de Administración tienen las 4 acciones completas.
+- Las ventanas de este sistema solo exponen las acciones que realmente implementan: Categorías, Unidades, Bodegas y Colores no tienen "Modificar" (no hay edición, solo alta y baja); Dashboard, Kardex y Stock solo tienen "Consultar". Las hojas de movimiento generadas por un despacho de Logística no se pueden editar ni eliminar.
 - Próximas ideas: exportar reportes a CSV, un reporte de stock por bodega.
