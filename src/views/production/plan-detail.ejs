@@ -61,7 +61,7 @@
           <div class="plan-order-head">
             <strong>
               <%= processLabels[po.process] %> ·
-              <%= po.process === 'extrusion' ? `OE-${pad(po.extrusion_number)}` : po.process === 'impresion' ? `OI-${pad(po.impresion_number)}` : `OS-${pad(po.sellado_number)}` %>
+              <%= po.extrusion_code || po.impresion_code || po.sellado_code %>
             </strong>
             <span class="muted">Fecha: <%= show(po.extrusion_date || po.impresion_date || po.sellado_date) %></span>
             <span class="badge"><%= statusLabels[po.status] %></span>

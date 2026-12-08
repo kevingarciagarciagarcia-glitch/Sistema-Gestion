@@ -237,9 +237,9 @@
               <label>Tipo de saco</label>
               <select name="sellado[sack_type]" required>
                 <option value="">Selecciona un tipo de saco</option>
-                <option value="60x80">60x80</option>
-                <option value="60x90">60x90</option>
-                <option value="60x110">60x110</option>
+                <% sackTypes.forEach((sack) => { %>
+                  <option value="<%= sack.name %>"><%= sack.name %></option>
+                <% }) %>
               </select>
             </div>
             <div class="field">

@@ -11,6 +11,16 @@ import {
   productionFuelleMeasures,
   rollMeasureLabel
 } from '../production/rules.js';
+import {
+  CODE_PROCESSES,
+  MAX_SACK_TYPE_LENGTH,
+  assignOrderCode,
+  getLastUsedNumber,
+  getNextNumber,
+  getProductionSettings,
+  getSackTypes,
+  parseCodeSettings
+} from '../production/settings.js';
 
 const router = Router();
 const PROCESS_LABELS = { extrusion: 'Extrusión', impresion: 'Impresión', sellado: 'Sellado' };
@@ -18,7 +28,6 @@ const PROCESS_SEQUENCE = { extrusion: 1, impresion: 2, sellado: 3 };
 const STATUSES = ['pendiente', 'en_proceso', 'terminada'];
 const STATUS_LABELS = { pendiente: 'Pendiente', en_proceso: 'En proceso', terminada: 'Terminada' };
 const SEAL_TYPES = ['lateral', 'fondo', 'solo_corte'];
-const SACK_TYPES = ['60x80', '60x90', '60x110'];
 const ROLL_WIDTH_SOURCES = ['ancho', 'largo', 'manual'];
 const PROCESS_LIST_TITLES = {
   extrusion: 'Órdenes de Extrusión',
@@ -72,10 +81,17 @@ function parseExtrusionInput(input = {}) {
   };
 }
 
-function parseSealingInput(input = {}) {
+// Nombres de los tipos de saco configurados (y el de la orden, aunque ya no esté en la lista).
+async function allowedSackTypes(currentSackType = null) {
+  const names = (await getSackTypes(db)).map((sack) => sack.name);
+  if (currentSackType && !names.includes(currentSackType)) names.push(currentSackType);
+  return names;
+}
+
+function parseSealingInput(input = {}, sackTypes = []) {
   const sealType = String(input.seal_type || '');
   const sackType = String(input.sack_type || '');
-  if (!SEAL_TYPES.includes(sealType) || !SACK_TYPES.includes(sackType)) {
+  if (!SEAL_TYPES.includes(sealType) || !sackTypes.includes(sackType)) {
     return { error: 'Selecciona un tipo de sello y tipo de saco válidos.' };
   }
   const strokesPerMinute = numberOrNull(input.strokes_per_minute);
@@ -123,12 +139,13 @@ async function getProductionOrder(id) {
       soi.thickness AS item_thickness, soi.has_fuelle, soi.fuelle_type,
       soi.fuelle_measure_1, soi.fuelle_measure_2, soi.total_kg, soi.quantity,
       soi.qty_per_bundle, soi.qty_per_package, soi.printing_reference,
-      eo.id AS extrusion_order_id, eo.extrusion_number, eo.extrusion_date,
+      eo.id AS extrusion_order_id, eo.extrusion_number, eo.extrusion_code, eo.extrusion_date,
       eo.product_description, eo.color, eo.kg_to_produce, eo.roll_width,
       eo.roll_width_source, eo.thickness, eo.fuelle_lateral, eo.fuelle_superior,
       eo.fuelle_fondo, eo.additive_uv, eo.additive_oxo, eo.additive_ab,
       eo.additive_tratado, eo.kg_per_stop, eo.instructions,
       source_eo.extrusion_number AS source_extrusion_number,
+      source_eo.extrusion_code AS source_extrusion_code,
       source_eo.id AS source_extrusion_order_id,
       source_eo.production_order_id AS source_extrusion_production_id,
       source_eo.kg_to_produce AS source_kg_to_produce,
@@ -137,11 +154,11 @@ async function getProductionOrder(id) {
       source_eo.fuelle_lateral AS source_fuelle_lateral,
       source_eo.fuelle_superior AS source_fuelle_superior,
       source_eo.fuelle_fondo AS source_fuelle_fondo,
-      io.id AS impresion_order_id, io.impresion_number, io.impresion_date, io.art_code_id,
+      io.id AS impresion_order_id, io.impresion_number, io.impresion_code, io.impresion_date, io.art_code_id,
       ac.code AS art_code, ac.reference AS art_reference, ac.measure AS art_measure,
       ac.printed_area, ac.sealing AS art_sealing, ac.sides_to_print,
       ac.roller, ac.clises, ac.plate,
-      so2.id AS sellado_order_id, so2.sellado_number, so2.sellado_date,
+      so2.id AS sellado_order_id, so2.sellado_number, so2.sellado_code, so2.sellado_date,
       so2.is_manual, so2.manual_client, so2.manual_product, so2.manual_quantity,
       so2.manual_qty_per_bundle, so2.manual_qty_per_package, so2.manual_roll_width,
       so2.manual_thickness, so2.manual_fuelle_lateral, so2.manual_fuelle_superior,
@@ -177,7 +194,7 @@ async function renderOrderList(req, res, process) {
       po.id AS production_id, po.process, po.status, po.created_at,
       so.id AS sales_order_id, so.client, so.delivery_date,
       soi.item_number, soi.product,
-      eo.extrusion_number, io.impresion_number, se.sellado_number,
+      COALESCE(eo.extrusion_code, io.impresion_code, se.sellado_code) AS order_code,
       se.is_manual, se.manual_client, se.manual_product
     FROM production_orders po
     LEFT JOIN sales_order_items soi ON soi.id = po.sales_order_item_id
@@ -196,9 +213,6 @@ async function renderOrderList(req, res, process) {
     }
     order.process_label = PROCESS_LABELS[order.process];
     order.status_label = STATUS_LABELS[order.status];
-    order.order_number = order.process === 'extrusion'
-      ? order.extrusion_number
-      : order.process === 'impresion' ? order.impresion_number : order.sellado_number;
   });
 
   res.render('production/list', {
@@ -245,13 +259,13 @@ router.get('/pedidos/:orderId/detalle', requirePermission('detalle_planificacion
 
   const productionOrders = await db.prepare(`
     SELECT po.id AS production_id, po.sales_order_item_id, po.process, po.status,
-      eo.id AS extrusion_order_id, eo.extrusion_number, eo.extrusion_date, eo.product_description,
+      eo.id AS extrusion_order_id, eo.extrusion_number, eo.extrusion_code, eo.extrusion_date, eo.product_description,
       eo.color, eo.kg_to_produce, eo.roll_width, eo.roll_width_source, eo.thickness,
       eo.fuelle_lateral, eo.fuelle_superior, eo.fuelle_fondo,
       eo.additive_uv, eo.additive_oxo, eo.additive_ab, eo.additive_tratado,
       eo.kg_per_stop, eo.instructions,
-      io.impresion_number, io.impresion_date, ac.code AS art_code, ac.reference AS art_reference,
-      se.sellado_number, se.sellado_date, se.seal_type, se.sack_type, se.strokes_per_minute, se.observation
+      io.impresion_number, io.impresion_code, io.impresion_date, ac.code AS art_code, ac.reference AS art_reference,
+      se.sellado_number, se.sellado_code, se.sellado_date, se.seal_type, se.sack_type, se.strokes_per_minute, se.observation
     FROM production_orders po
     JOIN sales_order_items soi ON soi.id = po.sales_order_item_id
     LEFT JOIN extrusion_orders eo ON eo.production_order_id = po.id
@@ -325,7 +339,7 @@ router.get('/pedidos/:orderId', requirePermission('ordenes_produccion', 'agregar
   });
   const artCodes = await db.prepare('SELECT * FROM art_codes ORDER BY code').all();
 
-  res.render('production/select-items', { order, items, artCodes, materials: MATERIALS });
+  res.render('production/select-items', { order, items, artCodes, materials: MATERIALS, sackTypes: await getSackTypes(db) });
 }));
 
 router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produccion', 'agregar'), asyncHandler(async (req, res) => {
@@ -357,7 +371,7 @@ router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produc
 
   let sealing = null;
   if (processes.includes('sellado')) {
-    sealing = parseSealingInput(req.body.sellado);
+    sealing = parseSealingInput(req.body.sellado, await allowedSackTypes());
     if (sealing.error) return errorRedirect(res, back, `Sellado: ${sealing.error}`);
   }
 
@@ -401,21 +415,26 @@ router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produc
         );
         extrusionOrderId = created.lastInsertRowid;
         await saveExtrusionData(tx, extrusionOrderId, extrusion.data);
+        await assignOrderCode(tx, 'extrusion', extrusionOrderId);
       } else if (process === 'impresion') {
-        await tx.prepare(`
+        const impresion = await tx.prepare(`
           INSERT INTO impresion_orders (production_order_id, extrusion_order_id, art_code_id)
           VALUES (?, ?, ?)
+          RETURNING id
         `).run(productionOrderId, extrusionOrderId, artCodeId);
+        await assignOrderCode(tx, 'impresion', impresion.lastInsertRowid);
       } else if (process === 'sellado') {
-        await tx.prepare(`
+        const sellado = await tx.prepare(`
           INSERT INTO sellado_orders (
             production_order_id, extrusion_order_id, seal_type, sack_type, strokes_per_minute, observation
           )
           VALUES (?, ?, ?, ?, ?, ?)
+          RETURNING id
         `).run(
           productionOrderId, extrusionOrderId, sealing.data.sealType, sealing.data.sackType,
           sealing.data.strokesPerMinute, sealing.data.observation
         );
+        await assignOrderCode(tx, 'sellado', sellado.lastInsertRowid);
       }
     }
     await tx.commit();
@@ -430,9 +449,9 @@ router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produc
   res.redirect(`${back}?ok=${encodeURIComponent(`Ítem ${item.item_number}: se crearon las órdenes de ${labels}.`)}`);
 }));
 
-router.get('/sellado/manual', requirePermission('ordenes_produccion', 'agregar'), (req, res) => {
-  res.render('production/manual-sealing', { order: null });
-});
+router.get('/sellado/manual', requirePermission('ordenes_produccion', 'agregar'), asyncHandler(async (req, res) => {
+  res.render('production/manual-sealing', { order: null, sackTypes: await getSackTypes(db) });
+}));
 
 router.post('/sellado/manual', requirePermission('ordenes_produccion', 'agregar'), asyncHandler(async (req, res) => {
   const client = String(req.body.manual_client || '').trim();
@@ -457,7 +476,7 @@ router.post('/sellado/manual', requirePermission('ordenes_produccion', 'agregar'
   if (!validOptionalNonNegativeNumbers(optionalNumbers)) {
     return errorRedirect(res, '/produccion/sellado/manual', 'Los campos numéricos opcionales deben ser valores iguales o mayores que cero.');
   }
-  if (!SEAL_TYPES.includes(sealType) || !SACK_TYPES.includes(sackType)) {
+  if (!SEAL_TYPES.includes(sealType) || !(await allowedSackTypes()).includes(sackType)) {
     return errorRedirect(res, '/produccion/sellado/manual', 'Selecciona un tipo de sello y tipo de saco válidos.');
   }
 
@@ -469,7 +488,7 @@ router.post('/sellado/manual', requirePermission('ordenes_produccion', 'agregar'
       VALUES ('sellado', 3, ?)
       RETURNING id
     `).run(req.user.id);
-    await tx.prepare(`
+    const manualSellado = await tx.prepare(`
       INSERT INTO sellado_orders (
         production_order_id, is_manual, manual_client, manual_product,
         manual_quantity, manual_qty_per_bundle, manual_qty_per_package,
@@ -477,6 +496,7 @@ router.post('/sellado/manual', requirePermission('ordenes_produccion', 'agregar'
         manual_fuelle_superior, manual_fuelle_fondo, manual_total_kg,
         seal_type, sack_type, strokes_per_minute, observation
       ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      RETURNING id
     `).run(
       productionOrder.lastInsertRowid,
       client,
@@ -495,6 +515,7 @@ router.post('/sellado/manual', requirePermission('ordenes_produccion', 'agregar'
       optionalNumbers[8],
       String(req.body.observation || '').trim() || null
     );
+    await assignOrderCode(tx, 'sellado', manualSellado.lastInsertRowid);
     await tx.commit();
   } catch (error) {
     await tx.rollback();
@@ -629,6 +650,7 @@ router.get('/ordenes/:id', requirePermission('ordenes_produccion', 'consultar'),
     materials: MATERIALS,
     statuses: STATUSES,
     statusLabels: STATUS_LABELS,
+    sackTypes: order.process === 'sellado' ? await allowedSackTypes(order.sack_type) : [],
     canModify: req.user.profile?.is_fixed || req.user.permissions?.has('ordenes_produccion:modificar')
   });
 }));
@@ -700,7 +722,7 @@ router.post('/ordenes/:id', requirePermission('ordenes_produccion', 'modificar')
     if (!validOptionalNonNegativeNumbers(optionalNumbers)) {
       return errorRedirect(res, `/produccion/ordenes/${order.production_id}`, 'Los campos numéricos opcionales deben ser valores iguales o mayores que cero.');
     }
-    if (!SEAL_TYPES.includes(sealType) || !SACK_TYPES.includes(sackType)) {
+    if (!SEAL_TYPES.includes(sealType) || !(await allowedSackTypes(order.sack_type)).includes(sackType)) {
       return errorRedirect(res, `/produccion/ordenes/${order.production_id}`, 'Selecciona un tipo de sello y tipo de saco válidos.');
     }
     const tx = await db.beginTransaction();
@@ -736,7 +758,7 @@ router.post('/ordenes/:id', requirePermission('ordenes_produccion', 'modificar')
     }
     await logActivity(req, `Actualizó la orden manual de Sellado #${order.sellado_number}`);
   } else {
-    const sealing = parseSealingInput(req.body);
+    const sealing = parseSealingInput(req.body, await allowedSackTypes(order.sack_type));
     if (sealing.error) return errorRedirect(res, `/produccion/ordenes/${order.production_id}`, sealing.error);
     const tx = await db.beginTransaction();
     try {
@@ -758,6 +780,99 @@ router.post('/ordenes/:id', requirePermission('ordenes_produccion', 'modificar')
   }
 
   res.redirect(`/produccion/ordenes/${order.production_id}`);
+}));
+
+// ---------------------------------------------------------------- Configuración de Producción
+router.get('/configuracion', requirePermission('config_produccion', 'consultar'), asyncHandler(async (req, res) => {
+  const settings = await getProductionSettings(db);
+  const processes = [];
+  for (const process of CODE_PROCESSES) {
+    processes.push({
+      ...process,
+      prefix: settings[`${process.key}_prefix`],
+      start: settings[`${process.key}_start`],
+      lastUsed: await getLastUsedNumber(db, process),
+      nextNumber: process.sequence ? await getNextNumber(db, process) : settings[`${process.key}_start`]
+    });
+  }
+  const sackTypes = await db.prepare(`
+    SELECT st.id, st.name, COUNT(so.id) AS used
+    FROM production_sack_types st
+    LEFT JOIN sellado_orders so ON so.sack_type = st.name
+    GROUP BY st.id
+    ORDER BY st.position, st.id
+  `).all();
+  res.render('production/settings', {
+    processes,
+    sackTypes,
+    maxSackTypeLength: MAX_SACK_TYPE_LENGTH,
+    updatedAt: settings.updated_at,
+    canModify: res.locals.hasPermission('config_produccion', 'modificar')
+  });
+}));
+
+router.post('/configuracion/codigos', requirePermission('config_produccion', 'modificar'), asyncHandler(async (req, res) => {
+  const back = '/produccion/configuracion';
+  const current = await getProductionSettings(db);
+  const lastUsed = {};
+  for (const process of CODE_PROCESSES) lastUsed[process.key] = await getLastUsedNumber(db, process);
+
+  const { values, error } = parseCodeSettings(req.body, current, lastUsed);
+  if (error) return errorRedirect(res, back, error);
+
+  const tx = await db.beginTransaction();
+  try {
+    const columns = CODE_PROCESSES.flatMap((process) => [`${process.key}_prefix = ?`, `${process.key}_start = ?`]);
+    const params = CODE_PROCESSES.flatMap((process) => [values[process.key].prefix, values[process.key].start]);
+    await tx.prepare(`
+      UPDATE production_settings
+      SET ${columns.join(', ')}, updated_at = to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+      WHERE id = 1
+    `).run(...params);
+    // Si cambió el número inicial, la próxima orden de ese proceso toma ese número.
+    for (const process of CODE_PROCESSES) {
+      if (process.sequence && values[process.key].startChanged) {
+        await tx.prepare('SELECT setval(?::regclass, ?, false)').get(process.sequence, values[process.key].start);
+      }
+    }
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback();
+    throw err;
+  }
+
+  await logActivity(req, 'Actualizó los códigos de las órdenes de producción');
+  res.redirect(`${back}?ok=${encodeURIComponent('Códigos de órdenes guardados.')}`);
+}));
+
+router.post('/configuracion/sacos', requirePermission('config_produccion', 'modificar'), asyncHandler(async (req, res) => {
+  const back = '/produccion/configuracion';
+  const name = String(req.body.name || '').trim().replace(/\s+/g, ' ');
+  if (!name || name.length > MAX_SACK_TYPE_LENGTH) {
+    return errorRedirect(res, back, `Escribe el tipo de saco (hasta ${MAX_SACK_TYPE_LENGTH} caracteres).`);
+  }
+  if (await db.prepare('SELECT id FROM production_sack_types WHERE lower(name) = lower(?)').get(name)) {
+    return errorRedirect(res, back, `El tipo de saco «${name}» ya existe.`);
+  }
+  await db.prepare(`
+    INSERT INTO production_sack_types (name, position)
+    VALUES (?, (SELECT COALESCE(MAX(position), 0) + 1 FROM production_sack_types))
+  `).run(name);
+  await logActivity(req, `Agregó el tipo de saco «${name}»`);
+  res.redirect(`${back}?ok=${encodeURIComponent(`Tipo de saco «${name}» agregado.`)}`);
+}));
+
+router.post('/configuracion/sacos/:id/delete', requirePermission('config_produccion', 'modificar'), asyncHandler(async (req, res) => {
+  const back = '/produccion/configuracion';
+  const sack = await db.prepare('SELECT * FROM production_sack_types WHERE id = ?').get(req.params.id);
+  if (!sack) return res.redirect(back);
+  const { n } = await db.prepare('SELECT COUNT(*) AS n FROM production_sack_types').get();
+  if (Number(n) <= 1) {
+    return errorRedirect(res, back, 'Debe quedar al menos un tipo de saco para poder crear órdenes de Sellado.');
+  }
+  await db.prepare('DELETE FROM production_sack_types WHERE id = ?').run(sack.id);
+  await logActivity(req, `Quitó el tipo de saco «${sack.name}»`);
+  res.redirect(`${back}?ok=${encodeURIComponent(`Tipo de saco «${sack.name}» quitado. Las órdenes que ya lo usan lo conservan.`)}`);
 }));
 
 export default router;

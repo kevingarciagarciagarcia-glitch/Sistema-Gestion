@@ -487,6 +487,46 @@ async function initSchema() {
     )
   `);
   await exec('INSERT INTO company_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING');
+  // Configuración de Producción: prefijo y número inicial de cada proceso, y tipos de saco.
+  await exec(`
+    CREATE TABLE IF NOT EXISTS production_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      extrusion_prefix TEXT NOT NULL DEFAULT 'OE-',
+      extrusion_start INTEGER NOT NULL DEFAULT 1,
+      sellado_prefix TEXT NOT NULL DEFAULT 'OS-',
+      sellado_start INTEGER NOT NULL DEFAULT 1,
+      impresion_prefix TEXT NOT NULL DEFAULT 'OI-',
+      impresion_start INTEGER NOT NULL DEFAULT 1,
+      troquelado_prefix TEXT NOT NULL DEFAULT 'OT-',
+      troquelado_start INTEGER NOT NULL DEFAULT 1,
+      sliter_prefix TEXT NOT NULL DEFAULT 'OSL-',
+      sliter_start INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT
+    );
+    INSERT INTO production_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+    CREATE TABLE IF NOT EXISTS production_sack_types (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      position INTEGER NOT NULL DEFAULT 0
+    );
+
+    -- El tipo de saco ahora sale de production_sack_types, no de una lista fija.
+    ALTER TABLE sellado_orders DROP CONSTRAINT IF EXISTS sellado_orders_sack_type_check;
+
+    -- Código de cada orden (prefijo + número) fijado al crearla.
+    ALTER TABLE extrusion_orders ADD COLUMN IF NOT EXISTS extrusion_code TEXT;
+    ALTER TABLE impresion_orders ADD COLUMN IF NOT EXISTS impresion_code TEXT;
+    ALTER TABLE sellado_orders ADD COLUMN IF NOT EXISTS sellado_code TEXT;
+    UPDATE extrusion_orders SET extrusion_code = 'OE-' || lpad(extrusion_number::text, GREATEST(5, length(extrusion_number::text)), '0') WHERE extrusion_code IS NULL;
+    UPDATE impresion_orders SET impresion_code = 'OI-' || lpad(impresion_number::text, GREATEST(5, length(impresion_number::text)), '0') WHERE impresion_code IS NULL;
+    UPDATE sellado_orders SET sellado_code = 'OS-' || lpad(sellado_number::text, GREATEST(5, length(sellado_number::text)), '0') WHERE sellado_code IS NULL;
+  `);
+  const { n: sackTypeCount } = await prepare('SELECT COUNT(*) AS n FROM production_sack_types').get();
+  if (Number(sackTypeCount) === 0) {
+    await exec(`INSERT INTO production_sack_types (name, position) VALUES ('60x80', 1), ('60x90', 2), ('60x110', 3)`);
+  }
+
   // Personas: tipo Extranjero, ciudad, datos comerciales y detalles de entrega del cliente.
   await exec(`
     ALTER TABLE people DROP CONSTRAINT IF EXISTS people_type_check;

@@ -1,0 +1,93 @@
+<%- include('../partials/production-header', { currentPage: 'settings' }) %>
+<%
+  const pad = (n) => String(n ?? '').padStart(5, '0');
+  const dis = canModify ? '' : 'disabled';
+%>
+
+<h1>Configuración de Producción</h1>
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+
+<div class="card" style="margin-bottom: 1rem;">
+  <h2 style="margin-top: 0;">Códigos de las órdenes</h2>
+  <p class="muted" style="margin-top: 0;">
+    Cada orden nueva recibe el código <strong>prefijo + número</strong>. El número inicial solo se aplica si lo cambias,
+    y debe ser mayor que el último número ya usado. Cambiar el prefijo no modifica las órdenes ya creadas.
+  </p>
+  <form method="post" action="/produccion/configuracion/codigos">
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Proceso</th><th>Prefijo</th><th>Número inicial</th><th>Último usado</th><th>Próximo código</th></tr>
+        </thead>
+        <tbody>
+          <% processes.forEach((process) => { %>
+            <tr data-code-row data-next="<%= process.nextNumber %>" data-start="<%= process.start %>">
+              <td>
+                <strong><%= process.label %></strong>
+                <% if (!process.table) { %><br><span class="muted" style="font-size: 0.8rem;">Proceso pendiente de implementar</span><% } %>
+              </td>
+              <td><input type="text" name="<%= process.key %>_prefix" value="<%= process.prefix %>" maxlength="10" required style="width: 110px;" data-prefix <%= dis %>></td>
+              <td><input type="number" name="<%= process.key %>_start" value="<%= process.start %>" min="1" step="1" required style="width: 120px;" data-start-input <%= dis %>></td>
+              <td><%= process.table ? (process.lastUsed || '—') : '—' %></td>
+              <td><code data-example><%= process.prefix %><%= pad(process.nextNumber) %></code></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+    <% if (canModify) { %>
+      <button class="btn" type="submit" style="margin-top: 1rem;">Guardar códigos</button>
+    <% } %>
+  </form>
+</div>
+
+<div class="card">
+  <h2 style="margin-top: 0;">Tipos de saco para Sellado</h2>
+  <p class="muted" style="margin-top: 0;">Son las opciones de «Tipo de saco» en las órdenes de Sellado. Quitar un tipo no cambia las órdenes que ya lo usan.</p>
+  <table style="max-width: 520px;">
+    <thead><tr><th>Tipo de saco</th><th>Órdenes que lo usan</th><th></th></tr></thead>
+    <tbody>
+      <% sackTypes.forEach((sack) => { %>
+        <tr>
+          <td><strong><%= sack.name %></strong></td>
+          <td><%= sack.used %></td>
+          <td class="actions-cell">
+            <% if (canModify && sackTypes.length > 1) { %>
+              <form class="inline" method="post" action="/produccion/configuracion/sacos/<%= sack.id %>/delete" onsubmit="return confirm('¿Quitar el tipo de saco «<%= sack.name %>»?');">
+                <button class="btn danger" type="submit" style="padding: 0.3rem 0.6rem;">Quitar</button>
+              </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <% if (canModify) { %>
+    <form method="post" action="/produccion/configuracion/sacos" style="display: flex; gap: 0.5rem; align-items: flex-end; margin-top: 1rem; flex-wrap: wrap;">
+      <div class="field" style="margin: 0;">
+        <label for="sack-name">Nuevo tipo de saco</label>
+        <input type="text" id="sack-name" name="name" maxlength="<%= maxSackTypeLength %>" placeholder="Ej.: 70x100" required>
+      </div>
+      <button class="btn" type="submit">Agregar</button>
+    </form>
+  <% } %>
+</div>
+
+<script>
+  // Vista previa del próximo código mientras se escribe.
+  document.querySelectorAll('[data-code-row]').forEach((row) => {
+    const prefix = row.querySelector('[data-prefix]');
+    const start = row.querySelector('[data-start-input]');
+    const example = row.querySelector('[data-example]');
+    const update = () => {
+      const changed = start.value !== row.dataset.start;
+      const number = changed ? start.value : row.dataset.next;
+      example.textContent = `${prefix.value}${String(number || '').padStart(5, '0')}`;
+    };
+    prefix.addEventListener('input', update);
+    start.addEventListener('input', update);
+  });
+</script>
+
+<%- include('../partials/footer') %>

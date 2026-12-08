@@ -40,6 +40,9 @@
         <% if (hasPermission('codigos_arte', 'consultar')) { %>
           <a href="/produccion/codigos-arte" class="<%= currentPage === 'art-codes' ? 'active' : '' %>">Códigos de Arte</a>
         <% } %>
+        <% if (hasPermission('config_produccion', 'consultar')) { %>
+          <a href="/produccion/configuracion" class="<%= currentPage === 'settings' ? 'active' : '' %>">Configuración</a>
+        <% } %>
       </nav>
       <%- include('userbox') %>
     </aside>

@@ -25,7 +25,7 @@
           <% orders.forEach((order) => { %>
             <tr>
               <td><strong><%= order.process_label %><%= order.is_manual ? ' (manual)' : '' %></strong></td>
-              <td><%= order.process === 'extrusion' ? 'OE-' : order.process === 'impresion' ? 'OI-' : 'OS-' %><%= String(order.order_number || '').padStart(5, '0') %></td>
+              <td><%= order.order_code || '—' %></td>
               <td><%= order.sales_order_id ? `OP-${order.sales_order_id}` : '—' %></td>
               <td><%= order.is_manual ? order.client : `${order.item_number} · ${order.client || '—'}` %></td>
               <td><%= order.product || '—' %></td>
