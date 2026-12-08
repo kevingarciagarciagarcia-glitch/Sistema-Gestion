@@ -28,6 +28,9 @@
         <% if (hasPermission('personas', 'consultar')) { %>
           <a href="/personas" class="<%= currentPage === 'personas' ? 'active' : '' %>">Personas</a>
         <% } %>
+        <% if (hasPermission('personas', 'agregar')) { %>
+          <a href="/personas/carga-masiva" class="<%= currentPage === 'carga-masiva' ? 'active' : '' %>">Carga masiva de clientes</a>
+        <% } %>
       </nav>
       <%- include('userbox') %>
     </aside>

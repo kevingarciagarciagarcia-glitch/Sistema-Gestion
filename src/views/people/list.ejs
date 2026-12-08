@@ -10,7 +10,12 @@
   <form class="search-box" method="get" action="/personas">
     <input type="text" name="q" placeholder="Buscar por nombre, RUC o cédula..." value="<%= search %>">
   </form>
-  <a class="btn" href="/personas/new">+ Nueva persona</a>
+  <div style="display: flex; gap: 0.5rem;">
+    <% if (hasPermission('personas', 'agregar')) { %>
+      <a class="btn secondary" href="/personas/carga-masiva">⬆ Carga masiva</a>
+    <% } %>
+    <a class="btn" href="/personas/new">+ Nueva persona</a>
+  </div>
 </div>
 
 <div class="card">

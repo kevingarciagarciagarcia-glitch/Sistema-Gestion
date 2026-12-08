@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import db from '../db/index.js';
 import { requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
@@ -11,8 +12,10 @@ import {
   WEEKDAYS,
   parsePersonForm
 } from '../personFields.js';
+import { buildClientTemplate, normalizeId, parseClientWorkbook } from '../peopleImport.js';
 
 const router = Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
 const ROLES = ['cliente', 'proveedor', 'empleado', 'accionista'];
 const ROLE_LABELS = { cliente: 'Cliente', proveedor: 'Proveedor', empleado: 'Empleado', accionista: 'Accionista' };
@@ -102,6 +105,18 @@ async function saveClientData(executor, personId, client, branches) {
   }
 }
 
+async function insertPerson(executor, general) {
+  const info = await executor.prepare(`
+    INSERT INTO people (type, ruc, cedula, passport, name, commercial_name, phone, email, province, city, address)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    RETURNING id
+  `).run(
+    general.type, general.ruc, general.cedula, general.passport, general.name, general.commercial_name,
+    general.phone, general.email, general.province, general.city, general.address
+  );
+  return info.lastInsertRowid;
+}
+
 async function parseRequest(body) {
   const roles = selectedRoles(body);
   const sellerIds = (await getSellers()).map((s) => s.id);
@@ -127,6 +142,71 @@ router.get('/', requirePermission('personas', 'consultar'), asyncHandler(async (
   res.render('people/list', { people, search, rolesByPerson, PERSON_TYPE_LABELS });
 }));
 
+// --- Carga masiva de clientes -------------------------------------------------
+
+router.get('/carga-masiva', requirePermission('personas', 'agregar'), (req, res) => {
+  res.render('people/import', { errors: null, saved: null, fileName: null });
+});
+
+router.get('/carga-masiva/plantilla', requirePermission('personas', 'agregar'), asyncHandler(async (req, res) => {
+  const workbook = buildClientTemplate(await getSellers());
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', 'attachment; filename="plantilla-clientes.xlsx"');
+  await workbook.xlsx.write(res);
+  res.end();
+}));
+
+router.post('/carga-masiva', requirePermission('personas', 'agregar'), (req, res, next) => {
+  upload.single('file')(req, res, (err) => {
+    if (err) {
+      const message = err.code === 'LIMIT_FILE_SIZE' ? 'El archivo supera el máximo de 5 MB.' : 'No se pudo recibir el archivo.';
+      return res.status(400).render('people/import', { errors: [{ sheet: '', row: '', column: '', cell: '', message }], saved: null, fileName: null });
+    }
+    next();
+  });
+}, asyncHandler(async (req, res) => {
+  const fileName = req.file?.originalname || null;
+  const fail = (errors) => res.status(400).render('people/import', { errors, saved: null, fileName });
+  if (!req.file) return fail([{ sheet: '', row: '', column: '', cell: '', message: 'Selecciona el archivo Excel (.xlsx) para cargar.' }]);
+
+  const existing = await db.prepare(`
+    SELECT name, cedula, ruc, passport FROM people
+    WHERE cedula IS NOT NULL OR ruc IS NOT NULL OR passport IS NOT NULL
+  `).all();
+  const existingIds = new Map();
+  existing.forEach((p) => [p.cedula, p.ruc, p.passport].forEach((id) => {
+    if (id && String(id).trim()) existingIds.set(normalizeId(id), p.name);
+  }));
+
+  let result;
+  try {
+    result = await parseClientWorkbook(req.file.buffer, { sellers: await getSellers(), existingIds });
+  } catch (err) {
+    return fail([{ sheet: '', row: '', column: '', cell: '', message: 'No se pudo leer el archivo. Verifica que sea un Excel (.xlsx) con el formato de la plantilla descargada.' }]);
+  }
+  if (result.errors.length) return fail(result.errors);
+
+  // Todo o nada: si falla una fila al guardar, no queda ningún cliente a medias.
+  const tx = await db.beginTransaction();
+  let branchCount = 0;
+  try {
+    for (const { general, client, branches } of result.people) {
+      const personId = await insertPerson(tx, general);
+      await saveClientData(tx, personId, client, branches);
+      await saveRoles(tx, personId, ['cliente']);
+      branchCount += branches.length;
+    }
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback();
+    throw err;
+  }
+
+  const clients = result.people.length;
+  await logActivity(req, `Cargó ${clients} cliente(s) y ${branchCount} sucursal(es) desde el archivo "${fileName}"`);
+  res.render('people/import', { errors: null, saved: { clients, branches: branchCount }, fileName });
+}));
+
 router.get('/new', requirePermission('personas', 'agregar'), asyncHandler(async (req, res) => {
   const modal = req.query.modal === '1';
   await renderForm(res, {
@@ -150,15 +230,7 @@ router.post('/', requirePermission('personas', 'agregar'), asyncHandler(async (r
   const tx = await db.beginTransaction();
   let personId;
   try {
-    const info = await tx.prepare(`
-      INSERT INTO people (type, ruc, cedula, passport, name, commercial_name, phone, email, province, city, address)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      RETURNING id
-    `).run(
-      general.type, general.ruc, general.cedula, general.passport, general.name, general.commercial_name,
-      general.phone, general.email, general.province, general.city, general.address
-    );
-    personId = info.lastInsertRowid;
+    personId = await insertPerson(tx, general);
     if (client) await saveClientData(tx, personId, client, branches);
     await saveRoles(tx, personId, roles);
     await tx.commit();

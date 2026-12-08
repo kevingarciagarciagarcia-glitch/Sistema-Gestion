@@ -1,0 +1,76 @@
+<%- include('../partials/people-header', { currentPage: 'carga-masiva' }) %>
+<% const MAX_SHOWN = 500; %>
+
+<div class="toolbar">
+  <h1 style="margin: 0;">Carga masiva de clientes</h1>
+  <a class="btn secondary" href="/personas">Volver a Personas</a>
+</div>
+
+<% if (saved) { %>
+  <div class="alert" style="border-color: var(--success); color: var(--success);">
+    ✔ Carga completada<%= fileName ? ` (${fileName})` : '' %>: se guardaron <strong><%= saved.clients %></strong>
+    cliente<%= saved.clients === 1 ? '' : 's' %><% if (saved.branches) { %> y <strong><%= saved.branches %></strong> sucursal<%= saved.branches === 1 ? '' : 'es' %><% } %>.
+    <a href="/personas">Ver la lista de Personas</a>
+  </div>
+<% } %>
+
+<% if (errors && errors.length) { %>
+  <div class="alert error">
+    <strong>No se guardó ningún cliente.</strong>
+    <% if (errors.length === 1 && !errors[0].row && !errors[0].cell) { %>
+      <%= errors[0].message %>
+    <% } else { %>
+      Se encontraron <strong><%= errors.length %></strong> problema<%= errors.length === 1 ? '' : 's' %><%= fileName ? ` en «${fileName}»` : '' %>.
+      Corrige las celdas indicadas y vuelve a subir el archivo.
+    <% } %>
+  </div>
+  <% if (!(errors.length === 1 && !errors[0].row && !errors[0].cell)) { %>
+    <div class="card" style="margin-bottom: 1rem;">
+      <h2 style="margin-top: 0;">Celdas por corregir</h2>
+      <div style="overflow-x: auto;">
+        <table>
+          <thead><tr><th>Hoja</th><th>Fila</th><th>Celda</th><th>Columna</th><th>Problema</th></tr></thead>
+          <tbody>
+            <% errors.slice(0, MAX_SHOWN).forEach((e) => { %>
+              <tr>
+                <td><%= e.sheet || '—' %></td>
+                <td><%= e.row || '—' %></td>
+                <td><% if (e.cell) { %><code><%= e.cell %></code><% } else { %>—<% } %></td>
+                <td><%= e.column || '—' %></td>
+                <td><%= e.message %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <% if (errors.length > MAX_SHOWN) { %>
+        <p class="muted">Se muestran los primeros <%= MAX_SHOWN %> problemas de <%= errors.length %>.</p>
+      <% } %>
+    </div>
+  <% } %>
+<% } %>
+
+<div class="card">
+  <h2 style="margin-top: 0;">1. Descarga la plantilla</h2>
+  <p class="muted" style="margin-top: 0;">
+    El archivo trae la hoja <strong>Clientes</strong> (una fila por cliente), la hoja <strong>Sucursales</strong>
+    (opcional, una fila por sucursal), ejemplos llenos, instrucciones y las listas de provincias, ciudades,
+    categorías y vendedores válidos.
+  </p>
+  <a class="btn secondary" href="/personas/carga-masiva/plantilla">⬇ Descargar archivo de ejemplo</a>
+
+  <h2>2. Sube el archivo lleno</h2>
+  <p class="muted" style="margin-top: 0;">
+    Todos los clientes se guardan con el rol Cliente. Si alguna celda está vacía o tiene un formato no válido,
+    <strong>no se guarda ninguno</strong> y se indica la hoja, fila, columna y celda que debes corregir.
+  </p>
+  <form method="post" action="/personas/carga-masiva" enctype="multipart/form-data" onsubmit="this.querySelector('button').disabled = true;">
+    <div class="field" style="margin-bottom: 1rem;">
+      <label for="file">Archivo Excel (.xlsx)</label>
+      <input type="file" id="file" name="file" accept=".xlsx" required>
+    </div>
+    <button class="btn" type="submit">Cargar clientes</button>
+  </form>
+</div>
+
+<%- include('../partials/footer') %>
