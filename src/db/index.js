@@ -563,6 +563,47 @@ async function initSchema() {
   await exec('ALTER TABLE order_dispatches ADD COLUMN IF NOT EXISTS movement_batch_id INTEGER REFERENCES movement_batches(id) ON DELETE SET NULL');
   await exec('ALTER TABLE order_dispatch_items ADD COLUMN IF NOT EXISTS input_unit_id INTEGER REFERENCES units(id) ON DELETE SET NULL');
 
+  // Artes de impresión: código automático (prefijo en production_settings + secuencia),
+  // fecha de recepción, cliente, código de barras, máquina, colores y PDF del diseño.
+  // Los artes creados antes conservan el código que se escribió a mano.
+  await exec(`
+    CREATE SEQUENCE IF NOT EXISTS art_code_number_seq;
+    ALTER TABLE production_settings ADD COLUMN IF NOT EXISTS arte_prefix TEXT NOT NULL DEFAULT 'ART-';
+    ALTER TABLE production_settings ADD COLUMN IF NOT EXISTS arte_start INTEGER NOT NULL DEFAULT 1;
+
+    ALTER TABLE art_codes ADD COLUMN IF NOT EXISTS art_number INTEGER UNIQUE;
+    ALTER TABLE art_codes ADD COLUMN IF NOT EXISTS received_date TEXT;
+    ALTER TABLE art_codes ADD COLUMN IF NOT EXISTS client_id INTEGER REFERENCES people(id) ON DELETE SET NULL;
+    ALTER TABLE art_codes ADD COLUMN IF NOT EXISTS client_name TEXT;
+    ALTER TABLE art_codes ADD COLUMN IF NOT EXISTS barcode TEXT;
+    ALTER TABLE art_codes ADD COLUMN IF NOT EXISTS machine TEXT;
+    ALTER TABLE art_codes ADD COLUMN IF NOT EXISTS created_at TEXT DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS');
+
+    -- «Lados a imprimir» pasa a ser una lista: se normalizan los textos que ya coinciden.
+    UPDATE art_codes SET sides_to_print = 'Anverso' WHERE lower(trim(sides_to_print)) = 'anverso';
+    UPDATE art_codes SET sides_to_print = 'Reverso' WHERE lower(trim(sides_to_print)) = 'reverso';
+    UPDATE art_codes SET sides_to_print = 'Anverso y Reverso' WHERE lower(trim(sides_to_print)) IN ('anverso y reverso', 'anverso/reverso', 'ambos');
+
+    CREATE TABLE IF NOT EXISTS art_code_colors (
+      id SERIAL PRIMARY KEY,
+      art_code_id INTEGER NOT NULL REFERENCES art_codes(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      color_name TEXT,
+      color_code TEXT,
+      CHECK (color_name IS NOT NULL OR color_code IS NOT NULL),
+      UNIQUE (art_code_id, position)
+    );
+
+    -- El PDF va en su propia tabla para que las consultas de artes no lo carguen.
+    CREATE TABLE IF NOT EXISTS art_code_designs (
+      art_code_id INTEGER PRIMARY KEY REFERENCES art_codes(id) ON DELETE CASCADE,
+      file_name TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      data BYTEA NOT NULL,
+      uploaded_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+    );
+  `);
+
   // Transportes de Logística. El código (TR-00001) sale de su propia secuencia,
   // así un código no se reutiliza aunque se elimine el transporte.
   await exec(`

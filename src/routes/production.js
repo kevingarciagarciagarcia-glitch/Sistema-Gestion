@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import db from '../db/index.js';
 import { requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
@@ -18,11 +19,16 @@ import {
   getLastUsedNumber,
   getNextNumber,
   getProductionSettings,
+  formatOrderCode,
   getSackTypes,
+  nextArtCode,
   parseCodeSettings
 } from '../production/settings.js';
+import { ART_MACHINES, ART_SIDES, MAX_ART_COLORS, MAX_DESIGN_BYTES, parseArtForm } from '../production/artFields.js';
 
 const router = Router();
+// defParamCharset utf8: conserva tildes y «ñ» en el nombre del PDF.
+const artDesignUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_DESIGN_BYTES }, defParamCharset: 'utf8' });
 const PROCESS_LABELS = { extrusion: 'Extrusión', impresion: 'Impresión', sellado: 'Sellado' };
 const PROCESS_SEQUENCE = { extrusion: 1, impresion: 2, sellado: 3 };
 const STATUSES = ['pendiente', 'en_proceso', 'terminada'];
@@ -525,92 +531,217 @@ router.post('/sellado/manual', requirePermission('ordenes_produccion', 'agregar'
   res.redirect(`/produccion/ordenes/${productionOrder.lastInsertRowid}`);
 }));
 
+// --- Artes de impresión -------------------------------------------------------
+
+async function getArtClients() {
+  return db.prepare(`
+    SELECT p.id, p.name, p.commercial_name, COALESCE(p.ruc, p.cedula, p.passport) AS id_number, p.city
+    FROM people p
+    JOIN person_roles r ON r.person_id = p.id AND r.role = 'cliente'
+    ORDER BY p.name
+  `).all();
+}
+
+async function getPalette() {
+  return db.prepare('SELECT name, hex FROM colors ORDER BY name').all();
+}
+
+async function getArt(id) {
+  const art = await db.prepare(`
+    SELECT ac.*, COALESCE(p.name, ac.client_name) AS client_display,
+      d.file_name AS design_name, d.size AS design_size, d.uploaded_at AS design_uploaded_at
+    FROM art_codes ac
+    LEFT JOIN people p ON p.id = ac.client_id
+    LEFT JOIN art_code_designs d ON d.art_code_id = ac.id
+    WHERE ac.id = ?
+  `).get(id);
+  if (!art) return null;
+  art.colors = await db.prepare('SELECT color_name, color_code FROM art_code_colors WHERE art_code_id = ? ORDER BY position').all(id);
+  return art;
+}
+
+async function renderArtForm(res, { art, formError = null, status = 200 }) {
+  const settings = await getProductionSettings(db);
+  const artProcess = CODE_PROCESSES.find((p) => p.key === 'arte');
+  res.status(status).render('production/art-code-form', {
+    art,
+    formError,
+    clients: await getArtClients(),
+    palette: await getPalette(),
+    ART_SIDES,
+    ART_MACHINES,
+    MAX_ART_COLORS,
+    maxDesignMb: MAX_DESIGN_BYTES / 1024 / 1024,
+    nextCode: formatOrderCode(settings.arte_prefix, await getNextNumber(db, artProcess)),
+    today: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil' }).format(new Date())
+  });
+}
+
+// Lo que se escribió, para volver a mostrar el formulario si hay un error.
+function artFromBody(body, base = {}) {
+  const colors = body.colors && typeof body.colors === 'object' ? Object.values(body.colors) : [];
+  return {
+    ...base,
+    received_date: body.received_date, reference: body.reference, measure: body.measure, printed_area: body.printed_area,
+    sealing: body.sealing, barcode: body.barcode, sides_to_print: body.sides_to_print, roller: body.roller,
+    clises: body.clises, machine: body.machine, plate: body.plate, client_id: Number(body.client_id) || null,
+    color_count: body.color_count,
+    colors: colors.map((c) => ({ color_name: c?.name || null, color_code: c?.code || null }))
+  };
+}
+
+// Recibe el PDF (si viene) y traduce los errores de tamaño a un mensaje claro.
+function receiveDesign(req, res, next) {
+  artDesignUpload.single('design')(req, res, (err) => {
+    if (!err) return next();
+    req.designError = err.code === 'LIMIT_FILE_SIZE'
+      ? `El PDF del diseño supera el máximo de ${MAX_DESIGN_BYTES / 1024 / 1024} MB`
+      : 'No se pudo recibir el archivo del diseño';
+    next();
+  });
+}
+
+async function parseArtRequest(req, hasDesign) {
+  if (req.designError) return { error: req.designError };
+  const clients = await getArtClients();
+  const palette = await getPalette();
+  const parsed = parseArtForm(req.body, {
+    clientIds: clients.map((c) => c.id),
+    paletteNames: palette.map((c) => c.name),
+    design: req.file || null,
+    hasDesign
+  });
+  if (!parsed.error) parsed.art.client_name = clients.find((c) => c.id === parsed.art.client_id).name;
+  return parsed;
+}
+
+async function saveArtDetails(tx, artId, colors, design) {
+  await tx.prepare('DELETE FROM art_code_colors WHERE art_code_id = ?').run(artId);
+  for (let i = 0; i < colors.length; i += 1) {
+    await tx.prepare('INSERT INTO art_code_colors (art_code_id, position, color_name, color_code) VALUES (?, ?, ?, ?)')
+      .run(artId, i + 1, colors[i].name, colors[i].code);
+  }
+  if (design) {
+    await tx.prepare(`
+      INSERT INTO art_code_designs (art_code_id, file_name, size, data) VALUES (?, ?, ?, ?)
+      ON CONFLICT (art_code_id) DO UPDATE
+      SET file_name = EXCLUDED.file_name, size = EXCLUDED.size, data = EXCLUDED.data,
+          uploaded_at = to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+    `).run(artId, design.originalname || 'diseno.pdf', design.size, design.buffer);
+  }
+}
+
 router.get('/codigos-arte', requirePermission('codigos_arte', 'consultar'), asyncHandler(async (req, res) => {
-  const artCodes = await db.prepare('SELECT * FROM art_codes ORDER BY code').all();
-  res.render('production/art-codes-list', { artCodes });
+  const arts = await db.prepare(`
+    SELECT ac.*, COALESCE(p.name, ac.client_name) AS client_display,
+      (d.art_code_id IS NOT NULL) AS has_design, d.file_name AS design_name
+    FROM art_codes ac
+    LEFT JOIN people p ON p.id = ac.client_id
+    LEFT JOIN art_code_designs d ON d.art_code_id = ac.id
+    ORDER BY ac.art_number DESC NULLS LAST, ac.code
+  `).all();
+  const colorRows = await db.prepare('SELECT art_code_id, color_name, color_code FROM art_code_colors ORDER BY art_code_id, position').all();
+  const colorsByArt = {};
+  colorRows.forEach((c) => { (colorsByArt[c.art_code_id] ||= []).push(c); });
+  const palette = Object.fromEntries((await getPalette()).map((c) => [c.name, c.hex]));
+  res.render('production/art-codes-list', { arts, colorsByArt, palette });
 }));
 
 router.get('/codigos-arte/lista', requirePermission('ordenes_produccion', 'consultar'), asyncHandler(async (req, res) => {
   res.json(await db.prepare('SELECT * FROM art_codes ORDER BY code').all());
 }));
 
-router.get('/codigos-arte/:id/datos',requirePermission('ordenes_produccion', 'consultar'), asyncHandler(async (req, res) => {
+router.get('/codigos-arte/:id/datos', requirePermission('ordenes_produccion', 'consultar'), asyncHandler(async (req, res) => {
   const artCode = await db.prepare('SELECT * FROM art_codes WHERE id = ?').get(req.params.id);
-  if (!artCode) return res.status(404).json({ error: 'No se encontró el código de arte.' });
+  if (!artCode) return res.status(404).json({ error: 'No se encontró el arte de impresión.' });
   res.json(artCode);
 }));
 
-router.get('/codigos-arte/new', requirePermission('codigos_arte', 'agregar'), (req, res) => {
-  res.render('production/art-code-form', { artCode: null });
-});
+// PDF del diseño: se muestra dentro de la página (vista previa) o se descarga.
+router.get('/codigos-arte/:id/diseno', requirePermission('codigos_arte', 'consultar'), asyncHandler(async (req, res) => {
+  const design = await db.prepare('SELECT file_name, data FROM art_code_designs WHERE art_code_id = ?').get(req.params.id);
+  if (!design) return res.status(404).send('Este arte no tiene un diseño adjunto.');
+  const fileName = design.file_name.replace(/[^\w.\- ()áéíóúÁÉÍÓÚñÑ]/g, '_');
+  const disposition = req.query.descargar === '1' ? 'attachment' : 'inline';
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `${disposition}; filename="${fileName.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.send(design.data);
+}));
 
-router.post('/codigos-arte', requirePermission('codigos_arte', 'agregar'), asyncHandler(async (req, res) => {
-  const code = String(req.body.code || '').trim();
-  const reference = String(req.body.reference || '').trim();
-  if (!code || !reference) return errorRedirect(res, '/produccion/codigos-arte/new', 'Código y referencia son obligatorios.');
+router.get('/codigos-arte/new', requirePermission('codigos_arte', 'agregar'), asyncHandler(async (req, res) => {
+  await renderArtForm(res, { art: null });
+}));
+
+router.post('/codigos-arte', requirePermission('codigos_arte', 'agregar'), receiveDesign, asyncHandler(async (req, res) => {
+  const { art, colors, error } = await parseArtRequest(req, false);
+  if (error) return renderArtForm(res, { art: artFromBody(req.body), formError: error, status: 400 });
+
+  const tx = await db.beginTransaction();
+  let created;
   try {
-    const result = await db.prepare(`
-      INSERT INTO art_codes (code, reference, measure, printed_area, sealing, sides_to_print, roller, clises, plate)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    const { number, code } = await nextArtCode(tx);
+    const result = await tx.prepare(`
+      INSERT INTO art_codes (code, art_number, received_date, reference, measure, printed_area, sealing, barcode,
+        sides_to_print, roller, clises, machine, plate, client_id, client_name)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING id
     `).run(
-      code, reference,
-      String(req.body.measure || '').trim() || null,
-      String(req.body.printed_area || '').trim() || null,
-      String(req.body.sealing || '').trim() || null,
-      String(req.body.sides_to_print || '').trim() || null,
-      String(req.body.roller || '').trim() || null,
-      String(req.body.clises || '').trim() || null,
-      String(req.body.plate || '').trim() || null
+      code, number, art.received_date, art.reference, art.measure, art.printed_area, art.sealing, art.barcode,
+      art.sides_to_print, art.roller, art.clises, art.machine, art.plate, art.client_id, art.client_name
     );
-    await logActivity(req, `Creó el código de arte "${code}"`);
-    res.redirect(`/produccion/codigos-arte/${result.lastInsertRowid}/edit`);
-  } catch (error) {
-    if (error.code === '23505') return errorRedirect(res, '/produccion/codigos-arte/new', 'Ese código de arte ya existe.');
-    throw error;
+    created = { id: result.lastInsertRowid, code };
+    await saveArtDetails(tx, created.id, colors, req.file);
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback();
+    throw err;
   }
+
+  await logActivity(req, `Creó el arte de impresión "${created.code}" (${art.reference})`);
+  res.redirect(`/produccion/codigos-arte?ok=${encodeURIComponent(`Arte ${created.code} guardado.`)}`);
 }));
 
 router.get('/codigos-arte/:id/edit', requirePermission('codigos_arte', 'modificar'), asyncHandler(async (req, res) => {
-  const artCode = await db.prepare('SELECT * FROM art_codes WHERE id = ?').get(req.params.id);
-  if (!artCode) return errorRedirect(res, '/produccion/codigos-arte', 'No se encontró el código de arte.');
-  res.render('production/art-code-form', { artCode });
+  const art = await getArt(req.params.id);
+  if (!art) return errorRedirect(res, '/produccion/codigos-arte', 'No se encontró el arte de impresión.');
+  art.color_count = art.colors.length || '';
+  await renderArtForm(res, { art });
 }));
 
-router.post('/codigos-arte/:id', requirePermission('codigos_arte', 'modificar'), asyncHandler(async (req, res) => {
-  const code = String(req.body.code || '').trim();
-  const reference = String(req.body.reference || '').trim();
-  if (!code || !reference) return errorRedirect(res, `/produccion/codigos-arte/${req.params.id}/edit`, 'Código y referencia son obligatorios.');
+router.post('/codigos-arte/:id', requirePermission('codigos_arte', 'modificar'), receiveDesign, asyncHandler(async (req, res) => {
+  const existing = await getArt(req.params.id);
+  if (!existing) return errorRedirect(res, '/produccion/codigos-arte', 'No se encontró el arte de impresión.');
+
+  const { art, colors, error } = await parseArtRequest(req, Boolean(existing.design_name));
+  if (error) return renderArtForm(res, { art: artFromBody(req.body, existing), formError: error, status: 400 });
+
+  const tx = await db.beginTransaction();
   try {
-    const result = await db.prepare(`
+    await tx.prepare(`
       UPDATE art_codes
-      SET code = ?, reference = ?, measure = ?, printed_area = ?, sealing = ?,
-        sides_to_print = ?, roller = ?, clises = ?, plate = ?
+      SET received_date = ?, reference = ?, measure = ?, printed_area = ?, sealing = ?, barcode = ?,
+          sides_to_print = ?, roller = ?, clises = ?, machine = ?, plate = ?, client_id = ?, client_name = ?
       WHERE id = ?
     `).run(
-      code, reference,
-      String(req.body.measure || '').trim() || null,
-      String(req.body.printed_area || '').trim() || null,
-      String(req.body.sealing || '').trim() || null,
-      String(req.body.sides_to_print || '').trim() || null,
-      String(req.body.roller || '').trim() || null,
-      String(req.body.clises || '').trim() || null,
-      String(req.body.plate || '').trim() || null,
-      req.params.id
+      art.received_date, art.reference, art.measure, art.printed_area, art.sealing, art.barcode,
+      art.sides_to_print, art.roller, art.clises, art.machine, art.plate, art.client_id, art.client_name, existing.id
     );
-    if (!result.changes) return errorRedirect(res, '/produccion/codigos-arte', 'No se encontró el código de arte.');
-    await logActivity(req, `Actualizó el código de arte "${code}"`);
-    res.redirect('/produccion/codigos-arte');
-  } catch (error) {
-    if (error.code === '23505') return errorRedirect(res, `/produccion/codigos-arte/${req.params.id}/edit`, 'Ese código de arte ya existe.');
-    throw error;
+    await saveArtDetails(tx, existing.id, colors, req.file);
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback();
+    throw err;
   }
+
+  await logActivity(req, `Actualizó el arte de impresión "${existing.code}"`);
+  res.redirect(`/produccion/codigos-arte?ok=${encodeURIComponent(`Arte ${existing.code} actualizado.`)}`);
 }));
 
 router.post('/codigos-arte/:id/delete', requirePermission('codigos_arte', 'eliminar'), asyncHandler(async (req, res) => {
   const artCode = await db.prepare('SELECT code FROM art_codes WHERE id = ?').get(req.params.id);
   await db.prepare('DELETE FROM art_codes WHERE id = ?').run(req.params.id);
-  if (artCode) await logActivity(req, `Eliminó el código de arte "${artCode.code}"`);
+  if (artCode) await logActivity(req, `Eliminó el arte de impresión "${artCode.code}"`);
   res.redirect('/produccion/codigos-arte');
 }));
 

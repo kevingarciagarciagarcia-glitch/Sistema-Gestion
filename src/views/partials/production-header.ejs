@@ -38,7 +38,7 @@
           <a href="/produccion/sellado/manual" class="<%= currentPage === 'manual-sealing' ? 'active' : '' %>">Sellado manual</a>
         <% } %>
         <% if (hasPermission('codigos_arte', 'consultar')) { %>
-          <a href="/produccion/codigos-arte" class="<%= currentPage === 'art-codes' ? 'active' : '' %>">Códigos de Arte</a>
+          <a href="/produccion/codigos-arte" class="<%= currentPage === 'art-codes' ? 'active' : '' %>">Artes de Impresión</a>
         <% } %>
         <% if (hasPermission('config_produccion', 'consultar')) { %>
           <a href="/produccion/configuracion" class="<%= currentPage === 'settings' ? 'active' : '' %>">Configuración</a>

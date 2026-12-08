@@ -51,7 +51,7 @@ export const MODULES = [
     windows: [
       { key: 'ordenes_produccion', label: 'Órdenes de Producción', url: '/produccion', actions: ['consultar', 'agregar', 'modificar'] },
       { key: 'detalle_planificacion', label: 'Detalle de pedidos planificados', url: '/produccion/pedidos', actions: ['consultar'] },
-      { key: 'codigos_arte', label: 'Códigos de Arte', url: '/produccion/codigos-arte', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
+      { key: 'codigos_arte', label: 'Artes de Impresión', url: '/produccion/codigos-arte', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'config_produccion', label: 'Configuración de Producción', url: '/produccion/configuracion', actions: ['consultar', 'modificar'] }
     ]
   },

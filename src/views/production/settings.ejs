@@ -9,10 +9,10 @@
 <% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
 
 <div class="card" style="margin-bottom: 1rem;">
-  <h2 style="margin-top: 0;">Códigos de las órdenes</h2>
+  <h2 style="margin-top: 0;">Códigos de las órdenes y de los artes</h2>
   <p class="muted" style="margin-top: 0;">
-    Cada orden nueva recibe el código <strong>prefijo + número</strong>. El número inicial solo se aplica si lo cambias,
-    y debe ser mayor que el último número ya usado. Cambiar el prefijo no modifica las órdenes ya creadas.
+    Cada orden o arte de impresión nuevo recibe el código <strong>prefijo + número</strong>. El número inicial solo se aplica si lo cambias,
+    y debe ser mayor que el último número ya usado. Cambiar el prefijo no modifica las órdenes ni los artes ya creados.
   </p>
   <form method="post" action="/produccion/configuracion/codigos">
     <div style="overflow-x: auto;">

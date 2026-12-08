@@ -5,7 +5,8 @@ export const CODE_PROCESSES = [
   { key: 'sellado', label: 'Sellado', table: 'sellado_orders', numberColumn: 'sellado_number', codeColumn: 'sellado_code', sequence: 'production_sealing_number_seq' },
   { key: 'impresion', label: 'Impresión', table: 'impresion_orders', numberColumn: 'impresion_number', codeColumn: 'impresion_code', sequence: 'production_impression_number_seq' },
   { key: 'troquelado', label: 'Troquelado', table: null },
-  { key: 'sliter', label: 'Sliter', table: null }
+  { key: 'sliter', label: 'Sliter', table: null },
+  { key: 'arte', label: 'Artes de impresión', table: 'art_codes', numberColumn: 'art_number', codeColumn: 'code', sequence: 'art_code_number_seq' }
 ];
 
 export const PREFIX_PATTERN = /^[A-Za-z0-9ÑñÁÉÍÓÚáéíóú._/-]{1,10}$/;
@@ -67,4 +68,17 @@ export function parseCodeSettings(body, current, lastUsed) {
     values[process.key] = { prefix, start, startChanged: changed };
   }
   return { values };
+}
+
+// Próximo código de arte (prefijo vigente + número de la secuencia). Si coincide con un
+// código escrito a mano antes de que fuera automático, toma el siguiente número.
+export async function nextArtCode(executor) {
+  const settings = await getProductionSettings(executor);
+  for (let attempt = 0; attempt < 1000; attempt += 1) {
+    const { n } = await executor.prepare("SELECT nextval('art_code_number_seq') AS n").get();
+    const code = formatOrderCode(settings.arte_prefix, Number(n));
+    const taken = await executor.prepare('SELECT 1 FROM art_codes WHERE lower(code) = lower(?)').get(code);
+    if (!taken) return { number: Number(n), code };
+  }
+  throw new Error('No se encontró un código de arte libre');
 }

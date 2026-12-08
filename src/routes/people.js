@@ -15,7 +15,7 @@ import {
 import { buildClientTemplate, normalizeId, parseClientWorkbook } from '../peopleImport.js';
 
 const router = Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, defParamCharset: 'utf8' });
 
 const ROLES = ['cliente', 'proveedor', 'empleado', 'accionista'];
 const ROLE_LABELS = { cliente: 'Cliente', proveedor: 'Proveedor', empleado: 'Empleado', accionista: 'Accionista' };

@@ -1,23 +1,332 @@
 <%- include('../partials/production-header', { currentPage: 'art-codes' }) %>
+<%
+  const a = art || {};
+  const isEdit = Boolean(a.id);
+  const value = (v) => (v === null || v === undefined ? '' : v);
+  const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
+  const legacySide = a.sides_to_print && !ART_SIDES.includes(a.sides_to_print) ? a.sides_to_print : null;
+%>
 
-<h1><%= artCode ? 'Editar código de arte' : 'Nuevo código de arte' %></h1>
-<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<h1><%= isEdit ? `Editar arte ${a.code}` : 'Nuevo arte de impresión' %></h1>
+<% if (formError) { %><div class="alert error"><%= formError %></div><% } %>
+
 <div class="card">
-  <form method="post" action="<%= artCode ? `/produccion/codigos-arte/${artCode.id}` : '/produccion/codigos-arte' %>">
+  <form method="post" action="<%= isEdit ? `/produccion/codigos-arte/${a.id}` : '/produccion/codigos-arte' %>" enctype="multipart/form-data" id="art-form">
+    <p class="muted" style="margin-top: 0;">Los campos marcados con * son obligatorios.</p>
+
+    <h2>Datos del arte</h2>
     <div class="form-grid">
-      <div class="field"><label for="code">Código</label><input id="code" name="code" value="<%= artCode?.code || '' %>" required></div>
-      <div class="field"><label for="reference">Referencia</label><input id="reference" name="reference" value="<%= artCode?.reference || '' %>" required></div>
-      <div class="field"><label for="measure">Medida</label><input id="measure" name="measure" value="<%= artCode?.measure || '' %>"></div>
-      <div class="field"><label for="printed_area">Área impresa</label><input id="printed_area" name="printed_area" value="<%= artCode?.printed_area || '' %>"></div>
-      <div class="field"><label for="sealing">Sellado</label><input id="sealing" name="sealing" value="<%= artCode?.sealing || '' %>"></div>
-      <div class="field"><label for="sides_to_print">Lados a imprimir</label><input id="sides_to_print" name="sides_to_print" value="<%= artCode?.sides_to_print || '' %>"></div>
-      <div class="field"><label for="roller">Rodillo</label><input id="roller" name="roller" value="<%= artCode?.roller || '' %>"></div>
-      <div class="field"><label for="clises">Clises</label><input id="clises" name="clises" value="<%= artCode?.clises || '' %>"></div>
-      <div class="field"><label for="plate">Plancha</label><input id="plate" name="plate" value="<%= artCode?.plate || '' %>"></div>
+      <div class="field">
+        <label>Código</label>
+        <input type="text" value="<%= isEdit ? a.code : `${nextCode} (automático)` %>" disabled>
+      </div>
+      <div class="field">
+        <label for="received_date">Fecha de recepción *</label>
+        <input type="date" id="received_date" name="received_date" value="<%= value(a.received_date) || today %>" max="<%= today %>" required>
+      </div>
+      <div class="field">
+        <label for="reference">Referencia *</label>
+        <input type="text" id="reference" name="reference" maxlength="120" value="<%= value(a.reference) %>" required>
+      </div>
+      <div class="field">
+        <label for="measure">Medida</label>
+        <input type="text" id="measure" name="measure" maxlength="120" value="<%= value(a.measure) %>">
+      </div>
+      <div class="field">
+        <label for="printed_area">Área de impresión</label>
+        <input type="text" id="printed_area" name="printed_area" maxlength="120" value="<%= value(a.printed_area) %>">
+      </div>
+      <div class="field">
+        <label for="sealing">Sellado</label>
+        <input type="text" id="sealing" name="sealing" maxlength="120" value="<%= value(a.sealing) %>">
+      </div>
+      <div class="field">
+        <label for="barcode">Código de barras <span class="muted">(opcional)</span></label>
+        <input type="text" id="barcode" name="barcode" maxlength="120" value="<%= value(a.barcode) %>">
+      </div>
+      <div class="field">
+        <label for="sides_to_print">Lados a imprimir *</label>
+        <select id="sides_to_print" name="sides_to_print" required>
+          <option value="">Selecciona...</option>
+          <% ART_SIDES.forEach((side) => { %>
+            <option value="<%= side %>" <%= a.sides_to_print === side ? 'selected' : '' %>><%= side %></option>
+          <% }) %>
+        </select>
+        <% if (legacySide) { %><span class="muted" style="font-size: 0.8rem;">Valor anterior: «<%= legacySide %>». Elige una opción de la lista.</span><% } %>
+      </div>
+      <div class="field">
+        <label for="roller">Rodillo</label>
+        <input type="text" id="roller" name="roller" maxlength="120" value="<%= value(a.roller) %>">
+      </div>
+      <div class="field">
+        <label for="clises">Clises</label>
+        <input type="text" id="clises" name="clises" maxlength="120" value="<%= value(a.clises) %>">
+      </div>
+      <div class="field">
+        <label for="machine">Máquina *</label>
+        <select id="machine" name="machine" required>
+          <option value="">Selecciona...</option>
+          <% ART_MACHINES.forEach((machine) => { %>
+            <option value="<%= machine %>" <%= a.machine === machine ? 'selected' : '' %>><%= machine %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="field">
+        <label for="plate">Plancha</label>
+        <input type="text" id="plate" name="plate" maxlength="120" value="<%= value(a.plate) %>">
+      </div>
+      <div class="field" style="position: relative;">
+        <label for="client_search">Cliente *</label>
+        <% const selectedClient = clients.find((c) => c.id === Number(a.client_id)); %>
+        <input type="text" id="client_search" placeholder="Escribe nombre, nombre comercial, RUC o cédula..." autocomplete="off"
+          value="<%= selectedClient ? selectedClient.name : '' %>" role="combobox" aria-expanded="false" aria-controls="client_suggestions" aria-autocomplete="list">
+        <input type="hidden" id="client_id" name="client_id" value="<%= selectedClient ? selectedClient.id : '' %>">
+        <div id="client_suggestions" class="suggestions-list" role="listbox"></div>
+        <span class="muted" style="font-size: 0.8rem;" id="client_hint">
+          <%= clients.length === 0 ? 'No hay personas con el rol Cliente. Créalas en Personas.' : (selectedClient ? '✔ Cliente seleccionado' : 'Escribe y elige un cliente de la lista.') %>
+        </span>
+      </div>
     </div>
-    <button class="btn" type="submit">Guardar</button>
-    <a class="btn secondary" href="/produccion/codigos-arte">Cancelar</a>
+
+    <h2>Referencia de colores *</h2>
+    <div class="form-grid">
+      <div class="field">
+        <label for="color_count">Cantidad de colores</label>
+        <input type="number" id="color_count" name="color_count" min="1" max="<%= MAX_ART_COLORS %>" step="1" value="<%= value(a.color_count) %>" required>
+        <span class="muted" style="font-size: 0.8rem;" id="color-limit-hint"></span>
+      </div>
+    </div>
+    <p class="muted" style="margin-top: 0;">En cada color escribe el código si te lo dieron (por ejemplo, Pantone 286 C); si no, elígelo en la paleta. También puedes usar ambos.</p>
+    <div id="color-rows"></div>
+
+    <h2>Diseño (PDF) <%= isEdit && a.design_name ? '' : '*' %></h2>
+    <% if (isEdit && a.design_name) { %>
+      <p style="margin-top: 0;">
+        Archivo actual: <a href="/produccion/codigos-arte/<%= a.id %>/diseno" target="_blank" rel="noopener">📄 <%= a.design_name %></a>
+        <span class="muted">(<%= (a.design_size / 1024 / 1024).toFixed(2) %> MB · <%= a.design_uploaded_at %>)</span><br>
+        <span class="muted">Sube otro PDF solo si quieres reemplazarlo.</span>
+      </p>
+    <% } %>
+    <div class="field">
+      <input type="file" id="design" name="design" accept="application/pdf,.pdf" <%= isEdit && a.design_name ? '' : 'required' %>>
+      <span class="muted" style="font-size: 0.8rem;">Solo PDF, hasta <%= maxDesignMb %> MB.<%= formError ? ' Si ya lo habías elegido, vuelve a seleccionarlo.' : '' %></span>
+    </div>
+
+    <div style="margin-top: 1.5rem; display: flex; gap: 0.5rem;">
+      <button class="btn" type="submit">Guardar</button>
+      <a class="btn secondary" href="/produccion/codigos-arte">Cancelar</a>
+    </div>
   </form>
 </div>
+
+<style>
+  .art-color-row { border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 0.75rem; }
+  .art-color-row h3 { margin: 0 0 0.5rem; font-size: 0.95rem; }
+  .art-color-row .clear-color { font-size: 0.8rem; margin-left: 0.5rem; }
+  #client_suggestions .suggestion-item.active { background: #eef2ff; }
+  #client_suggestions strong { color: var(--primary, #4338ca); }
+</style>
+
+<script>
+  (function () {
+    const PALETTE = <%- json(palette) %>;
+    const INITIAL = <%- json(a.colors || []) %>;
+    const MAX = <%= MAX_ART_COLORS %>;
+    const MAX_BYTES = <%= maxDesignMb %> * 1024 * 1024;
+    const countInput = document.getElementById('color_count');
+    const machineSelect = document.getElementById('machine');
+    const hint = document.getElementById('color-limit-hint');
+    const rowsBox = document.getElementById('color-rows');
+    const escapeAttr = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const machineMax = () => { const m = /^1-(\d+) colores$/.exec(machineSelect.value); return m ? Number(m[1]) : MAX; };
+
+    // Un color es válido con el código, con un color de la paleta o con ambos.
+    function syncRequired(row) {
+      const code = row.querySelector('[data-f="code"]');
+      const radios = row.querySelectorAll('input[type="radio"]');
+      const hasPalette = Array.from(radios).some((r) => r.checked);
+      code.required = !hasPalette;
+      radios.forEach((r) => { r.required = !code.value.trim() && !hasPalette; });
+    }
+
+    function render() {
+      const current = Array.from(rowsBox.querySelectorAll('.art-color-row')).map((row) => ({
+        color_code: row.querySelector('[data-f="code"]').value,
+        color_name: (row.querySelector('input[type="radio"]:checked') || {}).value || null
+      }));
+      const source = current.length ? current : INITIAL;
+      const limit = Math.min(machineMax(), MAX);
+      countInput.max = limit;
+      hint.textContent = machineSelect.value ? `La máquina ${machineSelect.value} admite hasta ${limit}.` : '';
+      const count = Math.min(Math.max(parseInt(countInput.value, 10) || 0, 0), limit);
+      rowsBox.innerHTML = '';
+      for (let i = 0; i < count; i += 1) {
+        const c = source[i] || {};
+        const row = document.createElement('div');
+        row.className = 'art-color-row';
+        const swatches = PALETTE.length
+          ? PALETTE.map((p) => `
+              <label class="color-swatch-option">
+                <input type="radio" name="colors[c${i}][name]" value="${escapeAttr(p.name)}" ${c.color_name && c.color_name.toLowerCase() === p.name.toLowerCase() ? 'checked' : ''}>
+                <span class="color-swatch" style="background: ${escapeAttr(p.hex || '#ccc')};"></span>${escapeAttr(p.name)}
+              </label>`).join('')
+          : '<p class="muted">La paleta está vacía. Agrega colores en Inventario › Colores o escribe el código.</p>';
+        row.innerHTML = `
+          <h3>Color ${i + 1}</h3>
+          <div class="form-grid">
+            <div class="field"><label>Código del color (si te lo dieron)</label>
+              <input type="text" data-f="code" name="colors[c${i}][code]" maxlength="40" placeholder="Ej.: Pantone 286 C" value="${escapeAttr(c.color_code)}"></div>
+          </div>
+          <div class="field" style="margin-bottom: 0;"><label>o elige en la paleta <a href="#" class="clear-color">quitar selección</a></label>
+            <div class="color-palette-picker">${swatches}</div></div>`;
+        row.querySelector('[data-f="code"]').addEventListener('input', () => syncRequired(row));
+        row.querySelectorAll('input[type="radio"]').forEach((r) => r.addEventListener('change', () => syncRequired(row)));
+        row.querySelector('.clear-color').addEventListener('click', (e) => {
+          e.preventDefault();
+          row.querySelectorAll('input[type="radio"]').forEach((r) => { r.checked = false; });
+          syncRequired(row);
+        });
+        rowsBox.appendChild(row);
+        syncRequired(row);
+      }
+    }
+    countInput.addEventListener('input', render);
+    machineSelect.addEventListener('change', render);
+    render();
+
+    // ---- Cliente: buscador que sugiere mientras se escribe
+    const CLIENTS = <%- json(clients.map((c) => ({ id: c.id, name: c.name, detail: [c.commercial_name !== c.name ? c.commercial_name : null, c.id_number, c.city].filter(Boolean).join(' · '), text: [c.name, c.commercial_name, c.id_number].filter(Boolean).join(' ') }))) %>;
+    const fold = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    CLIENTS.forEach((c) => { c.folded = fold(c.text); c.foldedName = fold(c.name); });
+    const search = document.getElementById('client_search');
+    const clientId = document.getElementById('client_id');
+    const box = document.getElementById('client_suggestions');
+    const clientHint = document.getElementById('client_hint');
+    let matches = [];
+    let active = -1;
+
+    // Más cercanos primero: el nombre empieza con lo escrito, luego una palabra
+    // empieza con lo escrito, luego lo contiene en cualquier parte.
+    function rank(c, q) {
+      if (c.foldedName.startsWith(q)) return 0;
+      if (c.folded.split(/\s+/).some((w) => w.startsWith(q))) return 1;
+      return 2;
+    }
+    function find(query) {
+      const q = fold(query);
+      if (!q) return [];
+      const words = q.split(/\s+/);
+      return CLIENTS
+        .filter((c) => words.every((w) => c.folded.includes(w)))
+        .sort((x, y) => rank(x, q) - rank(y, q) || x.name.localeCompare(y.name, 'es'))
+        .slice(0, 20);
+    }
+    function highlight(text, query) {
+      const q = fold(query);
+      const i = fold(text).indexOf(q);
+      const span = document.createElement('div');
+      if (!q || i < 0) { span.textContent = text; return span; }
+      span.append(text.slice(0, i));
+      const mark = document.createElement('strong');
+      mark.textContent = text.slice(i, i + q.length);
+      span.append(mark, text.slice(i + q.length));
+      return span;
+    }
+    function choose(c) {
+      search.value = c.name;
+      clientId.value = c.id;
+      search.setCustomValidity('');
+      clientHint.textContent = '✔ Cliente seleccionado';
+      close();
+    }
+    function close() {
+      box.style.display = 'none';
+      search.setAttribute('aria-expanded', 'false');
+      active = -1;
+    }
+    function show() {
+      box.innerHTML = '';
+      if (!search.value.trim()) return close();
+      if (matches.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'suggestion-item';
+        empty.style.cursor = 'default';
+        empty.textContent = 'Ningún cliente coincide. Revisa lo escrito o créalo en Personas.';
+        box.appendChild(empty);
+      }
+      matches.forEach((c, i) => {
+        const row = document.createElement('div');
+        row.className = 'suggestion-item' + (i === active ? ' active' : '');
+        row.setAttribute('role', 'option');
+        row.appendChild(highlight(c.name, search.value));
+        if (c.detail) {
+          const detail = document.createElement('div');
+          detail.className = 'suggestion-detail';
+          detail.textContent = c.detail;
+          row.appendChild(detail);
+        }
+        row.addEventListener('mousedown', (e) => { e.preventDefault(); choose(c); });
+        box.appendChild(row);
+      });
+      box.style.display = 'block';
+      search.setAttribute('aria-expanded', 'true');
+    }
+    search.addEventListener('input', () => {
+      clientId.value = '';
+      search.setCustomValidity('');
+      clientHint.textContent = 'Escribe y elige un cliente de la lista.';
+      matches = find(search.value);
+      active = matches.length ? 0 : -1;
+      show();
+    });
+    search.addEventListener('focus', () => {
+      if (search.value.trim() && !clientId.value) { matches = find(search.value); active = matches.length ? 0 : -1; show(); }
+    });
+    search.addEventListener('keydown', (e) => {
+      if (box.style.display !== 'block') return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!matches.length) return;
+        active = (active + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length;
+        show();
+        box.children[active]?.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (matches[active]) choose(matches[active]);
+      } else if (e.key === 'Escape') {
+        close();
+      }
+    });
+    search.addEventListener('blur', () => {
+      // Si escribió el nombre completo exacto, se toma ese cliente.
+      if (!clientId.value) {
+        const exact = CLIENTS.filter((c) => c.foldedName === fold(search.value));
+        if (exact.length === 1) choose(exact[0]);
+      }
+      close();
+    });
+
+    document.getElementById('art-form').addEventListener('submit', (event) => {
+      if (!clientId.value) {
+        event.preventDefault();
+        search.setCustomValidity('Elige un cliente de la lista de sugerencias.');
+        search.reportValidity();
+        search.focus();
+        return;
+      }
+      const count = parseInt(countInput.value, 10) || 0;
+      if (machineSelect.value && count > machineMax()) {
+        event.preventDefault();
+        alert(`La máquina ${machineSelect.value} imprime hasta ${machineMax()} colores.`);
+        return;
+      }
+      const file = document.getElementById('design').files[0];
+      if (file && file.size > MAX_BYTES) {
+        event.preventDefault();
+        alert('El PDF del diseño supera el tamaño máximo permitido.');
+      }
+    });
+  })();
+</script>
 
 <%- include('../partials/footer') %>

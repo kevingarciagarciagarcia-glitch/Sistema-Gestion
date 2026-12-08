@@ -4,7 +4,8 @@
   const show = (value) => (value === null || value === undefined || value === '' ? '—' : value);
   const ART_FIELDS = [
     ['Referencia', 'reference'], ['Medida', 'measure'], ['Área impresa', 'printed_area'], ['Sellado', 'sealing'],
-    ['Lados a imprimir', 'sides_to_print'], ['Rodillo', 'roller'], ['Clisés', 'clises'], ['Plancha', 'plate']
+    ['Cód. de barras', 'barcode'], ['Lados a imprimir', 'sides_to_print'], ['Rodillo', 'roller'], ['Clisés', 'clises'],
+    ['Máquina', 'machine'], ['Plancha', 'plate'], ['Cliente del arte', 'client_name']
   ];
 %>
 
@@ -181,7 +182,7 @@
             <label>Código de arte</label>
             <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
               <select name="impresion[art_code_id]" required data-art-select style="flex: 1; min-width: 220px;">
-                <option value="">Selecciona un código</option>
+                <option value="">Selecciona un arte</option>
                 <% artCodes.forEach((code) => { %>
                   <option value="<%= code.id %>"
                     <% ART_FIELDS.forEach(([, field]) => { %> data-<%= field.replace(/_/g, '-') %>="<%= code[field] || '' %>"<% }) %>>
@@ -190,7 +191,7 @@
                 <% }) %>
               </select>
               <% if (hasPermission('codigos_arte', 'agregar')) { %>
-                <a class="btn secondary" href="/produccion/codigos-arte/new" target="_blank" rel="noopener">Nuevo código</a>
+                <a class="btn secondary" href="/produccion/codigos-arte/new" target="_blank" rel="noopener">Nuevo arte</a>
               <% } %>
               <button type="button" class="btn secondary" data-art-refresh>Actualizar lista</button>
             </div>
@@ -315,7 +316,7 @@
   (function () {
     const PROCESS_ORDER = ['extrusion', 'impresion', 'sellado'];
     const PROCESS_NAMES = { extrusion: 'Extrusión', impresion: 'Impresión', sellado: 'Sellado' };
-    const ART_FIELDS = ['reference', 'measure', 'printed_area', 'sealing', 'sides_to_print', 'roller', 'clises', 'plate'];
+    const ART_FIELDS = ['reference', 'measure', 'printed_area', 'sealing', 'barcode', 'sides_to_print', 'roller', 'clises', 'machine', 'plate', 'client_name'];
     const showValue = (value) => (value === null || value === undefined || value === '' ? '—' : value);
 
     // ---------- Filas de la tabla: casillas de procesos ----------
@@ -426,7 +427,7 @@
           if (!response.ok) throw new Error();
           const codes = await response.json();
           const selected = artSelect.value;
-          artSelect.innerHTML = '<option value="">Selecciona un código</option>';
+          artSelect.innerHTML = '<option value="">Selecciona un arte</option>';
           codes.forEach((code) => {
             const option = document.createElement('option');
             option.value = code.id;

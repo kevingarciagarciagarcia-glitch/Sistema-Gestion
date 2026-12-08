@@ -5,9 +5,9 @@ import { CODE_PROCESSES, formatOrderCode, parseCodeSettings } from '../src/produ
 const current = {
   extrusion_prefix: 'OE-', extrusion_start: 1, sellado_prefix: 'OS-', sellado_start: 1,
   impresion_prefix: 'OI-', impresion_start: 1, troquelado_prefix: 'OT-', troquelado_start: 1,
-  sliter_prefix: 'OSL-', sliter_start: 1
+  sliter_prefix: 'OSL-', sliter_start: 1, arte_prefix: 'ART-', arte_start: 1
 };
-const lastUsed = { extrusion: 12, sellado: 3, impresion: 0, troquelado: 0, sliter: 0 };
+const lastUsed = { extrusion: 12, sellado: 3, impresion: 0, troquelado: 0, sliter: 0, arte: 4 };
 const body = (extra = {}) => ({ ...current, ...extra });
 
 test('order codes are prefix plus a 5-digit number', () => {
@@ -16,8 +16,8 @@ test('order codes are prefix plus a 5-digit number', () => {
   assert.equal(formatOrderCode('S', 123456), 'S123456');
 });
 
-test('the five processes are configurable', () => {
-  assert.deepEqual(CODE_PROCESSES.map((p) => p.key), ['extrusion', 'sellado', 'impresion', 'troquelado', 'sliter']);
+test('the five processes and the print arts are configurable', () => {
+  assert.deepEqual(CODE_PROCESSES.map((p) => p.key), ['extrusion', 'sellado', 'impresion', 'troquelado', 'sliter', 'arte']);
 });
 
 test('unchanged start numbers are accepted even below the last used number', () => {

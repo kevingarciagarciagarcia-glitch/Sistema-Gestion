@@ -1,32 +1,55 @@
 <%- include('../partials/production-header', { currentPage: 'art-codes' }) %>
+<% const show = (v) => (v === null || v === undefined || v === '' ? '—' : v); %>
 
-<h1>Códigos de Arte</h1>
+<h1>Artes de Impresión</h1>
 <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert" style="border-color: var(--success); color: var(--success);">✔ <%= query.ok %></div><% } %>
 <div class="toolbar">
-  <% if (hasPermission('codigos_arte', 'agregar')) { %><a class="btn" href="/produccion/codigos-arte/new">+ Nuevo código de arte</a><% } %>
+  <div></div>
+  <% if (hasPermission('codigos_arte', 'agregar')) { %><a class="btn" href="/produccion/codigos-arte/new">+ Nuevo arte</a><% } %>
 </div>
 
 <div class="card">
-  <% if (artCodes.length === 0) { %>
-    <p class="empty">Todavía no hay códigos de arte registrados.</p>
+  <% if (arts.length === 0) { %>
+    <p class="empty">Todavía no hay artes de impresión registrados.</p>
   <% } else { %>
     <div style="overflow-x: auto;">
-      <table>
-        <thead><tr><th>Código</th><th>Referencia</th><th>Medida</th><th>Área impresa</th><th>Sellado</th><th>Lados</th><th></th></tr></thead>
+      <% const canEdit = hasPermission('codigos_arte', 'modificar'); const canDelete = hasPermission('codigos_arte', 'eliminar'); %>
+      <table class="art-table">
+        <thead>
+          <tr>
+            <th>Código</th><th>Referencia</th><th>Cliente</th><th>Medida</th><th>Sellado</th><th>Rodillo</th>
+            <th class="center">Ver diseño</th>
+            <% if (canEdit) { %><th class="center">Editar</th><% } %>
+            <% if (canDelete) { %><th class="center">Eliminar</th><% } %>
+          </tr>
+        </thead>
         <tbody>
-          <% artCodes.forEach((code) => { %>
+          <% arts.forEach((art) => { %>
             <tr>
-              <td><strong><%= code.code %></strong></td><td><%= code.reference %></td>
-              <td><%= code.measure || '—' %></td><td><%= code.printed_area || '—' %></td>
-              <td><%= code.sealing || '—' %></td><td><%= code.sides_to_print || '—' %></td>
-              <td class="actions-cell">
-                <% if (hasPermission('codigos_arte', 'modificar')) { %><a class="btn secondary" href="/produccion/codigos-arte/<%= code.id %>/edit">Editar</a><% } %>
-                <% if (hasPermission('codigos_arte', 'eliminar')) { %>
-                  <form class="inline" method="post" action="/produccion/codigos-arte/<%= code.id %>/delete" onsubmit="return confirm('¿Eliminar este código de arte?');">
-                    <button class="btn danger" type="submit">Eliminar</button>
-                  </form>
+              <td style="white-space: nowrap;"><strong><%= art.code %></strong></td>
+              <td><%= art.reference %></td>
+              <td><%= show(art.client_display) %></td>
+              <td><%= show(art.measure) %></td>
+              <td><%= show(art.sealing) %></td>
+              <td><%= show(art.roller) %></td>
+              <td class="center">
+                <% if (art.has_design) { %>
+                  <button type="button" class="btn secondary" style="white-space: nowrap;" data-preview="<%= art.id %>">👁 Ver diseño</button>
+                <% } else { %>
+                  <span class="muted" style="font-size: 0.85rem;">Sin PDF</span>
                 <% } %>
               </td>
+              <% if (canEdit) { %>
+                <td class="center"><a class="btn secondary" href="/produccion/codigos-arte/<%= art.id %>/edit">Editar</a></td>
+              <% } %>
+              <% if (canDelete) { %>
+                <td class="center">
+                  <form class="inline" method="post" action="/produccion/codigos-arte/<%= art.id %>/delete" onsubmit="return confirm('¿Eliminar el arte <%= art.code %>?');">
+                    <button class="btn danger" type="submit">Eliminar</button>
+                  </form>
+                </td>
+              <% } %>
             </tr>
           <% }) %>
         </tbody>
@@ -34,5 +57,79 @@
     </div>
   <% } %>
 </div>
+
+<%# Vista previa del diseño: datos del arte, colores y el PDF. %>
+<div id="preview-overlay" class="preview-overlay" hidden>
+  <div class="preview-box" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+    <div class="preview-head">
+      <div>
+        <h2 id="preview-title" style="margin: 0;"></h2>
+        <div class="muted" id="preview-sub" style="font-size: 0.85rem;"></div>
+        <div id="preview-colors" class="preview-colors"></div>
+      </div>
+      <div style="display: flex; gap: 0.5rem; align-items: flex-start;">
+        <a class="btn secondary" id="preview-open" target="_blank" rel="noopener">Abrir en otra pestaña</a>
+        <a class="btn secondary" id="preview-download">⬇ Descargar</a>
+        <button type="button" class="btn" id="preview-close">Cerrar</button>
+      </div>
+    </div>
+    <iframe id="preview-frame" title="Vista previa del diseño"></iframe>
+  </div>
+</div>
+
+<style>
+  .art-table td, .art-table th { font-size: 0.9rem; }
+  .art-table .center { text-align: center; }
+  .preview-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+  .preview-overlay[hidden] { display: none; }
+  .preview-box { background: var(--card, #fff); border-radius: 10px; width: min(1100px, 100%); height: min(92vh, 100%); display: flex; flex-direction: column; padding: 1rem; gap: 0.75rem; }
+  .preview-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .preview-colors { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; margin-top: 0.4rem; font-size: 0.85rem; }
+  .preview-colors span { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .preview-colors i { width: 13px; height: 13px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.2); display: inline-block; }
+  #preview-frame { flex: 1; width: 100%; border: 1px solid var(--border); border-radius: 6px; background: #f1f5f9; }
+</style>
+
+<script>
+  (function () {
+    const ARTS = <%- JSON.stringify(Object.fromEntries(arts.map((a) => [a.id, {
+      code: a.code, reference: a.reference, client: a.client_display, machine: a.machine, sides: a.sides_to_print,
+      colors: (colorsByArt[a.id] || []).map((c) => ({ name: c.color_name, code: c.color_code, hex: palette[c.color_name] || null }))
+    }]))).replace(/</g, '\\u003c') %>;
+    const overlay = document.getElementById('preview-overlay');
+    const frame = document.getElementById('preview-frame');
+    const colorsBox = document.getElementById('preview-colors');
+
+    function open(id) {
+      const art = ARTS[id];
+      const url = `/produccion/codigos-arte/${id}/diseno`;
+      document.getElementById('preview-title').textContent = `${art.code} · ${art.reference}`;
+      document.getElementById('preview-sub').textContent = [art.client, art.machine, art.sides].filter(Boolean).join(' · ');
+      colorsBox.innerHTML = '';
+      art.colors.forEach((c, i) => {
+        const item = document.createElement('span');
+        const dot = document.createElement('i');
+        dot.style.background = c.hex || 'transparent';
+        if (!c.hex) dot.style.borderStyle = 'dashed';
+        item.appendChild(dot);
+        item.appendChild(document.createTextNode(`${i + 1}. ${[c.code, c.name].filter(Boolean).join(' · ')}`));
+        colorsBox.appendChild(item);
+      });
+      document.getElementById('preview-open').href = url;
+      document.getElementById('preview-download').href = `${url}?descargar=1`;
+      frame.src = url;
+      overlay.hidden = false;
+      document.getElementById('preview-close').focus();
+    }
+    function close() {
+      overlay.hidden = true;
+      frame.src = 'about:blank';
+    }
+    document.querySelectorAll('[data-preview]').forEach((btn) => btn.addEventListener('click', () => open(btn.dataset.preview)));
+    document.getElementById('preview-close').addEventListener('click', close);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !overlay.hidden) close(); });
+  })();
+</script>
 
 <%- include('../partials/footer') %>
