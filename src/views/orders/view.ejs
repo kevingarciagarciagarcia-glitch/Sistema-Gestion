@@ -23,6 +23,16 @@
     <div><span class="muted">Vendedor</span><br><strong><%= seller?.name || '—' %></strong></div>
   </div>
 
+  <h2 style="margin-top: 0;">Detalles adicionales</h2>
+  <div class="form-grid" style="margin-bottom: 1.5rem;">
+    <div><span class="muted">Forma de entrega</span><br><strong><%= deliveryMethodLabel || '—' %></strong></div>
+    <% if (order.delivery_method && order.delivery_method !== 'interno') { %>
+      <div><span class="muted">Transporte</span><br><strong><%= order.transport_name || '—' %></strong></div>
+      <div><span class="muted">Forma de pago del transporte</span><br><strong><%= transportPaymentLabel || '—' %></strong></div>
+    <% } %>
+    <div style="grid-column: 1 / -1;"><span class="muted">Observación general</span><br><strong style="white-space: pre-line;"><%= order.general_observation || '—' %></strong></div>
+  </div>
+
   <div style="overflow-x: auto;">
   <table>
     <thead>

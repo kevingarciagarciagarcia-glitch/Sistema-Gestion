@@ -5,6 +5,10 @@ import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { getColorHexMap } from '../colorPalette.js';
 import { orderItemTotalKg } from '../unitDisplay.js';
+import {
+  DELIVERY_METHODS, TRANSPORT_PAYMENTS, branchOptions, deliveryMethodLabel, parseOrderDetails,
+  todayInEcuador, transportPaymentLabel
+} from '../orderDetails.js';
 
 const router = Router();
 const ITEM_TYPES = ['rollo', 'funda', 'lamina'];
@@ -145,21 +149,86 @@ function getSellers() {
   return db.prepare('SELECT * FROM sellers ORDER BY name').all();
 }
 
+const CLIENT_COLUMNS = 'p.id, p.name, p.commercial_name, p.ruc, p.cedula, p.city, p.address, p.delivery_address, p.has_branches';
+
+async function branchesByPerson(personIds) {
+  const byPerson = {};
+  if (personIds.length === 0) return byPerson;
+  const rows = await db.prepare('SELECT person_id, address FROM person_branches WHERE person_id = ANY(?) ORDER BY person_id, position').all(personIds);
+  rows.forEach((b) => { (byPerson[b.person_id] ||= []).push(b); });
+  return byPerson;
+}
+
+function clientEntry(p, branches) {
+  return {
+    id: p.id,
+    name: p.name,
+    city: p.city || '',
+    branches: branchOptions(p, branches),
+    detail: [p.commercial_name, p.ruc || p.cedula, p.city].filter(Boolean).join(' · '),
+    searchText: [p.name, p.commercial_name, p.ruc, p.cedula].filter((v) => v).join(' ').toLowerCase()
+  };
+}
+
 async function getClients() {
   const rows = await db.prepare(`
-    SELECT p.id, p.name, p.commercial_name, p.ruc, p.cedula
+    SELECT ${CLIENT_COLUMNS}
     FROM people p
     JOIN person_roles r ON r.person_id = p.id
     WHERE r.role = 'cliente'
     ORDER BY p.name
   `).all();
+  const branches = await branchesByPerson(rows.map((p) => p.id));
+  return rows.map((p) => clientEntry(p, branches[p.id]));
+}
 
-  return rows.map((p) => ({
-    id: p.id,
-    name: p.name,
-    detail: [p.commercial_name, p.ruc || p.cedula].filter(Boolean).join(' · '),
-    searchText: [p.name, p.commercial_name, p.ruc, p.cedula].filter((v) => v).join(' ').toLowerCase()
+async function getTransports() {
+  const rows = await db.prepare(`
+    SELECT t.id, t.code, t.name, string_agg(d.name, ', ' ORDER BY d.position) AS destinations
+    FROM transports t
+    LEFT JOIN transport_destinations d ON d.transport_id = t.id
+    GROUP BY t.id
+    ORDER BY t.name
+  `).all();
+  return rows.map((t) => ({
+    id: t.id, code: t.code, name: t.name, destinations: t.destinations || '',
+    searchText: [t.code, t.name, t.destinations].filter(Boolean).join(' ').toLowerCase()
   }));
+}
+
+async function formOptions() {
+  return {
+    sellers: await getSellers(), clients: await getClients(), transports: await getTransports(),
+    deliveryMethods: DELIVERY_METHODS, transportPayments: TRANSPORT_PAYMENTS, today: todayInEcuador()
+  };
+}
+
+// Valida y arma los datos de cabecera de la orden (la fecha de pedido no viene del formulario).
+async function parseOrderHeader(body) {
+  const { client, seller_id } = body;
+  if (!client?.trim() || !seller_id) return { error: 'Cliente y vendedor son obligatorios' };
+
+  const transportIds = (await db.prepare('SELECT id FROM transports').all()).map((t) => t.id);
+  const { details, error } = parseOrderDetails(body, { transportIds });
+  if (error) return { error };
+
+  const transport = details.transport_id
+    ? await db.prepare('SELECT code, name FROM transports WHERE id = ?').get(details.transport_id)
+    : null;
+
+  return {
+    header: {
+      client: client.trim(),
+      client_id: body.client_id || null,
+      proforma_number: body.proforma_number?.trim() || null,
+      delivery_date: body.delivery_date || null,
+      city: body.city?.trim() || null,
+      branch: body.branch?.trim() || null,
+      seller_id,
+      ...details,
+      transport_name: transport ? `${transport.code} · ${transport.name}` : null
+    }
+  };
 }
 
 async function getOrderOr404(id) {
@@ -299,16 +368,15 @@ router.get('/', requirePermission('ordenes', 'consultar'), asyncHandler(async (r
 router.get('/new', requirePermission('ordenes', 'agregar'), asyncHandler(async (req, res) => {
   const { items: inventoryItems, colors, categories, nextCodeByCategory, units } = await getInventoryItemsFormData();
   res.render('orders/form', {
-    order: null, sellers: await getSellers(), clients: await getClients(),
+    order: null, ...(await formOptions()),
     inventoryItems, colors, categories, nextCodeByCategory, units, colorHexByName: await getColorHexMap()
   });
 }));
 
 router.post('/', requirePermission('ordenes', 'agregar'), asyncHandler(async (req, res) => {
-  const { client, client_id, proforma_number, order_date, delivery_date, city, branch, seller_id } = req.body;
-
-  if (!client?.trim() || !seller_id) {
-    return res.redirect('/pedidos/new?error=Cliente y vendedor son obligatorios');
+  const { header, error: headerError } = await parseOrderHeader(req.body);
+  if (headerError) {
+    return res.redirect(`/pedidos/new?error=${encodeURIComponent(headerError)}`);
   }
 
   const { items, error } = parseOrderItems(req.body);
@@ -316,24 +384,31 @@ router.post('/', requirePermission('ordenes', 'agregar'), asyncHandler(async (re
     return res.redirect(`/pedidos/new?error=${encodeURIComponent(error)}`);
   }
 
+  // La fecha de pedido es siempre la fecha de registro.
   const info = await db.prepare(`
-    INSERT INTO sales_orders (client, client_id, proforma_number, order_date, delivery_date, city, branch, seller_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO sales_orders (
+      client, client_id, proforma_number, order_date, delivery_date, city, branch, seller_id,
+      general_observation, delivery_method, transport_id, transport_name, transport_payment
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     RETURNING id
   `).run(
-    client.trim(),
-    client_id || null,
-    proforma_number?.trim() || null,
-    order_date || null,
-    delivery_date || null,
-    city?.trim() || null,
-    branch?.trim() || null,
-    seller_id
+    header.client, header.client_id, header.proforma_number, todayInEcuador(), header.delivery_date,
+    header.city, header.branch, header.seller_id,
+    header.general_observation, header.delivery_method, header.transport_id, header.transport_name, header.transport_payment
   );
 
   await saveOrderItems(info.lastInsertRowid, items);
-  await logActivity(req, `Creó la orden de pedido #${info.lastInsertRowid} para "${client.trim()}"`);
+  await logActivity(req, `Creó la orden de pedido #${info.lastInsertRowid} para "${header.client}"`);
   res.redirect(`/pedidos/${info.lastInsertRowid}`);
+}));
+
+// Ciudad y sucursales de un cliente (para el cliente recién creado desde la orden).
+router.get('/clientes/:id', requirePermission('ordenes', 'consultar'), asyncHandler(async (req, res) => {
+  const person = await db.prepare(`SELECT ${CLIENT_COLUMNS} FROM people p WHERE p.id = ?`).get(req.params.id);
+  if (!person) return res.status(404).json({ error: 'Cliente no encontrado' });
+  const branches = await branchesByPerson([person.id]);
+  res.json(clientEntry(person, branches[person.id]));
 }));
 
 router.get('/:id/edit', requirePermission('ordenes', 'modificar'), asyncHandler(async (req, res) => {
@@ -348,7 +423,7 @@ router.get('/:id/edit', requirePermission('ordenes', 'modificar'), asyncHandler(
   order.items.forEach((it) => { it.characteristicsDetail = buildCharacteristicsDetail(it, colorHexByName); });
 
   res.render('orders/form', {
-    order, sellers: await getSellers(), clients: await getClients(),
+    order, ...(await formOptions()),
     inventoryItems, colors, categories, nextCodeByCategory, units, colorHexByName
   });
 }));
@@ -357,10 +432,9 @@ router.post('/:id', requirePermission('ordenes', 'modificar'), asyncHandler(asyn
   if (await orderHasProductionPlan(req.params.id)) {
     return res.redirect(`/pedidos?error=${encodeURIComponent('No se puede editar un pedido que ya tiene procesos de producción definidos')}`);
   }
-  const { client, client_id, proforma_number, order_date, delivery_date, city, branch, seller_id } = req.body;
-
-  if (!client?.trim() || !seller_id) {
-    return res.redirect(`/pedidos/${req.params.id}/edit?error=Cliente y vendedor son obligatorios`);
+  const { header, error: headerError } = await parseOrderHeader(req.body);
+  if (headerError) {
+    return res.redirect(`/pedidos/${req.params.id}/edit?error=${encodeURIComponent(headerError)}`);
   }
 
   const { items, error } = parseOrderItems(req.body);
@@ -368,24 +442,20 @@ router.post('/:id', requirePermission('ordenes', 'modificar'), asyncHandler(asyn
     return res.redirect(`/pedidos/${req.params.id}/edit?error=${encodeURIComponent(error)}`);
   }
 
+  // La fecha de pedido no se edita: se conserva la del registro.
   await db.prepare(`
     UPDATE sales_orders
-    SET client = ?, client_id = ?, proforma_number = ?, order_date = ?, delivery_date = ?, city = ?, branch = ?, seller_id = ?
+    SET client = ?, client_id = ?, proforma_number = ?, delivery_date = ?, city = ?, branch = ?, seller_id = ?,
+      general_observation = ?, delivery_method = ?, transport_id = ?, transport_name = ?, transport_payment = ?
     WHERE id = ?
   `).run(
-    client.trim(),
-    client_id || null,
-    proforma_number?.trim() || null,
-    order_date || null,
-    delivery_date || null,
-    city?.trim() || null,
-    branch?.trim() || null,
-    seller_id,
+    header.client, header.client_id, header.proforma_number, header.delivery_date, header.city, header.branch, header.seller_id,
+    header.general_observation, header.delivery_method, header.transport_id, header.transport_name, header.transport_payment,
     req.params.id
   );
 
   await saveOrderItems(req.params.id, items);
-  await logActivity(req, `Editó la orden de pedido #${req.params.id} para "${client.trim()}"`);
+  await logActivity(req, `Editó la orden de pedido #${req.params.id} para "${header.client}"`);
   res.redirect(`/pedidos/${req.params.id}`);
 }));
 
@@ -407,7 +477,11 @@ router.get('/:id', requirePermission('ordenes', 'consultar'), asyncHandler(async
   const colorHexByName = await getColorHexMap();
   const isProductionLocked = await orderHasProductionPlan(order.id);
   order.items.forEach((it) => { it.characteristicsDetail = buildCharacteristicsDetail(it, colorHexByName); });
-  res.render('orders/view', { order, seller, colorHexByName, isProductionLocked });
+  res.render('orders/view', {
+    order, seller, colorHexByName, isProductionLocked,
+    deliveryMethodLabel: deliveryMethodLabel(order.delivery_method),
+    transportPaymentLabel: transportPaymentLabel(order.transport_payment)
+  });
 }));
 
 export default router;

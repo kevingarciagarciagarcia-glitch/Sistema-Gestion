@@ -643,6 +643,16 @@ async function initSchema() {
     );
   `);
 
+  // Orden de pedido: detalles adicionales (observación general, forma de entrega,
+  // transporte de Logística y forma de pago del flete).
+  await exec(`
+    ALTER TABLE sales_orders ADD COLUMN IF NOT EXISTS general_observation TEXT;
+    ALTER TABLE sales_orders ADD COLUMN IF NOT EXISTS delivery_method TEXT CHECK (delivery_method IN ('encomienda', 'carga_pesada', 'interno'));
+    ALTER TABLE sales_orders ADD COLUMN IF NOT EXISTS transport_id INTEGER REFERENCES transports(id) ON DELETE SET NULL;
+    ALTER TABLE sales_orders ADD COLUMN IF NOT EXISTS transport_name TEXT;
+    ALTER TABLE sales_orders ADD COLUMN IF NOT EXISTS transport_payment TEXT CHECK (transport_payment IN ('flete_al_cobro', 'flete_pagado'));
+  `);
+
   // Cliente y número de orden de pedido asociados a una hoja de movimiento.
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS client_name TEXT');
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS order_number TEXT');

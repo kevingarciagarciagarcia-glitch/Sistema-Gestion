@@ -34,7 +34,8 @@
       </div>
       <div class="field">
         <label for="order_date">Fecha de Pedido</label>
-        <input type="date" id="order_date" name="order_date" value="<%= order?.order_date || '' %>">
+        <input type="date" id="order_date" value="<%= order?.order_date || today %>" readonly tabindex="-1" style="background: var(--bg, #f1f5f9); cursor: not-allowed;">
+        <small class="muted"><%= order ? 'Fecha de registro del pedido' : 'Automática: fecha de hoy' %></small>
       </div>
       <div class="field">
         <label for="delivery_date">Fecha de Entrega</label>
@@ -43,10 +44,13 @@
       <div class="field">
         <label for="city">Ciudad</label>
         <input type="text" id="city" name="city" value="<%= order?.city || '' %>">
+        <small class="muted">Se llena con la ciudad del cliente</small>
       </div>
       <div class="field">
         <label for="branch">Sucursal</label>
-        <input type="text" id="branch" name="branch" value="<%= order?.branch || '' %>">
+        <select id="branch" name="branch" data-current="<%= order?.branch || '' %>">
+          <option value="">Primero elige un cliente</option>
+        </select>
       </div>
       <div class="field">
         <label for="seller_id">Vendedor</label>
@@ -54,6 +58,40 @@
           <option value="">Selecciona un vendedor</option>
           <% sellers.forEach(s => { %>
             <option value="<%= s.id %>" <%= order?.seller_id === s.id ? 'selected' : '' %>><%= s.name %></option>
+          <% }) %>
+        </select>
+      </div>
+    </div>
+
+    <h2>Detalles adicionales</h2>
+    <div class="form-grid">
+      <div class="field" style="grid-column: 1 / -1;">
+        <label for="general_observation">Observación general</label>
+        <textarea id="general_observation" name="general_observation" rows="3" placeholder="Indicaciones generales del pedido"><%= order?.general_observation || '' %></textarea>
+      </div>
+      <div class="field">
+        <label for="delivery_method">Forma de entrega</label>
+        <select id="delivery_method" name="delivery_method" required>
+          <option value="">Selecciona la forma de entrega</option>
+          <% deliveryMethods.forEach(m => { %>
+            <option value="<%= m.value %>" data-needs-transport="<%= m.needsTransport ? '1' : '' %>" <%= order?.delivery_method === m.value ? 'selected' : '' %>><%= m.label %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="field transport-field" style="position: relative;">
+        <label for="transport_search">Transporte</label>
+        <input type="text" id="transport_search" placeholder="Buscar por código, nombre o destino..." autocomplete="off"
+          value="<%= order?.transport_name || '' %>">
+        <input type="hidden" id="transport_id" name="transport_id" value="<%= order?.transport_id || '' %>">
+        <div id="transport_suggestions" class="suggestions-list"></div>
+        <% if (transports.length === 0) { %><small class="muted">No hay transportes registrados en Logística › Transporte</small><% } %>
+      </div>
+      <div class="field transport-field">
+        <label for="transport_payment">Forma de pago del transporte</label>
+        <select id="transport_payment" name="transport_payment">
+          <option value="">Selecciona la forma de pago</option>
+          <% transportPayments.forEach(p => { %>
+            <option value="<%= p.value %>" <%= order?.transport_payment === p.value ? 'selected' : '' %>><%= p.label %></option>
           <% }) %>
         </select>
       </div>
@@ -295,6 +333,118 @@
 
 <script>
   const CLIENTS = <%- JSON.stringify(clients) %>;
+  const TRANSPORTS = <%- JSON.stringify(transports) %>;
+  const cityInput = document.getElementById('city');
+  const branchSelect = document.getElementById('branch');
+
+  // Sucursal: lista con la matriz y las sucursales del cliente elegido.
+  function fillBranches(client, keep) {
+    const current = keep ?? branchSelect.value;
+    branchSelect.innerHTML = '';
+    const options = client ? client.branches : [];
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = client ? 'Selecciona la sucursal' : 'Primero elige un cliente';
+    branchSelect.appendChild(placeholder);
+    const values = [...options];
+    if (current && !values.includes(current)) values.push(current);
+    values.forEach((v) => {
+      const opt = document.createElement('option');
+      opt.value = v;
+      opt.textContent = v;
+      branchSelect.appendChild(opt);
+    });
+    branchSelect.value = values.includes(current) ? current : (options.length === 1 ? options[0] : '');
+  }
+
+  // Al elegir un cliente: ciudad y sucursales automáticas.
+  function applyClient(client) {
+    if (!client) { fillBranches(null, ''); return; }
+    cityInput.value = client.city || '';
+    fillBranches(client, '');
+  }
+
+  (function initClient() {
+    const id = Number(document.getElementById('client_id').value);
+    const client = CLIENTS.find((c) => c.id === id);
+    fillBranches(client || null, branchSelect.dataset.current);
+  })();
+
+  // Forma de entrega y transporte.
+  const deliverySelect = document.getElementById('delivery_method');
+  const transportSearch = document.getElementById('transport_search');
+  const transportIdInput = document.getElementById('transport_id');
+  const transportSuggestions = document.getElementById('transport_suggestions');
+  const transportPayment = document.getElementById('transport_payment');
+  const normalize = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  function needsTransport() {
+    return deliverySelect.selectedOptions[0]?.dataset.needsTransport === '1';
+  }
+
+  function updateTransportFields() {
+    const show = needsTransport();
+    document.querySelectorAll('.transport-field').forEach((el) => { el.style.display = show ? '' : 'none'; });
+    transportPayment.required = show;
+    if (!show) {
+      transportSearch.value = '';
+      transportIdInput.value = '';
+      transportPayment.value = '';
+    }
+  }
+  deliverySelect.addEventListener('change', updateTransportFields);
+  updateTransportFields();
+
+  function pickTransport(t) {
+    transportSearch.value = `${t.code} · ${t.name}`;
+    transportIdInput.value = t.id;
+    transportSearch.setCustomValidity('');
+    transportSuggestions.style.display = 'none';
+  }
+
+  function renderTransportSuggestions() {
+    const q = normalize(transportSearch.value.trim());
+    const matches = q ? TRANSPORTS.filter((t) => normalize(t.searchText).includes(q)) : TRANSPORTS;
+    transportSuggestions.innerHTML = '';
+    if (matches.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'suggestion-detail';
+      empty.style.padding = '0.5rem 0.75rem';
+      empty.textContent = 'Ningún transporte coincide';
+      transportSuggestions.appendChild(empty);
+    }
+    matches.slice(0, 50).forEach((t) => {
+      const row = document.createElement('div');
+      row.className = 'suggestion-item';
+      const main = document.createElement('div');
+      main.textContent = `${t.code} · ${t.name}`;
+      row.appendChild(main);
+      if (t.destinations) {
+        const detail = document.createElement('div');
+        detail.className = 'suggestion-detail';
+        detail.textContent = `Destinos: ${t.destinations}`;
+        row.appendChild(detail);
+      }
+      row.addEventListener('mousedown', (e) => { e.preventDefault(); pickTransport(t); });
+      transportSuggestions.appendChild(row);
+    });
+    transportSuggestions.style.display = 'block';
+  }
+
+  transportSearch.addEventListener('input', () => { transportIdInput.value = ''; renderTransportSuggestions(); });
+  transportSearch.addEventListener('focus', renderTransportSuggestions);
+  transportSearch.addEventListener('blur', () => { setTimeout(() => { transportSuggestions.style.display = 'none'; }, 150); });
+
+  document.getElementById('order-form').addEventListener('submit', (e) => {
+    if (needsTransport() && !transportIdInput.value) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      transportSearch.setCustomValidity('Elige un transporte de la lista');
+      transportSearch.reportValidity();
+    } else {
+      transportSearch.setCustomValidity('');
+    }
+  }, true);
   const clientSearch = document.getElementById('client_search');
   const clientIdInput = document.getElementById('client_id');
   const clientSuggestions = document.getElementById('client_suggestions');
@@ -331,6 +481,7 @@
         clientSearch.value = c.name;
         clientIdInput.value = c.id;
         clientSuggestions.style.display = 'none';
+        applyClient(c);
       });
       clientSuggestions.appendChild(row);
     });
@@ -345,6 +496,7 @@
   }
 
   clientSearch.addEventListener('input', () => {
+    if (clientIdInput.value) applyClient(null);
     clientIdInput.value = '';
     renderClientSuggestions(searchClients(clientSearch.value));
   });
@@ -382,8 +534,14 @@
     if (data.type === 'person-created') {
       clientSearch.value = data.name;
       clientIdInput.value = data.id;
-      CLIENTS.push({ id: data.id, name: data.name, detail: '', searchText: data.name.toLowerCase() });
       closeClientModal();
+      fetch(`/pedidos/clientes/${data.id}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((client) => {
+          const entry = client || { id: data.id, name: data.name, city: '', branches: ['Matriz'], detail: '', searchText: data.name.toLowerCase() };
+          CLIENTS.push(entry);
+          if (String(clientIdInput.value) === String(data.id)) applyClient(entry);
+        });
     } else if (data.type === 'person-modal-cancel') {
       closeClientModal();
     } else if (data.type === 'product-created') {
