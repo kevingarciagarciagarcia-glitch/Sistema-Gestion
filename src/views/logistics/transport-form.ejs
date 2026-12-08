@@ -1,0 +1,223 @@
+<%- include('../partials/logistics-header', { currentPage: 'transportes' }) %>
+<%
+  const t = transport || {};
+  const isEdit = Boolean(t.id);
+  const value = (v) => (v === null || v === undefined ? '' : v);
+  const days = String(t.departure_days || '').split(',').filter(Boolean);
+  const times = String(t.departure_times || '').split(',').filter(Boolean);
+  const destinations = t.destinations && t.destinations.length ? t.destinations : [''];
+  const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
+%>
+
+<h1><%= isEdit ? `Editar transporte ${t.code}` : 'Nuevo transporte' %></h1>
+
+<% if (formError) { %><div class="alert error"><%= formError %></div><% } %>
+
+<div class="card">
+  <form method="post" action="<%= isEdit ? `/logistica/transportes/${t.id}` : '/logistica/transportes' %>" id="transport-form">
+    <p class="muted" style="margin-top: 0;">Todos los campos son obligatorios, excepto el RUC o cédula.</p>
+
+    <h2>Datos generales</h2>
+    <div class="form-grid">
+      <div class="field">
+        <label>Código de transporte</label>
+        <input type="text" value="<%= isEdit ? t.code : 'Se genera automáticamente al guardar' %>" disabled>
+      </div>
+      <div class="field">
+        <label for="id_number">RUC o cédula <span class="muted">(opcional)</span></label>
+        <input type="text" id="id_number" name="id_number" maxlength="20" value="<%= value(t.id_number) %>">
+      </div>
+      <div class="field">
+        <label for="name">Nombre del transporte</label>
+        <input type="text" id="name" name="name" value="<%= value(t.name) %>" required>
+      </div>
+      <div class="field">
+        <label for="contact_name">Nombre de contacto</label>
+        <input type="text" id="contact_name" name="contact_name" value="<%= value(t.contact_name) %>" required>
+      </div>
+      <div class="field">
+        <label for="contact_phone">Teléfono de contacto</label>
+        <input type="tel" id="contact_phone" name="contact_phone" value="<%= value(t.contact_phone) %>" required>
+      </div>
+      <div class="field" style="grid-column: 1 / -1;">
+        <label for="location_url">Dirección (enlace de la ubicación exacta)</label>
+        <div style="display: flex; gap: 0.5rem;">
+          <input type="url" id="location_url" name="location_url" value="<%= value(t.location_url) %>" placeholder="https://maps.app.goo.gl/..." required>
+          <a class="btn secondary" id="open-location" href="#" target="_blank" rel="noopener noreferrer" style="white-space: nowrap;">📍 Probar enlace</a>
+        </div>
+        <span class="muted" style="font-size: 0.8rem;">En Google Maps: busca el lugar › Compartir › Copiar vínculo, y pégalo aquí.</span>
+      </div>
+      <div class="field">
+        <label for="service_from">Horario de atención: desde</label>
+        <input type="time" id="service_from" name="service_from" value="<%= value(t.service_from) %>" required>
+      </div>
+      <div class="field">
+        <label for="service_to">Horario de atención: hasta</label>
+        <input type="time" id="service_to" name="service_to" value="<%= value(t.service_to) %>" required>
+      </div>
+    </div>
+
+    <h2>Frecuencia de salidas</h2>
+    <div class="field">
+      <label>Días de salida</label>
+      <div class="weekday-options">
+        <label style="font-weight: 600;"><input type="checkbox" id="all-days"> Todos</label>
+        <% WEEKDAYS.forEach((day) => { %>
+          <label><input type="checkbox" name="departure_days" value="<%= day.key %>" <%= days.includes(day.key) ? 'checked' : '' %>> <%= day.label %></label>
+        <% }) %>
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="field">
+        <label for="reception_from">Horas de recepción: desde</label>
+        <input type="time" id="reception_from" name="reception_from" value="<%= value(t.reception_from) %>" required>
+      </div>
+      <div class="field">
+        <label for="reception_to">Horas de recepción: hasta</label>
+        <input type="time" id="reception_to" name="reception_to" value="<%= value(t.reception_to) %>" required>
+      </div>
+    </div>
+    <div class="field">
+      <label>Horas de salida</label>
+      <div id="time-rows" class="chip-rows"></div>
+      <button type="button" class="btn secondary" id="add-time" style="margin-top: 0.5rem;">+ Agregar hora de salida</button>
+    </div>
+
+    <h2>Destinos (rutas)</h2>
+    <datalist id="city-suggestions">
+      <% CITY_SUGGESTIONS.forEach((c) => { %><option value="<%= c %>"><% }) %>
+    </datalist>
+    <div id="destination-rows"></div>
+    <button type="button" class="btn secondary" id="add-destination">+ Agregar destino</button>
+
+    <h2>Precios</h2>
+    <div class="form-grid">
+      <div class="field">
+        <label for="rate_count">Cantidad de tipos de cobro</label>
+        <input type="number" id="rate_count" name="rate_count" min="1" max="<%= MAX_RATES %>" step="1" value="<%= value(t.rate_count) || 1 %>" required>
+      </div>
+    </div>
+    <div id="rate-rows"></div>
+
+    <h2>Seguro</h2>
+    <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: normal;">
+      <input type="checkbox" name="insured" value="1" style="width: auto;" <%= Number(t.insured) === 1 ? 'checked' : '' %>>
+      Mercadería asegurada
+    </label>
+
+    <div style="margin-top: 1.5rem; display: flex; gap: 0.5rem;">
+      <button class="btn" type="submit"><%= isEdit ? 'Guardar cambios' : 'Guardar transporte' %></button>
+      <a class="btn secondary" href="<%= isEdit ? `/logistica/transportes/${t.id}` : '/logistica/transportes' %>">Cancelar</a>
+    </div>
+  </form>
+</div>
+
+<style>
+  .weekday-options { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+  .weekday-options label { display: flex; align-items: center; gap: 0.35rem; margin: 0; font-weight: normal; }
+  .weekday-options input { width: auto; }
+  .chip-rows { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .inline-row { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem; }
+  .inline-row input[type="time"] { width: 130px; }
+  .rate-row { border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 0.75rem; }
+  .rate-row h3 { margin: 0 0 0.5rem; font-size: 0.95rem; }
+  .remove-btn { padding: 0.3rem 0.6rem; }
+</style>
+
+<script>
+  (function () {
+    const INITIAL_TIMES = <%- json(times.length ? times : ['']) %>;
+    const INITIAL_DESTINATIONS = <%- json(destinations) %>;
+    const INITIAL_RATES = <%- json(t.rates || []) %>;
+    const MAX_TIMES = <%= MAX_DEPARTURE_TIMES %>;
+    const MAX_DESTINATIONS = <%= MAX_DESTINATIONS %>;
+    const MAX_RATES = <%= MAX_RATES %>;
+    const escapeAttr = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+    // ---- Enlace de ubicación
+    const urlInput = document.getElementById('location_url');
+    const openLink = document.getElementById('open-location');
+    const syncLink = () => {
+      const ok = /^https?:\/\/\S+\.\S+/.test(urlInput.value.trim());
+      openLink.href = ok ? urlInput.value.trim() : '#';
+      openLink.style.opacity = ok ? '1' : '0.5';
+      openLink.style.pointerEvents = ok ? '' : 'none';
+    };
+    urlInput.addEventListener('input', syncLink);
+    syncLink();
+
+    // ---- Días: «Todos» marca o desmarca todos
+    const allDays = document.getElementById('all-days');
+    const dayBoxes = Array.from(document.querySelectorAll('input[name="departure_days"]'));
+    const syncAll = () => { allDays.checked = dayBoxes.every((b) => b.checked); };
+    allDays.addEventListener('change', () => dayBoxes.forEach((b) => { b.checked = allDays.checked; }));
+    dayBoxes.forEach((b) => b.addEventListener('change', syncAll));
+    syncAll();
+
+    // ---- Listas con agregar / quitar (horas de salida y destinos)
+    function makeList(box, addButton, max, build) {
+      const refresh = () => {
+        const rows = box.querySelectorAll('.inline-row');
+        rows.forEach((row) => { row.querySelector('.remove-btn').disabled = rows.length === 1; });
+        addButton.disabled = rows.length >= max;
+      };
+      const add = (value) => {
+        const row = document.createElement('div');
+        row.className = 'inline-row';
+        row.innerHTML = build(value) + '<button type="button" class="btn danger remove-btn" title="Quitar">✕</button>';
+        row.querySelector('.remove-btn').addEventListener('click', () => { row.remove(); refresh(); });
+        box.appendChild(row);
+        refresh();
+        return row;
+      };
+      addButton.addEventListener('click', () => add('').querySelector('input').focus());
+      return add;
+    }
+    const addTime = makeList(document.getElementById('time-rows'), document.getElementById('add-time'), MAX_TIMES,
+      (v) => `<input type="time" name="departure_times" value="${escapeAttr(v)}" required>`);
+    INITIAL_TIMES.forEach(addTime);
+    const addDestination = makeList(document.getElementById('destination-rows'), document.getElementById('add-destination'), MAX_DESTINATIONS,
+      (v) => `<input type="text" name="destinations" list="city-suggestions" placeholder="Ciudad o ruta, ej.: Quito" value="${escapeAttr(v)}" required style="max-width: 420px;">`);
+    INITIAL_DESTINATIONS.forEach(addDestination);
+
+    // ---- Precios: una fila por tipo de cobro
+    const countInput = document.getElementById('rate_count');
+    const ratesBox = document.getElementById('rate-rows');
+    function renderRates() {
+      const current = Array.from(ratesBox.querySelectorAll('.rate-row')).map((row) => ({
+        unit: row.querySelector('[data-f="unit"]').value,
+        price: row.querySelector('[data-f="price"]').value
+      }));
+      const source = current.length ? current : INITIAL_RATES;
+      const count = Math.min(Math.max(parseInt(countInput.value, 10) || 0, 0), MAX_RATES);
+      ratesBox.innerHTML = '';
+      for (let i = 0; i < count; i += 1) {
+        const r = source[i] || {};
+        const row = document.createElement('div');
+        row.className = 'rate-row';
+        row.innerHTML = `
+          <h3>Cobro ${i + 1}</h3>
+          <div class="form-grid">
+            <div class="field"><label>Unidad de medida</label>
+              <input type="text" data-f="unit" name="rates[r${i}][unit]" value="${escapeAttr(r.unit)}" placeholder="Ej.: Bulto, Kg, Caja" required></div>
+            <div class="field"><label>Valor de cobro ($)</label>
+              <input type="number" data-f="price" name="rates[r${i}][price]" value="${escapeAttr(r.price)}" min="0.01" step="0.01" required></div>
+          </div>`;
+        ratesBox.appendChild(row);
+      }
+    }
+    countInput.addEventListener('input', renderRates);
+    renderRates();
+
+    // ---- Validaciones que el navegador no hace solo
+    document.getElementById('transport-form').addEventListener('submit', (event) => {
+      const fail = (message) => { event.preventDefault(); alert(message); };
+      const v = (id) => document.getElementById(id).value;
+      if (v('service_from') && v('service_to') && v('service_from') >= v('service_to')) return fail('Horario de atención: la hora «desde» debe ser anterior a la hora «hasta».');
+      if (!dayBoxes.some((b) => b.checked)) return fail('Frecuencia de salidas: selecciona al menos un día.');
+      if (v('reception_from') && v('reception_to') && v('reception_from') >= v('reception_to')) return fail('Frecuencia de salidas: la hora de recepción «desde» debe ser anterior a la hora «hasta».');
+    });
+  })();
+</script>
+
+<%- include('../partials/footer') %>

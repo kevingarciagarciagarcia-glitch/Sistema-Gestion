@@ -62,7 +62,8 @@ export const MODULES = [
     description: 'Despacho y seguimiento del estado de entrega de las órdenes de pedido.',
     homeUrl: '/logistica',
     windows: [
-      { key: 'logistica', label: 'Despachos', url: '/logistica', actions: ['consultar', 'agregar', 'eliminar'] }
+      { key: 'logistica', label: 'Despachos', url: '/logistica', actions: ['consultar', 'agregar', 'eliminar'] },
+      { key: 'transportes', label: 'Transporte', url: '/logistica/transportes', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] }
     ]
   },
   {

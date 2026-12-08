@@ -28,6 +28,9 @@
         <% if (hasPermission('logistica', 'consultar')) { %>
           <a href="/logistica" class="<%= currentPage === 'logistica' ? 'active' : '' %>">Despachos</a>
         <% } %>
+        <% if (hasPermission('transportes', 'consultar')) { %>
+          <a href="/logistica/transportes" class="<%= currentPage === 'transportes' ? 'active' : '' %>">Transporte</a>
+        <% } %>
       </nav>
       <%- include('userbox') %>
     </aside>

@@ -1,0 +1,88 @@
+<%- include('../partials/logistics-header', { currentPage: 'transportes' }) %>
+
+<h1>Transporte</h1>
+
+<div class="toolbar">
+  <div></div>
+  <% if (hasPermission('transportes', 'agregar')) { %>
+    <a class="btn" href="/logistica/transportes/new">+ Nuevo transporte</a>
+  <% } %>
+</div>
+
+<div class="card" style="margin-bottom: 1rem;">
+  <form method="get" action="/logistica/transportes" class="form-grid" style="align-items: end;" id="transport-filters">
+    <div class="field" style="margin-bottom: 0;">
+      <label for="filter-transporte">Transporte</label>
+      <select id="filter-transporte" name="transporte">
+        <option value="">Todos</option>
+        <% transportOptions.forEach((o) => { %>
+          <option value="<%= o.id %>" <%= filters.transporte === o.id ? 'selected' : '' %>><%= o.name %> (<%= o.code %>)</option>
+        <% }) %>
+      </select>
+    </div>
+    <div class="field" style="margin-bottom: 0;">
+      <label for="filter-destino">Destino</label>
+      <select id="filter-destino" name="destino">
+        <option value="">Todos</option>
+        <% destinationOptions.forEach((name) => { %>
+          <option value="<%= name %>" <%= filters.destino.toLowerCase() === name.toLowerCase() ? 'selected' : '' %>><%= name %></option>
+        <% }) %>
+      </select>
+    </div>
+    <div class="field" style="margin-bottom: 0;">
+      <label for="filter-q">Buscar</label>
+      <input type="text" id="filter-q" name="q" placeholder="Código, nombre, RUC, contacto o destino..." value="<%= search %>">
+    </div>
+    <div style="display: flex; gap: 0.5rem;">
+      <button class="btn" type="submit">Filtrar</button>
+      <% if (search || filters.transporte || filters.destino) { %>
+        <a class="btn secondary" href="/logistica/transportes">Limpiar</a>
+      <% } %>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <% if (transports.length === 0) { %>
+    <p class="empty"><%= (search || filters.transporte || filters.destino) ? 'Ningún transporte coincide con los filtros.' : 'Todavía no hay transportes registrados.' %></p>
+  <% } else { %>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Código</th><th>Transporte</th><th>Contacto</th><th>Días de salida</th>
+            <th>Horas de salida</th><th>Destinos</th><th>Asegurada</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% transports.forEach((t) => { %>
+            <tr>
+              <td><strong><%= t.code %></strong></td>
+              <td><%= t.name %><% if (t.id_number) { %><br><span class="muted" style="font-size: 0.8rem;"><%= t.id_number %></span><% } %></td>
+              <td><%= t.contact_name %><br><span class="muted" style="font-size: 0.8rem;"><%= t.contact_phone %></span></td>
+              <td><%= describeDays(t.departure_days) %></td>
+              <td><%= t.departure_times.split(',').join(' · ') %></td>
+              <td style="max-width: 260px;"><%= t.destinations || '—' %></td>
+              <td><% if (t.insured) { %><span class="badge in">Sí</span><% } else { %><span class="badge">No</span><% } %></td>
+              <td class="actions-cell">
+                <a class="btn secondary" href="/logistica/transportes/<%= t.id %>">Ver</a>
+                <% if (hasPermission('transportes', 'modificar')) { %>
+                  <a class="btn secondary" href="/logistica/transportes/<%= t.id %>/edit">Editar</a>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<script>
+  // Al elegir un transporte o un destino se filtra de inmediato.
+  ['filter-transporte', 'filter-destino'].forEach((id) => {
+    document.getElementById(id).addEventListener('change', () => document.getElementById('transport-filters').submit());
+  });
+</script>
+
+<%- include('../partials/footer') %>

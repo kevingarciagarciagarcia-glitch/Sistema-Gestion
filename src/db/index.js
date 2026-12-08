@@ -563,6 +563,45 @@ async function initSchema() {
   await exec('ALTER TABLE order_dispatches ADD COLUMN IF NOT EXISTS movement_batch_id INTEGER REFERENCES movement_batches(id) ON DELETE SET NULL');
   await exec('ALTER TABLE order_dispatch_items ADD COLUMN IF NOT EXISTS input_unit_id INTEGER REFERENCES units(id) ON DELETE SET NULL');
 
+  // Transportes de Logística. El código (TR-00001) sale de su propia secuencia,
+  // así un código no se reutiliza aunque se elimine el transporte.
+  await exec(`
+    CREATE SEQUENCE IF NOT EXISTS transport_code_seq;
+
+    CREATE TABLE IF NOT EXISTS transports (
+      id SERIAL PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE DEFAULT ('TR-' || lpad(nextval('transport_code_seq')::text, 5, '0')),
+      id_number TEXT,
+      name TEXT NOT NULL,
+      contact_name TEXT NOT NULL,
+      contact_phone TEXT NOT NULL,
+      location_url TEXT NOT NULL,
+      service_from TEXT NOT NULL,
+      service_to TEXT NOT NULL,
+      departure_days TEXT NOT NULL,
+      reception_from TEXT NOT NULL,
+      reception_to TEXT NOT NULL,
+      departure_times TEXT NOT NULL,
+      insured INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+    );
+
+    CREATE TABLE IF NOT EXISTS transport_destinations (
+      id SERIAL PRIMARY KEY,
+      transport_id INTEGER NOT NULL REFERENCES transports(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      name TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS transport_rates (
+      id SERIAL PRIMARY KEY,
+      transport_id INTEGER NOT NULL REFERENCES transports(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      unit TEXT NOT NULL,
+      price DOUBLE PRECISION NOT NULL CHECK (price > 0)
+    );
+  `);
+
   // Cliente y número de orden de pedido asociados a una hoja de movimiento.
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS client_name TEXT');
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS order_number TEXT');

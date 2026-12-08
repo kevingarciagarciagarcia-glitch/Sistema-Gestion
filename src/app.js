@@ -25,6 +25,7 @@ import adminActivityRouter from './routes/admin-activity.js';
 import adminCompanyRouter from './routes/admin-company.js';
 import ordersRouter from './routes/orders.js';
 import logisticsRouter from './routes/logistics.js';
+import transportsRouter from './routes/transports.js';
 import sellersRouter from './routes/sellers.js';
 import peopleRouter from './routes/people.js';
 import productionRouter from './routes/production.js';
@@ -75,6 +76,7 @@ app.use('/administracion/empresa', requireAuth, adminCompanyRouter);
 app.use('/pedidos/vendedores', requireAuth, sellersRouter);
 app.use('/pedidos', requireAuth, ordersRouter);
 app.use('/produccion', requireAuth, productionRouter);
+app.use('/logistica/transportes', requireAuth, transportsRouter);
 app.use('/logistica', requireAuth, logisticsRouter);
 app.use('/personas', requireAuth, peopleRouter);
 

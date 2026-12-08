@@ -5,9 +5,16 @@ import { MODULES } from '../permissions.js';
 const router = Router();
 
 router.get('/', requireAuth, (req, res) => {
-  const visibleModules = MODULES.filter((mod) =>
-    mod.windows.some((win) => hasPermission(req.user, win.key, 'consultar'))
-  );
+  // La tarjeta abre la página principal del módulo, o la primera ventana que el
+  // perfil puede consultar si no tiene acceso a la principal.
+  const visibleModules = MODULES
+    .map((mod) => {
+      const allowed = mod.windows.filter((win) => hasPermission(req.user, win.key, 'consultar'));
+      if (allowed.length === 0) return null;
+      const homeAllowed = allowed.some((win) => win.url === mod.homeUrl);
+      return { ...mod, homeUrl: homeAllowed ? mod.homeUrl : allowed[0].url };
+    })
+    .filter(Boolean);
 
   res.render('home', { visibleModules });
 });
