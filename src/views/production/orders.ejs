@@ -12,6 +12,8 @@
 
 <style>
   .plan-orders > tbody > tr > td { vertical-align: middle; }
+  .plan-orders > tbody > tr.expandable-row { cursor: pointer; }
+  .plan-orders > tbody > tr.expandable-row:hover > td { background: rgba(37, 99, 235, 0.05); }
   /* Proceso y estado en columnas separadas, cada línea a la misma altura. */
   .plan-orders .process-line { font-size: 0.85rem; white-space: nowrap; height: 1.7rem; display: flex; align-items: center; }
 </style>
@@ -134,6 +136,18 @@
       row.hidden = !row.hidden;
       btn.textContent = row.hidden ? '▸' : '▾';
       btn.setAttribute('aria-expanded', String(!row.hidden));
+    });
+  });
+  // Clic en cualquier parte de la fila del pedido despliega sus ítems
+  // (salvo en enlaces, botones o formularios, que hacen lo suyo; o si se está seleccionando texto).
+  document.querySelectorAll('tr[data-order-row]').forEach((tr) => {
+    const toggle = tr.querySelector('[data-toggle-items]');
+    if (!toggle) return;
+    tr.classList.add('expandable-row');
+    tr.addEventListener('click', (e) => {
+      if (e.target.closest('a, button, form, input, select, textarea')) return;
+      if (window.getSelection && String(window.getSelection()).length > 0) return;
+      toggle.click();
     });
   });
   // Tras reversar un ítem, el pedido vuelve con su detalle abierto.
