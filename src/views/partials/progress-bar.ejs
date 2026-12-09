@@ -1,0 +1,18 @@
+<%# Barra de avance de producción. Recibe progress = { state, percent, label } o percent suelto. %>
+<%
+  const p = typeof progress === 'object' && progress !== null ? progress : { state: 'orden', percent: progress, label: '' };
+  const color = p.percent === 100 ? '#16a34a' : p.percent > 0 ? '#2563eb' : '#94a3b8';
+%>
+<% if (p.state === 'inventario') { %>
+  <span class="badge" style="background: #fef3c7; color: #92400e;" title="<%= typeof inventoryMessage !== 'undefined' ? inventoryMessage : '' %>">Inventario</span>
+<% } else { %>
+  <div class="progress" data-progress="<%= p.percent %>" style="min-width: 140px;">
+    <div style="display: flex; justify-content: space-between; font-size: 0.78rem; gap: 0.5rem;">
+      <span class="muted"><%= p.label %></span><strong><%= p.percent %>%</strong>
+    </div>
+    <div style="height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden;" role="progressbar"
+      aria-valuemin="0" aria-valuemax="100" aria-valuenow="<%= p.percent %>">
+      <div style="height: 100%; width: <%= p.percent %>%; background: <%= color %>; transition: width 0.3s;"></div>
+    </div>
+  </div>
+<% } %>

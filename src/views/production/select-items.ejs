@@ -33,20 +33,27 @@
       Marca los procesos de cada ítem y pulsa <strong>Definir procesos</strong>. Se abrirá una ventana por proceso, en orden
       (Extrusión → Impresión → Sellado). Las órdenes se crean todas juntas al confirmar la última ventana y, desde ese momento,
       los procesos del ítem quedan bloqueados. Impresión y Sellado requieren Extrusión.
+      Solo los productos <strong>personalizados</strong> pasan por producción; los de <strong>inventario</strong> quedan bloqueados.
     </p>
     <div style="overflow-x: auto;">
       <table>
-        <thead><tr><th>Ítem</th><th>Producto</th><th>Color</th><th>Medidas (A × L × E)</th><th>Kg pedido</th><th>Procesos</th><th></th></tr></thead>
+        <thead><tr><th>Ítem</th><th>Producto</th><th>Color</th><th>Medidas (A × L × E)</th><th>Kg pedido</th><th>Procesos</th><th>Avance</th><th></th></tr></thead>
         <tbody>
           <% items.forEach((item) => { %>
-            <tr data-plan-row data-item-id="<%= item.id %>">
+            <tr <%= item.is_inventory ? '' : 'data-plan-row' %> data-item-id="<%= item.id %>" <%- item.is_inventory ? 'data-inventory-row style="background: #fffbeb;"' : '' %>>
               <td><strong><%= item.item_number %></strong></td>
-              <td><%= item.product %></td>
+              <td>
+                <%= item.product %>
+                <br><span class="muted" style="font-size: 0.78rem;"><%= item.is_inventory ? 'Inventario' : 'Personalizado' %><%= item.product_code ? ` · ${item.product_code}` : '' %></span>
+              </td>
               <td><%= show(item.color) %></td>
               <td><%= [item.width, item.length, item.thickness].map(show).join(' × ') %></td>
               <td><%= show(item.total_kg) %></td>
               <td>
-                <% if (item.plan_id) { %>
+                <% if (item.is_inventory && !item.plan_id) { %>
+                  <span class="badge" style="background: #fef3c7; color: #92400e;">🔒 Bloqueado</span>
+                  <div class="muted" style="font-size: 0.85rem; margin-top: 0.25rem;" data-inventory-message><%= inventoryMessage %></div>
+                <% } else if (item.plan_id) { %>
                   <span class="badge">Bloqueado</span>
                   <%= item.selected_processes.map((process) => PROCESS_NAMES[process]).join(' · ') %>
                 <% } else { %>
@@ -59,8 +66,9 @@
                   <% }) %>
                 <% } %>
               </td>
-              <td class="actions-cell">
-                <% if (!item.plan_id) { %>
+              <td><%- include('../partials/progress-bar', { progress: item.progress }) %></td>
+              <td style="white-space: nowrap; vertical-align: middle;">
+                <% if (!item.plan_id && !item.is_inventory) { %>
                   <button type="button" class="btn" data-open-plan disabled>Definir procesos</button>
                 <% } %>
               </td>
@@ -72,7 +80,7 @@
   </div>
 <% } %>
 
-<% items.filter((item) => !item.plan_id).forEach((item) => {
+<% items.filter((item) => !item.plan_id && !item.is_inventory).forEach((item) => {
   const pre = item.preload;
 %>
   <div class="item-modal-overlay" id="plan-modal-<%= item.id %>" data-plan-modal

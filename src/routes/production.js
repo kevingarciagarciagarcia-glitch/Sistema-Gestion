@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import db from '../db/index.js';
-import { requirePermission } from '../auth.js';
+import { hasPermission, requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import {
@@ -24,6 +24,7 @@ import {
   nextArtCode,
   parseCodeSettings
 } from '../production/settings.js';
+import { INVENTORY_MESSAGE, isInventoryItem, itemProgress, orderProgress } from '../production/progress.js';
 import { ART_MACHINES, ART_SIDES, MAX_ART_COLORS, MAX_DESIGN_BYTES, parseArtForm } from '../production/artFields.js';
 
 const router = Router();
@@ -42,7 +43,7 @@ const PROCESS_LIST_TITLES = {
 };
 
 function errorRedirect(res, path, message) {
-  return res.redirect(`${path}?error=${encodeURIComponent(message)}`);
+  return res.redirect(`${path}${path.includes('?') ? '&' : '?'}error=${encodeURIComponent(message)}`);
 }
 
 function numberOrNull(value) {
@@ -228,24 +229,118 @@ async function renderOrderList(req, res, process) {
   });
 }
 
-router.get('/', requirePermission('ordenes_produccion', 'consultar'), asyncHandler((req, res) => renderOrderList(req, res, null)));
+// Inicio del módulo: ya no hay lista de «Todas las órdenes»; se abre Planificar pedido
+// (o Extrusión si el usuario no puede planificar), conservando avisos como ?error=.
+router.get('/', requirePermission('ordenes_produccion', 'consultar'), (req, res) => {
+  const target = hasPermission(req.user, 'ordenes_produccion', 'agregar') ? '/produccion/pedidos' : '/produccion/extrusion';
+  const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+  res.redirect(target + query);
+});
 
 router.get('/:process(extrusion|impresion|sellado)', requirePermission('ordenes_produccion', 'consultar'),
   asyncHandler((req, res) => renderOrderList(req, res, req.params.process)));
 
+// Ítems de varias órdenes de pedido con sus procesos de producción y su avance.
+async function itemsWithProgress(orderIds) {
+  if (orderIds.length === 0) return [];
+  const items = await db.prepare(`
+    SELECT soi.id, soi.order_id, soi.item_number, soi.source_type, soi.product_code, soi.product, soi.type,
+      soi.color, soi.width, soi.length, soi.thickness, soi.quantity, soi.total_kg, plan.id AS plan_id
+    FROM sales_order_items soi
+    LEFT JOIN production_item_plans plan ON plan.sales_order_item_id = soi.id
+    WHERE soi.order_id = ANY(?)
+    ORDER BY soi.order_id, soi.item_number
+  `).all(orderIds);
+  const processes = await db.prepare(`
+    SELECT po.id AS production_id, po.sales_order_item_id, po.process, po.status,
+      COALESCE(eo.extrusion_code, io.impresion_code, se.sellado_code) AS order_code
+    FROM production_orders po
+    JOIN sales_order_items soi ON soi.id = po.sales_order_item_id
+    LEFT JOIN extrusion_orders eo ON eo.production_order_id = po.id
+    LEFT JOIN impresion_orders io ON io.production_order_id = po.id
+    LEFT JOIN sellado_orders se ON se.production_order_id = po.id
+    WHERE soi.order_id = ANY(?)
+    ORDER BY po.sequence
+  `).all(orderIds);
+
+  items.forEach((item) => {
+    item.processes = processes.filter((p) => p.sales_order_item_id === item.id).map((p) => ({
+      ...p, process_label: PROCESS_LABELS[p.process], status_label: STATUS_LABELS[p.status]
+    }));
+    item.progress = itemProgress(item, item.processes);
+    item.has_started = item.processes.some((p) => p.status !== 'pendiente');
+  });
+  return items;
+}
+
 router.get('/pedidos', requirePermission('ordenes_produccion', 'consultar'), asyncHandler(async (req, res) => {
   const orders = await db.prepare(`
-    SELECT so.id, so.client, so.order_date, so.delivery_date, so.proforma_number,
-      COUNT(soi.id) AS item_count,
-      COUNT(soi.id) FILTER (WHERE plan.id IS NULL) AS available_items,
-      COUNT(plan.id) AS planned_items
+    SELECT so.id, so.client, so.order_date, so.delivery_date, so.proforma_number
     FROM sales_orders so
-    LEFT JOIN sales_order_items soi ON soi.order_id = so.id
-    LEFT JOIN production_item_plans plan ON plan.sales_order_item_id = soi.id
-    GROUP BY so.id
     ORDER BY so.id DESC
   `).all();
-  res.render('production/orders', { orders });
+  const items = await itemsWithProgress(orders.map((o) => o.id));
+
+  orders.forEach((order) => {
+    order.items = items.filter((item) => item.order_id === order.id);
+    order.item_count = order.items.length;
+    order.inventory_items = order.items.filter(isInventoryItem).length;
+    order.available_items = order.items.filter((item) => !isInventoryItem(item) && !item.plan_id).length;
+    order.planned_items = order.items.filter((item) => item.plan_id).length;
+    order.progress = orderProgress(order.items.map((item) => item.progress));
+  });
+  res.render('production/orders', { orders, inventoryMessage: INVENTORY_MESSAGE });
+}));
+
+// Reversa la planificación de un ítem: borra sus órdenes de producción y lo deja libre
+// para planificarlo de nuevo. Solo si ninguno de sus procesos empezó (todos en «Pendiente»).
+// Los códigos de las órdenes borradas no se reutilizan.
+router.post('/pedidos/:orderId/items/:itemId/reversar', requirePermission('reversar_planificacion', 'eliminar'), asyncHandler(async (req, res) => {
+  const orderId = Number(req.params.orderId);
+  const itemId = Number(req.params.itemId);
+  const back = `/produccion/pedidos?abrir=${orderId}`;
+
+  const tx = await db.beginTransaction();
+  let item;
+  let processes;
+  try {
+    item = await tx.prepare(`
+      SELECT soi.id, soi.item_number, so.client
+      FROM sales_order_items soi
+      JOIN sales_orders so ON so.id = soi.order_id
+      WHERE soi.id = ? AND soi.order_id = ?
+      FOR UPDATE OF soi
+    `).get(itemId, orderId);
+    if (!item) {
+      await tx.rollback();
+      return errorRedirect(res, back, 'El ítem no pertenece a esta orden de pedido.');
+    }
+    const plan = await tx.prepare('SELECT id FROM production_item_plans WHERE sales_order_item_id = ?').get(itemId);
+    if (!plan) {
+      await tx.rollback();
+      return errorRedirect(res, back, `Pedido #${orderId}, ítem ${item.item_number}: no tiene planificación.`);
+    }
+    processes = await tx.prepare(`
+      SELECT id, process, status FROM production_orders WHERE sales_order_item_id = ? ORDER BY sequence FOR UPDATE
+    `).all(itemId);
+    const started = processes.filter((p) => p.status !== 'pendiente');
+    if (started.length > 0) {
+      await tx.rollback();
+      const detail = started.map((p) => `${PROCESS_LABELS[p.process]} (${STATUS_LABELS[p.status]})`).join(', ');
+      return errorRedirect(res, back, `Pedido #${orderId}, ítem ${item.item_number}: no se puede reversar porque tiene procesos iniciados: ${detail}.`);
+    }
+
+    await tx.prepare('DELETE FROM production_orders WHERE sales_order_item_id = ?').run(itemId);
+    await tx.prepare('DELETE FROM production_item_plans WHERE id = ?').run(plan.id);
+    await tx.commit();
+  } catch (error) {
+    await tx.rollback();
+    throw error;
+  }
+
+  const labels = processes.map((p) => PROCESS_LABELS[p.process]).join(', ') || 'sin órdenes';
+  await logActivity(req, `Reversó la planificación del ítem ${item.item_number} del pedido #${orderId} ("${item.client}"): ${labels}`);
+  res.redirect(`${back}&ok=${encodeURIComponent(`Pedido #${orderId}, ítem ${item.item_number}: se reversó la planificación. Ya se puede volver a planificar.`)}`);
 }));
 
 // Detalle de solo lectura de lo ya planificado en un pedido (permiso especial).
@@ -332,7 +427,11 @@ router.get('/pedidos/:orderId', requirePermission('ordenes_produccion', 'agregar
     ORDER BY soi.item_number
   `).all(req.params.orderId);
 
+  const progressById = Object.fromEntries((await itemsWithProgress([order.id])).map((item) => [item.id, item]));
   items.forEach((item) => {
+    item.is_inventory = isInventoryItem(item);
+    item.progress = progressById[item.id].progress;
+    item.processes = progressById[item.id].processes;
     const fuelle = productionFuelleMeasures(item);
     item.preload = {
       description: productionDescription(item.product),
@@ -345,7 +444,9 @@ router.get('/pedidos/:orderId', requirePermission('ordenes_produccion', 'agregar
   });
   const artCodes = await db.prepare('SELECT * FROM art_codes ORDER BY code').all();
 
-  res.render('production/select-items', { order, items, artCodes, materials: MATERIALS, sackTypes: await getSackTypes(db) });
+  res.render('production/select-items', {
+    order, items, artCodes, materials: MATERIALS, sackTypes: await getSackTypes(db), inventoryMessage: INVENTORY_MESSAGE
+  });
 }));
 
 router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produccion', 'agregar'), asyncHandler(async (req, res) => {
@@ -354,6 +455,12 @@ router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produc
   const back = `/produccion/pedidos/${orderId}`;
   const rawProcesses = req.body.processes || [];
   const processes = [...new Set((Array.isArray(rawProcesses) ? rawProcesses : [rawProcesses]).filter(Boolean))];
+
+  // Los productos de inventario no pasan por producción: se avisa antes de revisar las ventanas.
+  const target = await db.prepare('SELECT item_number, source_type FROM sales_order_items WHERE id = ? AND order_id = ?').get(itemId, orderId);
+  if (target && isInventoryItem(target)) {
+    return errorRedirect(res, back, `Ítem ${target.item_number}: ${INVENTORY_MESSAGE}, no pasa por producción.`);
+  }
 
   if (processes.length === 0) return errorRedirect(res, back, 'Selecciona al menos un proceso para el ítem.');
   if (processes.some((process) => !Object.hasOwn(PROCESS_SEQUENCE, process))) {
@@ -388,6 +495,10 @@ router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produc
     if (!item) {
       await tx.rollback();
       return errorRedirect(res, back, 'El ítem no pertenece a esta orden de pedido.');
+    }
+    if (isInventoryItem(item)) {
+      await tx.rollback();
+      return errorRedirect(res, back, `Ítem ${item.item_number}: ${INVENTORY_MESSAGE}, no pasa por producción.`);
     }
     if (await tx.prepare('SELECT id FROM production_item_plans WHERE sales_order_item_id = ?').get(itemId)) {
       await tx.rollback();
@@ -747,7 +858,7 @@ router.post('/codigos-arte/:id/delete', requirePermission('codigos_arte', 'elimi
 
 router.get('/ordenes/:id', requirePermission('ordenes_produccion', 'consultar'), asyncHandler(async (req, res) => {
   const order = await getProductionOrder(req.params.id);
-  if (!order) return errorRedirect(res, '/produccion', 'No se encontró la orden de producción.');
+  if (!order) return errorRedirect(res, '/produccion/extrusion', 'No se encontró la orden de producción.');
   if ((order.process === 'impresion' || (order.process === 'sellado' && !order.is_manual))
     && !await extrusionRecipeIsSaved(order.source_extrusion_order_id)) {
     return errorRedirect(
@@ -788,7 +899,7 @@ router.get('/ordenes/:id', requirePermission('ordenes_produccion', 'consultar'),
 
 router.post('/ordenes/:id', requirePermission('ordenes_produccion', 'modificar'), asyncHandler(async (req, res) => {
   const order = await getProductionOrder(req.params.id);
-  if (!order) return errorRedirect(res, '/produccion', 'No se encontró la orden de producción.');
+  if (!order) return errorRedirect(res, '/produccion/extrusion', 'No se encontró la orden de producción.');
   if ((order.process === 'impresion' || (order.process === 'sellado' && !order.is_manual))
     && !await extrusionRecipeIsSaved(order.source_extrusion_order_id)) {
     return errorRedirect(

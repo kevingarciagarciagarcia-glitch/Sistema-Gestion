@@ -1,4 +1,4 @@
-<%- include('../partials/production-header', { currentPage: 'manual-sealing' }) %>
+<%- include('../partials/production-header', { currentPage: 'sellado' }) %>
 
 <h1>Sellado manual</h1>
 <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
@@ -40,7 +40,7 @@
       <div class="field"><label for="observation">Observación</label><textarea id="observation" name="observation" rows="3"></textarea></div>
     </div>
     <button class="btn" type="submit">Crear orden de Sellado</button>
-    <a class="btn secondary" href="/produccion">Cancelar</a>
+    <a class="btn secondary" href="/produccion/sellado">Cancelar</a>
   </form>
 </div>
 

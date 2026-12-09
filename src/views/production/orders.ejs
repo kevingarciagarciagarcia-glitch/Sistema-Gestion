@@ -1,37 +1,123 @@
 <%- include('../partials/production-header', { currentPage: 'sales-orders' }) %>
+<%
+  const canReverse = hasPermission('reversar_planificacion', 'eliminar');
+  const show = (value) => (value === null || value === undefined || value === '' ? '—' : value);
+  const STATUS_COLORS = { pendiente: '#64748b', en_proceso: '#2563eb', terminada: '#16a34a' };
+%>
 
 <h1>Seleccionar orden de pedido</h1>
 <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
 <% if (!hasPermission('ordenes_produccion', 'agregar')) { %><p class="muted">No tienes permiso para crear órdenes de producción.</p><% } %>
+
+<style>
+  .plan-orders > tbody > tr > td { vertical-align: middle; }
+  /* Proceso y estado en columnas separadas, cada línea a la misma altura. */
+  .plan-orders .process-line { font-size: 0.85rem; white-space: nowrap; height: 1.7rem; display: flex; align-items: center; }
+</style>
 
 <div class="card">
   <% if (orders.length === 0) { %>
     <p class="empty">No hay órdenes de pedido disponibles.</p>
   <% } else { %>
     <div style="overflow-x: auto;">
-      <table>
-        <thead><tr><th>N° OP</th><th>Cliente</th><th>Proforma</th><th>Fecha pedido</th><th>Entrega máx.</th><th>Ítems</th><th>Por planificar</th><th></th></tr></thead>
+      <table class="plan-orders">
+        <thead><tr><th></th><th>N° OP</th><th>Cliente</th><th>Proforma</th><th>Fecha pedido</th><th>Entrega máx.</th><th>Ítems</th><th>Por planificar</th><th>Avance</th><th></th></tr></thead>
         <tbody>
           <% orders.forEach((order) => { %>
-            <tr>
+            <tr data-order-row="<%= order.id %>">
+              <td>
+                <% if (order.items.length > 0) { %>
+                  <button type="button" class="btn secondary" data-toggle-items="<%= order.id %>" aria-expanded="false"
+                    title="Ver ítems en producción" style="padding: 0.2rem 0.5rem;">▸</button>
+                <% } %>
+              </td>
               <td><strong>#<%= order.id %></strong></td>
               <td><%= order.client %></td>
-              <td><%= order.proforma_number || '—' %></td>
-              <td><%= order.order_date || '—' %></td>
-              <td><%= order.delivery_date || '—' %></td>
-              <td><%= order.item_count %></td>
+              <td><%= show(order.proforma_number) %></td>
+              <td><%= show(order.order_date) %></td>
+              <td><%= show(order.delivery_date) %></td>
+              <td>
+                <%= order.item_count %>
+                <% if (order.inventory_items > 0) { %><br><span class="muted" style="font-size: 0.78rem;"><%= order.inventory_items %> de inventario</span><% } %>
+              </td>
               <td><%= order.available_items %></td>
-              <td class="actions-cell">
-                <% if (hasPermission('ordenes_produccion', 'agregar') && Number(order.available_items) > 0) { %>
+              <td>
+                <% if (order.progress === null) { %>
+                  <span class="muted" style="font-size: 0.85rem;">Solo inventario</span>
+                <% } else { %>
+                  <%- include('../partials/progress-bar', { progress: order.progress }) %>
+                <% } %>
+              </td>
+              <td style="white-space: nowrap;">
+                <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: nowrap;">
+                <% if (hasPermission('ordenes_produccion', 'agregar') && order.available_items > 0) { %>
                   <a class="btn secondary" href="/produccion/pedidos/<%= order.id %>">Seleccionar ítems</a>
-                <% } else if (Number(order.available_items) === 0) { %>
+                <% } else if (order.available_items === 0 && order.progress === null) { %>
+                  <span class="muted">No requiere producción</span>
+                <% } else if (order.available_items === 0) { %>
                   <span class="muted">Planificación completa</span>
                 <% } else { %>
                   <span class="muted">Sin permiso para planificar</span>
                 <% } %>
-                <% if (Number(order.planned_items) > 0 && hasPermission('detalle_planificacion', 'consultar')) { %>
+                <% if (order.planned_items > 0 && hasPermission('detalle_planificacion', 'consultar')) { %>
                   <a class="btn secondary" href="/produccion/pedidos/<%= order.id %>/detalle">Ver detalle</a>
                 <% } %>
+                </div>
+              </td>
+            </tr>
+            <tr data-items-row="<%= order.id %>" hidden>
+              <td></td>
+              <td colspan="9" style="background: var(--bg, #f8fafc);">
+                <table style="margin: 0.25rem 0;">
+                  <thead><tr><th>Ítem</th><th>Origen</th><th>Producto</th><th>Medidas (A × L × E)</th><th>Kg pedido</th><th>Procesos</th><th>Estado</th><th>Avance</th><% if (canReverse) { %><th></th><% } %></tr></thead>
+                  <tbody>
+                    <% order.items.forEach((item) => { %>
+                      <tr data-item="<%= item.id %>">
+                        <td><strong><%= item.item_number %></strong></td>
+                        <td><%= item.source_type === 'inventario' ? 'Inventario' : 'Personalizado' %></td>
+                        <td><%= item.product %><% if (item.product_code) { %><br><span class="muted" style="font-size: 0.78rem;"><%= item.product_code %></span><% } %></td>
+                        <td><%= [item.width, item.length, item.thickness].map(show).join(' × ') %></td>
+                        <td><%= show(item.total_kg) %></td>
+                        <% if (item.progress.state === 'inventario') { %>
+                          <td colspan="2"><span class="muted" style="font-size: 0.85rem;"><%= inventoryMessage %></span></td>
+                        <% } else if (item.processes.length === 0) { %>
+                          <td><span class="muted">Sin procesos definidos</span></td>
+                          <td><span class="muted">—</span></td>
+                        <% } else { %>
+                          <td data-processes>
+                            <% item.processes.forEach((p) => { %>
+                              <div class="process-line">
+                                <a href="/produccion/ordenes/<%= p.production_id %>"><%= p.process_label %> <%= p.order_code || '' %></a>
+                              </div>
+                            <% }) %>
+                          </td>
+                          <td data-statuses>
+                            <% item.processes.forEach((p) => { %>
+                              <div class="process-line">
+                                <span class="badge" style="background: <%= STATUS_COLORS[p.status] %>1a; color: <%= STATUS_COLORS[p.status] %>;"><%= p.status_label %></span>
+                              </div>
+                            <% }) %>
+                          </td>
+                        <% } %>
+                        <td><%- include('../partials/progress-bar', { progress: item.progress }) %></td>
+                        <% if (canReverse) { %>
+                          <td style="white-space: nowrap; vertical-align: middle;">
+                            <% if (item.plan_id && item.has_started) { %>
+                              <button type="button" class="btn danger" disabled data-reverse
+                                title="Reversar planificación: no disponible, el ítem tiene procesos en proceso o terminados">RP</button>
+                            <% } else if (item.plan_id) { %>
+                              <form method="post" action="/produccion/pedidos/<%= order.id %>/items/<%= item.id %>/reversar" style="margin: 0;"
+                                onsubmit="return confirm('¿Reversar la planificación del ítem <%= item.item_number %> del pedido #<%= order.id %>? Se eliminarán sus órdenes de producción y el ítem quedará libre para planificar de nuevo.');">
+                                <button type="submit" class="btn danger" data-reverse title="Reversar planificación">RP</button>
+                              </form>
+                            <% } %>
+                          </td>
+                        <% } %>
+                      </tr>
+                    <% }) %>
+                  </tbody>
+                </table>
               </td>
             </tr>
           <% }) %>
@@ -40,5 +126,19 @@
     </div>
   <% } %>
 </div>
+
+<script>
+  document.querySelectorAll('[data-toggle-items]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const row = document.querySelector(`[data-items-row="${btn.dataset.toggleItems}"]`);
+      row.hidden = !row.hidden;
+      btn.textContent = row.hidden ? '▸' : '▾';
+      btn.setAttribute('aria-expanded', String(!row.hidden));
+    });
+  });
+  // Tras reversar un ítem, el pedido vuelve con su detalle abierto.
+  const openOrder = new URLSearchParams(location.search).get('abrir');
+  if (openOrder) document.querySelector(`[data-toggle-items="${CSS.escape(openOrder)}"]`)?.click();
+</script>
 
 <%- include('../partials/footer') %>

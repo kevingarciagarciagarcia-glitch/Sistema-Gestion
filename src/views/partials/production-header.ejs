@@ -32,10 +32,6 @@
           <a href="/produccion/extrusion" class="<%= currentPage === 'extrusion' ? 'active' : '' %>">Extrusión</a>
           <a href="/produccion/impresion" class="<%= currentPage === 'impresion' ? 'active' : '' %>">Impresión</a>
           <a href="/produccion/sellado" class="<%= currentPage === 'sellado' ? 'active' : '' %>">Sellado</a>
-          <a href="/produccion" class="<%= currentPage === 'orders' ? 'active' : '' %>">Todas las órdenes</a>
-        <% } %>
-        <% if (hasPermission('ordenes_produccion', 'agregar')) { %>
-          <a href="/produccion/sellado/manual" class="<%= currentPage === 'manual-sealing' ? 'active' : '' %>">Sellado manual</a>
         <% } %>
         <% if (hasPermission('codigos_arte', 'consultar')) { %>
           <a href="/produccion/codigos-arte" class="<%= currentPage === 'art-codes' ? 'active' : '' %>">Artes de Impresión</a>
