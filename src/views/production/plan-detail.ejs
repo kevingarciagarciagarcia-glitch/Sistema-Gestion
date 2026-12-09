@@ -60,15 +60,15 @@
           <div style="min-width: 170px;"><%- include('../partials/progress-bar', { progress: item.progress }) %></div>
           <% if (canReverse) { %>
             <% if (item.has_started) { %>
-              <button type="button" class="btn danger no-print rp-locked" data-reverse data-reverse-blocked
+              <button type="button" class="btn danger no-print rp-btn rp-locked" data-reverse aria-label="Reversar planificación (no disponible)" data-reverse-blocked
                 title="Reversar planificación: no disponible, mantiene producciones en proceso"
                 data-item-label="Ítem <%= item.item_number %> · <%= item.product %> · Pedido #<%= order.id %>"
-                data-processes="<%= JSON.stringify(item.orders.map((po) => ({ label: processLabels[po.process], code: po.extrusion_code || po.impresion_code || po.sellado_code, status: po.status, status_label: statusLabels[po.status] }))) %>">RP</button>
+                data-processes="<%= JSON.stringify(item.orders.map((po) => ({ label: processLabels[po.process], code: po.extrusion_code || po.impresion_code || po.sellado_code, status: po.status, status_label: statusLabels[po.status] }))) %>"><%- include('../partials/reverse-icon', { size: 28 }) %></button>
             <% } else { %>
               <form method="post" action="/produccion/pedidos/<%= order.id %>/items/<%= item.id %>/reversar" class="no-print" style="margin: 0;"
                 onsubmit="return confirm('¿Reversar la planificación del ítem <%= item.item_number %> del pedido #<%= order.id %>? Se eliminarán sus órdenes de producción y el ítem quedará libre para planificar de nuevo.');">
                 <input type="hidden" name="return_to" value="detalle">
-                <button type="submit" class="btn danger" data-reverse title="Reversar planificación">RP</button>
+                <button type="submit" class="btn danger rp-btn" data-reverse title="Reversar planificación" aria-label="Reversar planificación"><%- include('../partials/reverse-icon', { size: 28 }) %></button>
               </form>
             <% } %>
           <% } %>
@@ -138,6 +138,9 @@
 <% }) %>
 
 <style>
+  .rp-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.25rem 0.5rem; }
+  .rp-btn svg { display: block; transition: transform 0.3s; }
+  .rp-btn:not(.rp-locked):hover svg { transform: rotate(-180deg); }
   .plan-item { margin-bottom: 1rem; }
   .plan-item-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
   .plan-item-head[data-toggle-detail] { cursor: pointer; border-radius: 8px; margin: -0.5rem; padding: 0.5rem; }

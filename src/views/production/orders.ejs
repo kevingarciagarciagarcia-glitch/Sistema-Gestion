@@ -12,6 +12,15 @@
 
 <style>
   .plan-orders > tbody > tr > td { vertical-align: middle; }
+  .plan-complete-icon, .no-production-icon { display: inline-flex; align-items: center; cursor: help; }
+  .plan-complete-icon svg, .no-production-icon svg { display: block; transition: transform 0.15s; }
+  .plan-complete-icon:hover svg, .no-production-icon:hover svg { transform: scale(1.1); }
+  .rp-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.25rem 0.5rem; }
+  .rp-btn svg { display: block; transition: transform 0.3s; }
+  .rp-btn:not(.rp-locked):hover svg { transform: rotate(-180deg); }
+  .define-process-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.25rem 0.5rem; }
+  .define-process-btn svg { display: block; transition: transform 0.15s; }
+  .define-process-btn:hover svg { transform: scale(1.12) rotate(-4deg); }
   .plan-orders > tbody > tr.expandable-row { cursor: pointer; }
   .plan-orders > tbody > tr.expandable-row:hover > td { background: rgba(37, 99, 235, 0.05); }
   /* Proceso y estado en columnas separadas, cada línea a la misma altura. */
@@ -54,16 +63,16 @@
               <td style="white-space: nowrap;">
                 <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: nowrap;">
                 <% if (hasPermission('ordenes_produccion', 'agregar') && order.available_items > 0) { %>
-                  <a class="btn secondary" href="/produccion/pedidos/<%= order.id %>" title="Definir procesos" aria-label="Definir procesos" data-define>DP</a>
+                  <a class="btn secondary define-process-btn" href="/produccion/pedidos/<%= order.id %>" title="Definir procesos" aria-label="Definir procesos" data-define><%- include('../partials/define-process-icon', { size: 30 }) %></a>
                 <% } else if (order.available_items === 0 && order.progress === null) { %>
-                  <span class="muted">No requiere producción</span>
+                  <%- include('../partials/no-production-icon', { size: 38 }) %>
                 <% } else if (order.available_items === 0) { %>
-                  <span class="muted">Planificación completa</span>
+                  <%- include('../partials/plan-complete-icon', { size: 38 }) %>
                 <% } else { %>
                   <span class="muted">Sin permiso para planificar</span>
                 <% } %>
                 <% if (order.planned_items > 0 && hasPermission('detalle_planificacion', 'consultar')) { %>
-                  <a class="btn secondary" href="/produccion/pedidos/<%= order.id %>/detalle">Ver detalle</a>
+                  <a class="btn secondary define-process-btn" href="/produccion/pedidos/<%= order.id %>/detalle" title="Ver detalle" aria-label="Ver detalle" data-view-detail><%- include('../partials/view-detail-icon', { size: 30 }) %></a>
                 <% } %>
                 </div>
               </td>
@@ -106,14 +115,14 @@
                         <% if (canReverse) { %>
                           <td style="white-space: nowrap; vertical-align: middle;">
                             <% if (item.plan_id && item.has_started) { %>
-                              <button type="button" class="btn danger rp-locked" data-reverse data-reverse-blocked
+                              <button type="button" class="btn danger rp-btn rp-locked" data-reverse aria-label="Reversar planificación (no disponible)" data-reverse-blocked
                                 title="Reversar planificación: no disponible, mantiene producciones en proceso"
                                 data-item-label="Ítem <%= item.item_number %> · <%= item.product %> · Pedido #<%= order.id %>"
-                                data-processes="<%= JSON.stringify(item.processes.map((p) => ({ label: p.process_label, code: p.order_code, status: p.status, status_label: p.status_label }))) %>">RP</button>
+                                data-processes="<%= JSON.stringify(item.processes.map((p) => ({ label: p.process_label, code: p.order_code, status: p.status, status_label: p.status_label }))) %>"><%- include('../partials/reverse-icon', { size: 28 }) %></button>
                             <% } else if (item.plan_id) { %>
                               <form method="post" action="/produccion/pedidos/<%= order.id %>/items/<%= item.id %>/reversar" style="margin: 0;"
                                 onsubmit="return confirm('¿Reversar la planificación del ítem <%= item.item_number %> del pedido #<%= order.id %>? Se eliminarán sus órdenes de producción y el ítem quedará libre para planificar de nuevo.');">
-                                <button type="submit" class="btn danger" data-reverse title="Reversar planificación">RP</button>
+                                <button type="submit" class="btn danger rp-btn" data-reverse title="Reversar planificación" aria-label="Reversar planificación"><%- include('../partials/reverse-icon', { size: 28 }) %></button>
                               </form>
                             <% } %>
                           </td>

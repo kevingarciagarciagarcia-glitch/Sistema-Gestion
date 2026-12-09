@@ -61,8 +61,12 @@
   .rp-status.terminada { background: #dcfce7; color: #15803d; }
   .rp-modal-hint { font-size: 0.8rem; color: var(--muted, #64748b); background: var(--bg, #f8fafc); border-radius: 8px; padding: 0.5rem 0.7rem; margin: 0 0 1rem; }
   .rp-modal-ok { width: 100%; justify-content: center; }
-  .btn.danger.rp-locked { opacity: 0.55; }
-  .btn.danger.rp-locked::after { content: ' 🔒'; font-size: 0.75em; }
+  .btn.danger.rp-locked { position: relative; }
+  .btn.danger.rp-locked svg { opacity: 0.45; filter: grayscale(0.6); }
+  .btn.danger.rp-locked::after {
+    content: '🔒'; position: absolute; right: -6px; bottom: -6px; font-size: 0.7rem; line-height: 1;
+    background: #fff; border-radius: 50%; padding: 2px; box-shadow: 0 0 0 1px #fecaca;
+  }
   @keyframes rp-fade { from { opacity: 0; } to { opacity: 1; } }
   @keyframes rp-pop { from { transform: scale(0.94); opacity: 0; } to { transform: scale(1); opacity: 1; } }
   @media print { .rp-modal-overlay { display: none !important; } }
