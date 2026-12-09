@@ -298,7 +298,10 @@ router.get('/pedidos', requirePermission('ordenes_produccion', 'consultar'), asy
 router.post('/pedidos/:orderId/items/:itemId/reversar', requirePermission('reversar_planificacion', 'eliminar'), asyncHandler(async (req, res) => {
   const orderId = Number(req.params.orderId);
   const itemId = Number(req.params.itemId);
-  const back = `/produccion/pedidos?abrir=${orderId}`;
+  // Se vuelve a la pantalla desde donde se pulsó RP: la lista de pedidos o el detalle de planificación.
+  const back = req.body?.return_to === 'detalle'
+    ? `/produccion/pedidos/${orderId}/detalle?item=${itemId}`
+    : `/produccion/pedidos?abrir=${orderId}`;
 
   const tx = await db.beginTransaction();
   let item;
@@ -327,7 +330,7 @@ router.post('/pedidos/:orderId/items/:itemId/reversar', requirePermission('rever
     if (started.length > 0) {
       await tx.rollback();
       const detail = started.map((p) => `${PROCESS_LABELS[p.process]} (${STATUS_LABELS[p.status]})`).join(', ');
-      return errorRedirect(res, back, `Pedido #${orderId}, ítem ${item.item_number}: no se puede reversar porque tiene procesos iniciados: ${detail}.`);
+      return errorRedirect(res, back, `Pedido #${orderId}, ítem ${item.item_number}: No se puede reversar, mantiene producciones en proceso (${detail}).`);
     }
 
     await tx.prepare('DELETE FROM production_orders WHERE sales_order_item_id = ?').run(itemId);
@@ -385,6 +388,9 @@ router.get('/pedidos/:orderId/detalle', requirePermission('detalle_planificacion
 
   items.forEach((item) => {
     item.orders = productionOrders.filter((po) => po.sales_order_item_id === item.id);
+    item.is_inventory = isInventoryItem(item);
+    item.progress = itemProgress(item, item.orders);
+    item.has_started = item.orders.some((po) => po.status !== 'pendiente');
     const extrusion = item.orders.find((po) => po.process === 'extrusion');
     item.rollMeasure = extrusion ? rollMeasureLabel({
       width: extrusion.roll_width,
@@ -404,6 +410,7 @@ router.get('/pedidos/:orderId/detalle', requirePermission('detalle_planificacion
   res.render('production/plan-detail', {
     order,
     items,
+    inventoryMessage: INVENTORY_MESSAGE,
     processLabels: PROCESS_LABELS,
     statusLabels: STATUS_LABELS
   });

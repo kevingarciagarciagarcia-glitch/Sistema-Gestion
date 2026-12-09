@@ -5,6 +5,7 @@
   const SEAL_LABELS = { lateral: 'Lateral', fondo: 'Fondo', solo_corte: 'Solo corte' };
   const WIDTH_SOURCE_LABELS = { ancho: 'ancho del pedido', largo: 'largo del pedido', manual: 'ingresado a mano' };
   const canOpen = hasPermission('ordenes_produccion', 'consultar');
+  const canReverse = hasPermission('reversar_planificacion', 'eliminar');
   const planned = items.filter((item) => item.plan_id);
 %>
 
@@ -15,6 +16,9 @@
     <a class="btn secondary" href="/produccion/pedidos">Volver</a>
   </div>
 </div>
+
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
 
 <div class="card" style="margin-bottom: 1rem;">
   <div class="form-grid">
@@ -31,24 +35,50 @@
 <% } %>
 
 <% items.forEach((item) => { %>
-  <div class="card plan-item">
-    <div class="plan-item-head">
-      <div>
-        <h2 style="margin: 0;">Ítem <%= item.item_number %> · <%= item.product %></h2>
-        <div class="muted" style="font-size: 0.85rem;">
-          Color: <%= show(item.color) %> · Medidas (A × L × E): <%= [item.width, item.length, item.thickness].map(show).join(' × ') %>
-          · Kg pedido: <%= show(item.total_kg) %>
+  <div class="card plan-item" data-plan-item="<%= item.id %>">
+    <div class="plan-item-head" <%- item.plan_id ? 'data-toggle-detail role="button" tabindex="0" aria-expanded="false"' : '' %>>
+      <div style="display: flex; gap: 0.6rem; align-items: flex-start;">
+        <% if (item.plan_id) { %><span class="plan-item-arrow no-print" aria-hidden="true">▸</span><% } %>
+        <div>
+          <h2 style="margin: 0;">Ítem <%= item.item_number %> · <%= item.product %></h2>
+          <div class="muted" style="font-size: 0.85rem;">
+            Color: <%= show(item.color) %> · Medidas (A × L × E): <%= [item.width, item.length, item.thickness].map(show).join(' × ') %>
+            · Kg pedido: <%= show(item.total_kg) %>
+          </div>
+          <% if (item.plan_id) { %>
+            <div class="muted" style="font-size: 0.85rem;">
+              Procesos: <strong><%= item.orders.map((po) => processLabels[po.process]).join(' → ') %></strong>
+              · Planificado el <%= item.planned_at %> por <%= show(item.planned_by) %>
+            </div>
+          <% } %>
         </div>
       </div>
-      <% if (item.plan_id) { %>
-        <div class="muted" style="font-size: 0.85rem; text-align: right;">
-          Planificado el <%= item.planned_at %><br>por <%= show(item.planned_by) %>
-        </div>
-      <% } else { %>
-        <span class="badge">Sin planificar</span>
-      <% } %>
+      <div class="plan-item-side">
+        <% if (item.is_inventory) { %>
+          <span class="badge" style="background: #fef3c7; color: #92400e;"><%= inventoryMessage %></span>
+        <% } else if (item.plan_id) { %>
+          <div style="min-width: 170px;"><%- include('../partials/progress-bar', { progress: item.progress }) %></div>
+          <% if (canReverse) { %>
+            <% if (item.has_started) { %>
+              <button type="button" class="btn danger no-print rp-locked" data-reverse data-reverse-blocked
+                title="Reversar planificación: no disponible, mantiene producciones en proceso"
+                data-item-label="Ítem <%= item.item_number %> · <%= item.product %> · Pedido #<%= order.id %>"
+                data-processes="<%= JSON.stringify(item.orders.map((po) => ({ label: processLabels[po.process], code: po.extrusion_code || po.impresion_code || po.sellado_code, status: po.status, status_label: statusLabels[po.status] }))) %>">RP</button>
+            <% } else { %>
+              <form method="post" action="/produccion/pedidos/<%= order.id %>/items/<%= item.id %>/reversar" class="no-print" style="margin: 0;"
+                onsubmit="return confirm('¿Reversar la planificación del ítem <%= item.item_number %> del pedido #<%= order.id %>? Se eliminarán sus órdenes de producción y el ítem quedará libre para planificar de nuevo.');">
+                <input type="hidden" name="return_to" value="detalle">
+                <button type="submit" class="btn danger" data-reverse title="Reversar planificación">RP</button>
+              </form>
+            <% } %>
+          <% } %>
+        <% } else { %>
+          <span class="badge">Sin planificar</span>
+        <% } %>
+      </div>
     </div>
 
+    <div class="plan-item-body" data-detail-body hidden>
     <% if (item.plan_id) { %>
       <div class="form-grid readonly-grid" style="margin: 0.75rem 0;">
         <div><span class="muted">Procesos</span><br><strong><%= item.orders.map((po) => processLabels[po.process]).join(' → ') %></strong></div>
@@ -103,12 +133,18 @@
         </div>
       <% }) %>
     <% } %>
+    </div>
   </div>
 <% }) %>
 
 <style>
   .plan-item { margin-bottom: 1rem; }
-  .plan-item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+  .plan-item-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  .plan-item-head[data-toggle-detail] { cursor: pointer; border-radius: 8px; margin: -0.5rem; padding: 0.5rem; }
+  .plan-item-head[data-toggle-detail]:hover { background: rgba(37, 99, 235, 0.05); }
+  .plan-item-arrow { font-size: 0.9rem; line-height: 1.9rem; color: var(--muted, #64748b); }
+  .plan-item-side { display: flex; gap: 0.75rem; align-items: center; flex-shrink: 0; }
+  .plan-item-body { margin-top: 0.75rem; }
   .readonly-grid { background: var(--bg); border-radius: 8px; padding: 0.75rem; }
   .plan-order { border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; margin-top: 0.75rem; }
   .plan-order-head { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.6rem; }
@@ -117,7 +153,35 @@
   @media print {
     .sidebar, .sidebar-open-btn, .toolbar .btn, .no-print { display: none !important; }
     .plan-item { break-inside: avoid; }
+    .plan-item-body[hidden] { display: block !important; }
   }
 </style>
+
+<% if (canReverse) { %><%- include('../partials/reverse-blocked-modal') %><% } %>
+
+<script>
+  // Cada ítem planificado se muestra recogido; clic en su recuadro despliega el detalle.
+  function toggleDetail(head, open) {
+    const body = head.closest('[data-plan-item]').querySelector('[data-detail-body]');
+    const show = open ?? body.hidden;
+    body.hidden = !show;
+    head.setAttribute('aria-expanded', String(show));
+    head.querySelector('.plan-item-arrow').textContent = show ? '▾' : '▸';
+  }
+  document.querySelectorAll('[data-toggle-detail]').forEach((head) => {
+    head.addEventListener('click', (e) => {
+      if (e.target.closest('a, button, form, input')) return;
+      if (String(window.getSelection?.() || '').length > 0) return;
+      toggleDetail(head);
+    });
+    head.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target === head) { e.preventDefault(); toggleDetail(head); }
+    });
+  });
+  // Al volver de un RP rechazado, se abre el ítem indicado.
+  const itemParam = new URLSearchParams(location.search).get('item');
+  const target = itemParam && document.querySelector(`[data-plan-item="${CSS.escape(itemParam)}"] [data-toggle-detail]`);
+  if (target) { toggleDetail(target, true); target.scrollIntoView({ block: 'center' }); }
+</script>
 
 <%- include('../partials/footer') %>

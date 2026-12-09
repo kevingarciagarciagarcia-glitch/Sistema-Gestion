@@ -54,7 +54,7 @@
               <td style="white-space: nowrap;">
                 <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: nowrap;">
                 <% if (hasPermission('ordenes_produccion', 'agregar') && order.available_items > 0) { %>
-                  <a class="btn secondary" href="/produccion/pedidos/<%= order.id %>">Seleccionar ítems</a>
+                  <a class="btn secondary" href="/produccion/pedidos/<%= order.id %>" title="Definir procesos" aria-label="Definir procesos" data-define>DP</a>
                 <% } else if (order.available_items === 0 && order.progress === null) { %>
                   <span class="muted">No requiere producción</span>
                 <% } else if (order.available_items === 0) { %>
@@ -106,8 +106,10 @@
                         <% if (canReverse) { %>
                           <td style="white-space: nowrap; vertical-align: middle;">
                             <% if (item.plan_id && item.has_started) { %>
-                              <button type="button" class="btn danger" disabled data-reverse
-                                title="Reversar planificación: no disponible, el ítem tiene procesos en proceso o terminados">RP</button>
+                              <button type="button" class="btn danger rp-locked" data-reverse data-reverse-blocked
+                                title="Reversar planificación: no disponible, mantiene producciones en proceso"
+                                data-item-label="Ítem <%= item.item_number %> · <%= item.product %> · Pedido #<%= order.id %>"
+                                data-processes="<%= JSON.stringify(item.processes.map((p) => ({ label: p.process_label, code: p.order_code, status: p.status, status_label: p.status_label }))) %>">RP</button>
                             <% } else if (item.plan_id) { %>
                               <form method="post" action="/produccion/pedidos/<%= order.id %>/items/<%= item.id %>/reversar" style="margin: 0;"
                                 onsubmit="return confirm('¿Reversar la planificación del ítem <%= item.item_number %> del pedido #<%= order.id %>? Se eliminarán sus órdenes de producción y el ítem quedará libre para planificar de nuevo.');">
@@ -128,6 +130,8 @@
     </div>
   <% } %>
 </div>
+
+<% if (canReverse) { %><%- include('../partials/reverse-blocked-modal') %><% } %>
 
 <script>
   document.querySelectorAll('[data-toggle-items]').forEach((btn) => {
