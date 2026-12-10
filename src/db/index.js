@@ -670,6 +670,21 @@ async function initSchema() {
     ALTER TABLE products ADD COLUMN IF NOT EXISTS printing_image_id INTEGER REFERENCES sales_item_images(id) ON DELETE SET NULL;
   `);
 
+  // Producción › Conf. de Máquinas: cada máquina con su tipo, número correlativo por tipo y su configuración.
+  await exec(`
+    CREATE TABLE IF NOT EXISTS machines (
+      id SERIAL PRIMARY KEY,
+      type TEXT NOT NULL,
+      number INTEGER NOT NULL,
+      name TEXT,
+      specs JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (type, number)
+    );
+  `);
+
   // Cliente y número de orden de pedido asociados a una hoja de movimiento.
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS client_name TEXT');
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS order_number TEXT');

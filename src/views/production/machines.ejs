@@ -1,0 +1,499 @@
+<%- include('../partials/production-header', { currentPage: 'machines' }) %>
+
+<div class="mq-head">
+  <h1>Conf. de Máquinas</h1>
+  <% if (canAdd) { %>
+    <button type="button" class="btn mq-new-btn" data-mq-new>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      Nueva máquina
+    </button>
+  <% } %>
+</div>
+<% if (query.ok) { %><div class="alert" style="border-color: var(--success); color: var(--success);">✔ <%= query.ok %></div><% } %>
+
+<!-- Cuadros flotantes: cantidad por tipo y filtro -->
+<div class="mq-counters" role="toolbar" aria-label="Filtrar por tipo de máquina">
+  <button type="button" class="mq-counter <%= filter ? '' : 'active' %>" data-mq-filter="" style="--mc: #334155; --ms: #f1f5f9;" aria-pressed="<%= filter ? 'false' : 'true' %>">
+    <span class="mq-counter-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+    </span>
+    <span class="mq-counter-text"><strong><%= machines.length %></strong><span>Todas</span></span>
+  </button>
+  <% machineTypes.forEach((t) => { %>
+    <button type="button" class="mq-counter <%= filter === t.key ? 'active' : '' %>" data-mq-filter="<%= t.key %>" style="--mc: <%= t.color %>; --ms: <%= t.soft %>;" aria-pressed="<%= filter === t.key ? 'true' : 'false' %>">
+      <span class="mq-counter-icon" aria-hidden="true"><%- include('../partials/machine-art', { type: t.key, color: t.color, soft: t.soft, size: 48 }) %></span>
+      <span class="mq-counter-text"><strong data-mq-count="<%= t.key %>"><%= counts[t.key] %></strong><span><%= t.plural %></span></span>
+    </button>
+  <% }) %>
+</div>
+
+<!-- Etiquetas de las máquinas -->
+<div class="mq-grid" data-mq-grid>
+  <% machines.forEach((m) => { const t = machineTypes.find((x) => x.key === m.type); %>
+    <button type="button" class="mq-card" id="m-<%= m.id %>" data-mq-card="<%= m.id %>" data-type="<%= m.type %>"
+      style="--mc: <%= t.color %>; --ms: <%= t.soft %>;" <%= filter && filter !== m.type ? 'hidden' : '' %>
+      aria-label="<%= m.code %> <%= m.typeLabel %> <%= m.name %>: ver configuración">
+      <span class="mq-card-top">
+        <span class="mq-code"><%= m.code %></span>
+        <span class="mq-type"><%= m.typeLabel %></span>
+      </span>
+      <span class="mq-card-art"><%- include('../partials/machine-art', { type: m.type, color: t.color, soft: t.soft, size: 150 }) %></span>
+      <span class="mq-card-name"><%= m.name || m.typeLabel + ' ' + m.code %></span>
+      <span class="mq-card-section">Capacidad y dimensiones</span>
+      <span class="mq-specs">
+        <% m.capacity.forEach((c) => { %>
+          <span class="mq-spec"><span class="mq-spec-label"><%= c.label %></span><span class="mq-spec-value"><%= c.value %></span></span>
+        <% }) %>
+      </span>
+    </button>
+  <% }) %>
+</div>
+<div class="mq-empty" data-mq-empty <%= machines.some((m) => !filter || m.type === filter) ? 'hidden' : '' %>>
+  <div class="mq-empty-art" aria-hidden="true">⚙️</div>
+  <p><strong data-mq-empty-title><%= machines.length ? 'No hay máquinas de este tipo' : 'Todavía no hay máquinas registradas' %></strong></p>
+  <% if (canAdd) { %><p class="muted">Usa <strong>Nueva máquina</strong> para registrar la primera.</p><% } %>
+</div>
+
+<!-- Ilustraciones para la ventana emergente -->
+<% machineTypes.forEach((t) => { %>
+  <template id="mq-art-<%= t.key %>"><%- include('../partials/machine-art', { type: t.key, color: t.color, soft: t.soft, size: 120 }) %></template>
+<% }) %>
+
+<!-- Ventana emergente: elegir tipo / formulario / detalle -->
+<div class="mq-overlay" id="mq-modal" hidden>
+  <div class="mq-modal" role="dialog" aria-modal="true" aria-labelledby="mq-modal-title">
+    <div class="mq-modal-head" data-mq-head>
+      <div class="mq-modal-art" data-mq-head-art></div>
+      <div class="mq-modal-titles">
+        <h2 id="mq-modal-title" data-mq-title></h2>
+        <div class="mq-modal-sub" data-mq-sub></div>
+      </div>
+      <button type="button" class="mq-close" data-mq-close aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="mq-modal-body" data-mq-body></div>
+    <div class="mq-modal-error" data-mq-error role="alert" hidden></div>
+    <div class="mq-modal-foot" data-mq-foot></div>
+  </div>
+</div>
+
+<style>
+  .mq-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .mq-new-btn { display: inline-flex; align-items: center; gap: 0.4rem; }
+
+  .mq-counters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.9rem; margin: 0.5rem 0 1.4rem; }
+  .mq-counter {
+    display: flex; align-items: center; gap: 0.7rem; padding: 0.7rem 0.9rem; border-radius: 14px; cursor: pointer; text-align: left;
+    background: var(--card, #fff); border: 2px solid transparent; color: inherit; font: inherit;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.06);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  }
+  .mq-counter:hover { transform: translateY(-3px); box-shadow: 0 12px 26px rgba(15, 23, 42, 0.13); }
+  .mq-counter.active { border-color: var(--mc); background: var(--ms); }
+  .mq-counter-icon {
+    width: 52px; height: 52px; flex: none; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    background: var(--ms); color: var(--mc); overflow: hidden;
+  }
+  .mq-counter.active .mq-counter-icon { background: #fff; }
+  .mq-counter-text { display: flex; flex-direction: column; line-height: 1.15; }
+  .mq-counter-text strong { font-size: 1.6rem; color: var(--mc); }
+  .mq-counter-text span { font-size: 0.85rem; color: #475569; font-weight: 600; }
+
+  .mq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1.1rem; }
+  .mq-card {
+    display: flex; flex-direction: column; text-align: left; padding: 0; overflow: hidden; cursor: pointer; font: inherit; color: inherit;
+    background: var(--card, #fff); border: 1px solid var(--border, #e2e8f0); border-top: 6px solid var(--mc); border-radius: 14px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.07); transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .mq-card[hidden] { display: none; }
+  .mq-card:hover, .mq-card:focus-visible { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(15, 23, 42, 0.14); }
+  .mq-card.mq-flash { animation: mq-flash 1.6s ease-out; }
+  .mq-card-top { display: flex; align-items: center; justify-content: space-between; padding: 0.65rem 0.85rem 0; }
+  .mq-code { font-weight: 800; letter-spacing: 0.03em; color: #fff; background: var(--mc); padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.85rem; }
+  .mq-type { font-size: 0.78rem; font-weight: 700; color: var(--mc); text-transform: uppercase; letter-spacing: 0.06em; }
+  .mq-card-art {
+    display: flex; align-items: center; justify-content: center; margin: 0.6rem 0.85rem 0; padding: 0.6rem 0; border-radius: 12px;
+    background: radial-gradient(circle at 50% 40%, #fff 0%, var(--ms) 75%);
+  }
+  .mq-card-name { padding: 0.6rem 0.85rem 0.1rem; font-weight: 700; font-size: 1rem; text-align: center; }
+  .mq-card-section { padding: 0.35rem 0.85rem 0.3rem; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: #64748b; text-align: center; }
+  .mq-specs { display: flex; flex-direction: column; margin: 0 0.85rem 0.85rem; border-radius: 10px; overflow: hidden; border: 1px solid var(--ms); }
+  .mq-spec { display: flex; justify-content: space-between; gap: 0.6rem; padding: 0.4rem 0.6rem; font-size: 0.82rem; }
+  .mq-spec:nth-child(odd) { background: var(--ms); }
+  .mq-spec-label { color: #475569; }
+  .mq-spec-value { font-weight: 700; color: #0f172a; text-align: right; white-space: nowrap; }
+  .mq-empty { text-align: center; padding: 2.5rem 1rem; background: var(--card, #fff); border: 1px dashed var(--border, #cbd5e1); border-radius: 14px; }
+  .mq-empty[hidden] { display: none; }
+  .mq-empty-art { font-size: 2.4rem; }
+
+  .mq-overlay {
+    position: fixed; inset: 0; z-index: 150; display: flex; align-items: center; justify-content: center; padding: 1rem;
+    background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(3px); animation: mq-fade 0.15s ease-out;
+  }
+  .mq-overlay[hidden] { display: none; }
+  .mq-modal {
+    width: min(760px, 100%); max-height: calc(100vh - 2rem); display: flex; flex-direction: column; overflow: hidden;
+    background: var(--card, #fff); border-radius: 16px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); animation: mq-pop 0.18s ease-out;
+    --mc: #334155; --ms: #f1f5f9;
+  }
+  .mq-modal-head {
+    display: flex; align-items: center; gap: 0.9rem; padding: 0.9rem 1.1rem; border-bottom: 1px solid var(--border, #e2e8f0);
+    background: linear-gradient(90deg, var(--ms), #fff 80%); border-top: 6px solid var(--mc);
+  }
+  .mq-modal-art { flex: none; display: flex; }
+  .mq-modal-art:empty { display: none; }
+  .mq-modal-art svg { width: 84px; height: auto; }
+  .mq-modal-titles { flex: 1; min-width: 0; }
+  .mq-modal-titles h2 { margin: 0; font-size: 1.25rem; }
+  .mq-modal-sub { font-size: 0.88rem; color: #475569; margin-top: 0.15rem; }
+  .mq-close { width: 34px; height: 34px; flex: none; border: none; border-radius: 9px; background: rgba(255, 255, 255, 0.8); color: #64748b; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .mq-close:hover { background: #fee2e2; color: #b91c1c; }
+  .mq-modal-body { padding: 1rem 1.1rem; overflow: auto; flex: 1; }
+  .mq-modal-error { margin: 0 1.1rem 0.6rem; padding: 0.6rem 0.8rem; border-radius: 10px; background: #fef2f2; color: #b91c1c; font-weight: 600; font-size: 0.9rem; border: 1px solid #fecaca; }
+  .mq-modal-error[hidden] { display: none; }
+  .mq-modal-foot { display: flex; gap: 0.6rem; justify-content: flex-end; padding: 0.8rem 1.1rem; border-top: 1px solid var(--border, #e2e8f0); flex-wrap: wrap; }
+  .mq-modal-foot:empty { display: none; }
+  .mq-modal-foot .btn { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .mq-modal-foot .mq-spacer { flex: 1; }
+  .mq-save { background: var(--mc); border-color: var(--mc); }
+
+  .mq-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 0.7rem; }
+  .mq-pick svg { width: 100%; max-width: 120px; height: auto; }
+  .mq-pick {
+    display: flex; flex-direction: column; align-items: center; gap: 0.4rem; padding: 0.9rem 0.6rem; cursor: pointer; font: inherit;
+    border: 2px solid var(--ms); border-radius: 14px; background: linear-gradient(180deg, var(--ms), #fff); color: inherit;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .mq-pick:hover, .mq-pick:focus-visible { transform: translateY(-3px); border-color: var(--mc); box-shadow: 0 10px 22px rgba(15, 23, 42, 0.12); }
+  .mq-pick strong { color: var(--mc); }
+  .mq-pick small { color: #64748b; }
+
+  .mq-name-row { display: grid; grid-template-columns: 1fr auto; gap: 0.8rem; align-items: end; margin-bottom: 0.9rem; }
+  .mq-code-preview { font-weight: 800; color: #fff; background: var(--mc); padding: 0.45rem 0.8rem; border-radius: 10px; white-space: nowrap; }
+  .mq-section { border: 1px solid var(--border, #e2e8f0); border-radius: 12px; margin-bottom: 0.7rem; overflow: hidden; }
+  .mq-section > summary {
+    list-style: none; cursor: pointer; display: flex; align-items: center; gap: 0.6rem; padding: 0.65rem 0.8rem; font-weight: 700;
+    background: #f8fafc; user-select: none;
+  }
+  .mq-section > summary::-webkit-details-marker { display: none; }
+  .mq-section > summary::after { content: '▸'; margin-left: auto; color: #94a3b8; transition: transform 0.15s ease; }
+  .mq-section[open] > summary::after { transform: rotate(90deg); }
+  .mq-section.required { border-color: var(--mc); }
+  .mq-section.required > summary { background: var(--ms); }
+  .mq-section-num { width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--mc); color: #fff; font-size: 0.8rem; display: inline-flex; align-items: center; justify-content: center; }
+  .mq-badge { font-size: 0.7rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px; background: #fee2e2; color: #b91c1c; }
+  .mq-badge.optional { background: #f1f5f9; color: #64748b; }
+  .mq-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; padding: 0.8rem; }
+  .mq-field label.mq-label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.3rem; }
+  .mq-field .req { color: #dc2626; }
+  .mq-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+  .mq-pair input { min-width: 0; }
+  .mq-unit { font-size: 0.75rem; color: #64748b; margin-top: 0.2rem; }
+  .mq-field.invalid input, .mq-field.invalid select { border-color: #dc2626; background: #fef2f2; }
+  .mq-field.wide { grid-column: 1 / -1; }
+  .mq-checks { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+  .mq-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.65rem; border-radius: 999px; border: 1px solid var(--border, #cbd5e1); font-size: 0.85rem; cursor: pointer; background: #fff; }
+  .mq-chip input { width: auto; margin: 0; accent-color: var(--mc); }
+  .mq-chip:has(input:checked) { border-color: var(--mc); background: var(--ms); font-weight: 600; }
+  .mq-switch { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.6rem; border-radius: 10px; border: 1px solid var(--border, #e2e8f0); cursor: pointer; font-size: 0.88rem; height: 100%; box-sizing: border-box; }
+  .mq-switch input { width: auto; margin: 0; accent-color: var(--mc); transform: scale(1.15); }
+  .mq-switch:has(input:checked) { border-color: var(--mc); background: var(--ms); font-weight: 600; }
+
+  .mq-view-section { margin-bottom: 0.9rem; }
+  .mq-view-section h3 { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.45rem; font-size: 0.95rem; }
+  .mq-view-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0.35rem 0.8rem; }
+  .mq-view-item { display: flex; justify-content: space-between; gap: 0.6rem; padding: 0.4rem 0.6rem; border-radius: 8px; background: #f8fafc; font-size: 0.86rem; }
+  .mq-view-item span:first-child { color: #475569; }
+  .mq-view-item span:last-child { font-weight: 700; text-align: right; white-space: nowrap; }
+  .mq-view-empty { font-size: 0.85rem; color: #94a3b8; font-style: italic; padding-left: 2rem; }
+  .mq-confirm { text-align: center; padding: 0.5rem 0.5rem 0; }
+  .mq-confirm-icon { width: 64px; height: 64px; margin: 0 auto 0.6rem; border-radius: 50%; background: #fee2e2; color: #dc2626; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 8px #fef2f2; }
+
+  @keyframes mq-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes mq-pop { from { transform: translateY(8px) scale(0.97); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes mq-flash { 0% { box-shadow: 0 0 0 6px var(--mc); } 100% { box-shadow: 0 4px 14px rgba(15, 23, 42, 0.07); } }
+</style>
+
+<script>
+  (() => {
+    const TYPES = <%- JSON.stringify(machineTypes) %>;
+    const MACHINES = <%- JSON.stringify(machines) %>;
+    const CAN = { add: <%= canAdd %>, edit: <%= canEdit %>, del: <%= canDelete %> };
+    const COUNTS = <%- JSON.stringify(counts) %>;
+    const typeOf = (key) => TYPES.find((t) => t.key === key);
+
+    const modal = document.getElementById('mq-modal');
+    const box = modal.querySelector('.mq-modal');
+    const headArt = modal.querySelector('[data-mq-head-art]');
+    const title = modal.querySelector('[data-mq-title]');
+    const sub = modal.querySelector('[data-mq-sub]');
+    const body = modal.querySelector('[data-mq-body]');
+    const foot = modal.querySelector('[data-mq-foot]');
+    const errorBox = modal.querySelector('[data-mq-error]');
+    let busy = false;
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    const artHtml = (key) => document.getElementById(`mq-art-${key}`)?.innerHTML || '';
+    const codeFor = (type, number) => `${type.prefix}-${String(number).padStart(2, '0')}`;
+    const ICON = {
+      edit: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>',
+      trash: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></svg>',
+      save: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>',
+      back: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>'
+    };
+
+    function setTheme(type) {
+      box.style.setProperty('--mc', type ? type.color : '#334155');
+      box.style.setProperty('--ms', type ? type.soft : '#f1f5f9');
+    }
+    function showError(message) { errorBox.textContent = message || ''; errorBox.hidden = !message; }
+    function open() { modal.hidden = false; }
+    function close() { if (busy) return; modal.hidden = true; body.innerHTML = ''; foot.innerHTML = ''; showError(''); }
+
+    // ---- Paso 1: elegir el tipo ----
+    function showPicker() {
+      setTheme(null);
+      headArt.innerHTML = '';
+      title.textContent = 'Nueva máquina';
+      sub.textContent = 'Elige el tipo de máquina que vas a registrar';
+      body.innerHTML = `<div class="mq-picker">${TYPES.map((t) => `
+        <button type="button" class="mq-pick" data-pick="${t.key}" style="--mc:${t.color};--ms:${t.soft}">
+          ${artHtml(t.key)}<strong>${esc(t.label)}</strong><small>Siguiente: ${codeFor(t, (MAX_NUMBER[t.key] || 0) + 1)}</small>
+        </button>`).join('')}</div>`;
+      foot.innerHTML = '<button type="button" class="btn secondary" data-mq-close>Cancelar</button>';
+      showError('');
+      open();
+      body.querySelector('.mq-pick')?.focus();
+    }
+    const MAX_NUMBER = {};
+    MACHINES.forEach((m) => { MAX_NUMBER[m.type] = Math.max(MAX_NUMBER[m.type] || 0, m.number); });
+
+    // ---- Formulario ----
+    function fieldHtml(field, value, required) {
+      const id = `mq_${field.key}`;
+      const req = required ? ' <span class="req">*</span>' : '';
+      const unit = field.unit ? `<div class="mq-unit">${esc(field.unit)}</div>` : '';
+      const num = (name, v, ph) => `<input type="number" step="any" min="0" inputmode="decimal" data-part="${name}" value="${v ?? ''}" placeholder="${ph}" aria-label="${esc(field.label)} ${ph}">`;
+      switch (field.kind) {
+        case 'range':
+          return `<div class="mq-field" data-field="${field.key}"><label class="mq-label">${esc(field.label)}${req}</label>
+            <div class="mq-pair">${num('min', value?.min, 'Mín.')}${num('max', value?.max, 'Máx.')}</div>${unit}</div>`;
+        case 'size':
+          return `<div class="mq-field" data-field="${field.key}"><label class="mq-label">${esc(field.label)}${req}</label>
+            <div class="mq-pair">${num('largo', value?.largo, 'Largo')}${num('ancho', value?.ancho, 'Ancho')}</div>${unit}</div>`;
+        case 'number':
+          return `<div class="mq-field" data-field="${field.key}"><label class="mq-label" for="${id}">${esc(field.label)}${req}</label>
+            <input type="number" step="any" min="0" inputmode="decimal" id="${id}" value="${value ?? ''}">${unit}</div>`;
+        case 'text':
+          return `<div class="mq-field" data-field="${field.key}"><label class="mq-label" for="${id}">${esc(field.label)}${req}</label>
+            <input type="text" id="${id}" maxlength="120" value="${esc(value)}" placeholder="${esc(field.placeholder || '')}"></div>`;
+        case 'select':
+          return `<div class="mq-field" data-field="${field.key}"><label class="mq-label" for="${id}">${esc(field.label)}${req}</label>
+            <select id="${id}"><option value="">Selecciona…</option>${field.options.map((o) => `<option ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
+        case 'check':
+          return `<div class="mq-field" data-field="${field.key}"><label class="mq-switch"><input type="checkbox" ${value ? 'checked' : ''}> ${esc(field.label)}</label></div>`;
+        case 'checklist':
+          return `<div class="mq-field wide" data-field="${field.key}"><label class="mq-label">${esc(field.label)}${req} <span class="muted" style="font-weight:400;">(marca las que apliquen)</span></label>
+            <div class="mq-checks">${field.options.map((o) => `<label class="mq-chip"><input type="checkbox" value="${esc(o)}" ${(value || []).includes(o) ? 'checked' : ''}> ${esc(o)}</label>`).join('')}</div></div>`;
+      }
+      return '';
+    }
+
+    function showForm(typeKey, machine) {
+      const type = typeOf(typeKey);
+      setTheme(type);
+      headArt.innerHTML = artHtml(type.key);
+      title.textContent = machine ? `Editar ${machine.code}` : `Nueva ${type.label.toLowerCase()}`;
+      sub.textContent = machine ? `${type.label}${machine.name ? ' · ' + machine.name : ''}` : 'Solo el apartado 1 es obligatorio';
+      const code = machine ? machine.code : codeFor(type, (MAX_NUMBER[type.key] || 0) + 1);
+      const specs = machine?.specs || {};
+      body.innerHTML = `
+        <form data-mq-form novalidate>
+          <div class="mq-name-row">
+            <div class="mq-field"><label class="mq-label" for="mq_name">Nombre / modelo <span class="muted" style="font-weight:400;">(opcional)</span></label>
+              <input type="text" id="mq_name" maxlength="80" value="${esc(machine?.name)}" placeholder="Ej: ${esc(type.label)} Ruian 55"></div>
+            <div><div class="mq-unit" style="margin-bottom:0.35rem; font-weight:600;">Numeración</div><span class="mq-code-preview" title="Se asigna automáticamente">${code}</span></div>
+          </div>
+          ${type.sections.map((section, i) => `
+            <details class="mq-section ${i === 0 ? 'required' : ''}" ${i === 0 ? 'open' : ''}>
+              <summary><span class="mq-section-num">${i + 1}</span>${esc(section.title)}
+                <span class="mq-badge ${i === 0 ? '' : 'optional'}">${i === 0 ? 'Obligatorio' : 'Opcional'}</span></summary>
+              <div class="mq-fields">${section.fields.map((f) => fieldHtml(f, specs[f.key], i === 0)).join('')}</div>
+            </details>`).join('')}
+        </form>`;
+      foot.innerHTML = `
+        ${machine ? `<button type="button" class="btn secondary" data-mq-back>${ICON.back} Volver</button>` : '<button type="button" class="btn secondary" data-mq-repick>' + ICON.back + ' Cambiar tipo</button>'}
+        <span class="mq-spacer"></span>
+        <button type="button" class="btn secondary" data-mq-close>Cancelar</button>
+        <button type="button" class="btn mq-save" data-mq-save>${ICON.save} ${machine ? 'Guardar cambios' : 'Crear máquina'}</button>`;
+      foot.querySelector('[data-mq-save]').addEventListener('click', () => save(type, machine));
+      foot.querySelector('[data-mq-back]')?.addEventListener('click', () => showView(machine));
+      foot.querySelector('[data-mq-repick]')?.addEventListener('click', showPicker);
+      body.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); save(type, machine); });
+      showError('');
+      open();
+      body.querySelector('#mq_name').focus();
+    }
+
+    function collect(type) {
+      const specs = {};
+      const form = body.querySelector('form');
+      type.sections.forEach((section) => section.fields.forEach((field) => {
+        const el = form.querySelector(`[data-field="${field.key}"]`);
+        if (!el) return;
+        if (field.kind === 'range') specs[field.key] = { min: el.querySelector('[data-part="min"]').value, max: el.querySelector('[data-part="max"]').value };
+        else if (field.kind === 'size') specs[field.key] = { largo: el.querySelector('[data-part="largo"]').value, ancho: el.querySelector('[data-part="ancho"]').value };
+        else if (field.kind === 'check') specs[field.key] = el.querySelector('input').checked;
+        else if (field.kind === 'checklist') specs[field.key] = [...el.querySelectorAll('input:checked')].map((i) => i.value);
+        else specs[field.key] = el.querySelector('input, select').value;
+      }));
+      return { type: type.key, name: form.querySelector('#mq_name').value, specs };
+    }
+
+    // Apartado 1 obligatorio: marca en rojo lo que falta antes de enviar.
+    function validateRequired(type, data) {
+      const missing = [];
+      type.sections[0].fields.forEach((field) => {
+        const v = data.specs[field.key];
+        const empty = (x) => x === undefined || x === null || String(x).trim() === '';
+        let bad = false;
+        if (field.kind === 'range') bad = empty(v.min) || empty(v.max) || Number(v.min) > Number(v.max);
+        else if (field.kind === 'size') bad = empty(v.largo) || empty(v.ancho);
+        else if (field.kind === 'checklist') bad = v.length === 0;
+        else if (field.kind === 'check') bad = !v;
+        else bad = empty(v);
+        body.querySelector(`[data-field="${field.key}"]`).classList.toggle('invalid', bad);
+        if (bad) missing.push(field.label);
+      });
+      return missing;
+    }
+
+    async function save(type, machine) {
+      if (busy) return;
+      const data = collect(type);
+      const missing = validateRequired(type, data);
+      if (missing.length) {
+        body.querySelector('.mq-section.required').open = true;
+        showError(`Completa el apartado 1 «Capacidad y dimensiones»: ${missing.join(', ')}.`);
+        body.querySelector('.mq-field.invalid input, .mq-field.invalid select')?.focus();
+        return;
+      }
+      busy = true;
+      const button = foot.querySelector('[data-mq-save]');
+      button.disabled = true;
+      showError('');
+      try {
+        const response = await fetch(machine ? `/produccion/maquinas/${machine.id}` : '/produccion/maquinas', {
+          method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(data)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.ok) throw new Error(result.error || 'No se pudo guardar la máquina');
+        const m = result.machine;
+        const msg = machine ? `Máquina ${m.code} actualizada` : `Máquina ${m.code} creada`;
+        window.location.href = `/produccion/maquinas?tipo=${encodeURIComponent(m.type)}&ok=${encodeURIComponent(msg)}&nueva=${m.id}#m-${m.id}`;
+      } catch (err) {
+        showError(err.message);
+        busy = false;
+        button.disabled = false;
+      }
+    }
+
+    // ---- Detalle ----
+    function showView(machine) {
+      const type = typeOf(machine.type);
+      setTheme(type);
+      headArt.innerHTML = artHtml(type.key);
+      title.textContent = `${machine.code}${machine.name ? ' · ' + machine.name : ''}`;
+      sub.textContent = type.label;
+      body.innerHTML = machine.sections.map((section, i) => `
+        <div class="mq-view-section">
+          <h3><span class="mq-section-num">${i + 1}</span>${esc(section.title)}</h3>
+          ${section.items.length
+            ? `<div class="mq-view-list">${section.items.map((it) => `<div class="mq-view-item"><span>${esc(it.label)}</span><span>${esc(it.value)}</span></div>`).join('')}</div>`
+            : '<div class="mq-view-empty">Sin datos registrados</div>'}
+        </div>`).join('');
+      foot.innerHTML = `
+        ${CAN.del ? `<button type="button" class="btn danger" data-mq-delete>${ICON.trash} Eliminar</button>` : ''}
+        <span class="mq-spacer"></span>
+        <button type="button" class="btn secondary" data-mq-close>Cerrar</button>
+        ${CAN.edit ? `<button type="button" class="btn mq-save" data-mq-edit>${ICON.edit} Editar</button>` : ''}`;
+      foot.querySelector('[data-mq-edit]')?.addEventListener('click', () => showForm(machine.type, machine));
+      foot.querySelector('[data-mq-delete]')?.addEventListener('click', () => showDelete(machine));
+      showError('');
+      open();
+    }
+
+    function showDelete(machine) {
+      body.innerHTML = `
+        <div class="mq-confirm">
+          <div class="mq-confirm-icon">${ICON.trash.replace('width="16" height="16"', 'width="30" height="30"')}</div>
+          <h3 style="margin:0 0 0.3rem;">¿Eliminar la máquina ${esc(machine.code)}?</h3>
+          <p class="muted" style="margin:0;">Se borrará con toda su configuración. Esta acción no se puede deshacer.</p>
+        </div>`;
+      foot.innerHTML = `
+        <button type="button" class="btn secondary" data-mq-back>${ICON.back} Volver</button>
+        <span class="mq-spacer"></span>
+        <button type="button" class="btn danger" data-mq-confirm-delete>${ICON.trash} Sí, eliminar</button>`;
+      foot.querySelector('[data-mq-back]').addEventListener('click', () => showView(machine));
+      foot.querySelector('[data-mq-confirm-delete]').addEventListener('click', async (e) => {
+        if (busy) return;
+        busy = true;
+        e.currentTarget.disabled = true;
+        try {
+          const response = await fetch(`/produccion/maquinas/${machine.id}/delete`, { method: 'POST', headers: { accept: 'application/json' } });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok || !result.ok) throw new Error(result.error || 'No se pudo eliminar la máquina');
+          window.location.href = `/produccion/maquinas?ok=${encodeURIComponent(`Máquina ${machine.code} eliminada`)}`;
+        } catch (err) {
+          showError(err.message);
+          busy = false;
+          e.currentTarget.disabled = false;
+        }
+      });
+      showError('');
+    }
+
+    // ---- Filtro por cuadros flotantes ----
+    const counters = [...document.querySelectorAll('[data-mq-filter]')];
+    const cards = [...document.querySelectorAll('[data-mq-card]')];
+    const empty = document.querySelector('[data-mq-empty]');
+    function applyFilter(key) {
+      counters.forEach((c) => { const on = c.dataset.mqFilter === key; c.classList.toggle('active', on); c.setAttribute('aria-pressed', on); });
+      let visible = 0;
+      cards.forEach((card) => { const show = !key || card.dataset.type === key; card.hidden = !show; if (show) visible++; });
+      empty.hidden = visible > 0;
+      const t = typeOf(key);
+      empty.querySelector('[data-mq-empty-title]').textContent = cards.length === 0 ? 'Todavía no hay máquinas registradas' : `No hay ${t ? t.plural.toLowerCase() : 'máquinas'} registradas`;
+      const url = new URL(window.location.href);
+      if (key) url.searchParams.set('tipo', key); else url.searchParams.delete('tipo');
+      ['ok', 'nueva'].forEach((p) => url.searchParams.delete(p));
+      history.replaceState(null, '', url.pathname + url.search);
+    }
+    counters.forEach((c) => c.addEventListener('click', () => {
+      const key = c.dataset.mqFilter;
+      applyFilter(c.classList.contains('active') && key ? '' : key);
+    }));
+
+    // ---- Eventos ----
+    document.querySelector('[data-mq-new]')?.addEventListener('click', showPicker);
+    cards.forEach((card) => card.addEventListener('click', () => showView(MACHINES.find((m) => String(m.id) === card.dataset.mqCard))));
+    body.addEventListener('click', (e) => {
+      const pick = e.target.closest('[data-pick]');
+      if (pick) showForm(pick.dataset.pick, null);
+    });
+    body.addEventListener('input', (e) => e.target.closest('.mq-field')?.classList.remove('invalid'));
+    body.addEventListener('change', (e) => e.target.closest('.mq-field')?.classList.remove('invalid'));
+    modal.addEventListener('click', (e) => { if (e.target === modal || e.target.closest('[data-mq-close]')) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) close(); });
+
+    // Resalta la máquina recién guardada.
+    const fresh = new URLSearchParams(location.search).get('nueva');
+    if (fresh) {
+      const card = document.getElementById(`m-${fresh}`);
+      if (card) { card.classList.add('mq-flash'); card.scrollIntoView({ block: 'center' }); }
+    }
+  })();
+</script>
+
+<%- include('../partials/footer') %>

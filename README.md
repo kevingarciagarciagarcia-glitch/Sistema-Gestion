@@ -61,6 +61,7 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 - Sellado precarga los datos del pedido y de Extrusión, y también admite órdenes manuales para rollos comprados o de stock.
 - **Códigos automáticos**: cada orden recibe al crearse un código **prefijo + número** (por ejemplo `OE-00012`) que queda fijo.
 - **Artes de Impresión** (`/produccion/codigos-arte`): catálogo de artes con código automático (`ART-00001`…), fecha de recepción, referencia, cliente (cuadro de texto con sugerencias mientras se escribe), medida, área de impresión, sellado, código de barras (opcional), lados a imprimir y máquina (listas), rodillo, clisés, plancha, **referencia de colores** (de 1 a 12, sin superar la máquina; cada color con su código, un color de la paleta o ambos) y el **PDF del diseño** (hasta 15 MB). La lista muestra Código, Referencia, Cliente, Medida, Sellado y Rodillo, con un botón **«Ver diseño»** que abre el PDF dentro de la página.
+- **Conf. de Máquinas** (`/produccion/maquinas`): máquinas de la planta (Extrusoras, Selladoras, Impresoras, Troqueles y Sliter) con numeración automática por tipo (`EXT-01`, `SEL-01`, `IMP-01`, `TRO-01`, `SLI-01`). La vista principal muestra una **etiqueta** por máquina con su ilustración, color según el tipo y el apartado 1 «Capacidad y dimensiones»; arriba, cuadros flotantes con la cantidad por tipo que sirven de filtro. **Nueva máquina** abre una ventana emergente para elegir el tipo y llenar sus 6 apartados (solo el apartado 1 es obligatorio); clic en una etiqueta muestra el detalle completo con Editar y Eliminar (según permisos).
 - **Configuración** (`/produccion/configuracion`): prefijo y número inicial de los códigos de Extrusión, Sellado, Impresión, Troquelado, Sliter y Artes (el número inicial solo se aplica si cambia y debe ser mayor que el último usado), y la lista de **tipos de saco** de Sellado.
 - Troquelado y Sliter se agregarán cuando se definan sus datos técnicos.
 
@@ -126,6 +127,7 @@ src/
     rules.js             # Reglas de producción: receta al 100 %, kg × 1.05, descripción «Rollo», medida del rollo
     settings.js          # Códigos automáticos (prefijo + número) y tipos de saco
     artFields.js         # Validación de los artes de impresión (lados, máquinas, colores, PDF)
+    machineSpecs.js      # Tipos de máquina, campos por apartado, validación y numeración (Conf. de Máquinas)
   db/
     index.js         # Pool de PostgreSQL, esquema de tablas y siembra (incluye perfil Administrador + usuario admin)
   routes/
@@ -144,6 +146,7 @@ src/
     orders.js                                 # Módulo Pedidos → Órdenes de pedido ("/pedidos")
     sellers.js                                  # Módulo Pedidos → Vendedores ("/pedidos/vendedores")
     production.js                               # Módulo Producción: planificación, órdenes, Artes de Impresión y Configuración ("/produccion")
+    machines.js                                 # Producción › Conf. de Máquinas ("/produccion/maquinas")
     logistics.js                                # Módulo Logística → Despachos con egreso automático ("/logistica")
     transports.js                               # Módulo Personas → Transporte ("/personas/transportes")
     people.js                                   # Módulo Personas, incluida la carga masiva de clientes ("/personas")

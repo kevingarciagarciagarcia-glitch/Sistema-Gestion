@@ -36,6 +36,9 @@
         <% if (hasPermission('codigos_arte', 'consultar')) { %>
           <a href="/produccion/codigos-arte" class="<%= currentPage === 'art-codes' ? 'active' : '' %>">Artes de Impresión</a>
         <% } %>
+        <% if (hasPermission('maquinas', 'consultar')) { %>
+          <a href="/produccion/maquinas" class="<%= currentPage === 'machines' ? 'active' : '' %>">Conf. de Máquinas</a>
+        <% } %>
         <% if (hasPermission('config_produccion', 'consultar')) { %>
           <a href="/produccion/configuracion" class="<%= currentPage === 'settings' ? 'active' : '' %>">Configuración</a>
         <% } %>

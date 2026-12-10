@@ -1,0 +1,120 @@
+<%#
+  Ilustración de una máquina para las etiquetas de Conf. de Máquinas.
+  Parámetros: type (extrusora | selladora | impresora | troquel | sliter), color (acento), soft (fondo suave), size (ancho px, opcional).
+%>
+<% const w = typeof size !== 'undefined' ? size : 150; const c = color; const s = soft; const steel = '#475569'; const dark = '#1e293b'; const light = '#e2e8f0'; %>
+<svg class="machine-art" viewBox="0 0 160 110" width="<%= w %>" height="<%= Math.round(w * 110 / 160) %>" aria-hidden="true" focusable="false">
+  <ellipse cx="80" cy="102" rx="70" ry="5" fill="<%= dark %>" opacity="0.12"/>
+<% if (type === 'extrusora') { %>
+  <!-- torre -->
+  <rect x="76" y="8" width="4" height="92" rx="1" fill="<%= steel %>"/>
+  <rect x="132" y="8" width="4" height="92" rx="1" fill="<%= steel %>"/>
+  <rect x="74" y="6" width="64" height="6" rx="2" fill="<%= dark %>"/>
+  <!-- rodillos de arrastre -->
+  <circle cx="99" cy="17" r="4.5" fill="<%= light %>" stroke="<%= dark %>" stroke-width="1.5"/>
+  <circle cx="109" cy="17" r="4.5" fill="<%= light %>" stroke="<%= dark %>" stroke-width="1.5"/>
+  <!-- burbuja de película -->
+  <path d="M96 80 C92 66 88 50 92 36 C95 28 101 24 104 21 C107 24 113 28 116 36 C120 50 116 66 112 80 Z" fill="<%= s %>" stroke="<%= c %>" stroke-width="2"/>
+  <path d="M100 74 C98 62 97 50 99 40" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round" opacity="0.9"/>
+  <!-- película a la bobinadora -->
+  <path d="M113 17 L128 17 L128 84" stroke="<%= c %>" stroke-width="2" fill="none"/>
+  <circle cx="128" cy="88" r="9" fill="<%= c %>"/><circle cx="128" cy="88" r="3" fill="#fff"/>
+  <!-- dado y anillo de aire -->
+  <rect x="92" y="80" width="24" height="7" rx="2" fill="<%= dark %>"/>
+  <!-- barril y motor -->
+  <rect x="28" y="84" width="70" height="10" rx="3" fill="<%= steel %>"/>
+  <rect x="34" y="84" width="8" height="10" fill="<%= c %>" opacity="0.85"/><rect x="50" y="84" width="8" height="10" fill="<%= c %>" opacity="0.85"/><rect x="66" y="84" width="8" height="10" fill="<%= c %>" opacity="0.85"/>
+  <rect x="10" y="78" width="20" height="20" rx="3" fill="<%= dark %>"/>
+  <circle cx="20" cy="88" r="5" fill="<%= steel %>"/>
+  <!-- tolva -->
+  <path d="M38 56 L60 56 L54 76 L44 76 Z" fill="<%= c %>"/>
+  <rect x="46" y="76" width="6" height="8" fill="<%= dark %>"/>
+  <circle cx="45" cy="62" r="2" fill="#fff" opacity="0.8"/><circle cx="51" cy="66" r="2" fill="#fff" opacity="0.8"/><circle cx="48" cy="60" r="1.6" fill="#fff" opacity="0.8"/>
+  <rect x="26" y="98" width="110" height="3" rx="1.5" fill="<%= dark %>"/>
+<% } else if (type === 'selladora') { %>
+  <!-- cuerpo -->
+  <rect x="18" y="56" width="112" height="34" rx="5" fill="<%= steel %>"/>
+  <rect x="18" y="56" width="112" height="8" rx="4" fill="<%= dark %>"/>
+  <rect x="24" y="90" width="8" height="10" fill="<%= dark %>"/><rect x="116" y="90" width="8" height="10" fill="<%= dark %>"/>
+  <!-- bobina -->
+  <circle cx="22" cy="40" r="15" fill="<%= c %>"/><circle cx="22" cy="40" r="5" fill="#fff"/>
+  <!-- película -->
+  <path d="M30 28 L78 50 L120 50" stroke="<%= c %>" stroke-width="2.5" fill="none"/>
+  <!-- cabezal de sellado -->
+  <rect x="78" y="22" width="20" height="22" rx="3" fill="<%= dark %>"/>
+  <rect x="84" y="44" width="8" height="6" fill="<%= c %>"/>
+  <path d="M88 14 v6 M82 16 l2 4 M94 16 l-2 4" stroke="#f97316" stroke-width="2" stroke-linecap="round"/>
+  <!-- panel -->
+  <rect x="40" y="68" width="26" height="14" rx="2" fill="<%= s %>"/>
+  <circle cx="46" cy="75" r="2.5" fill="#22c55e"/><circle cx="54" cy="75" r="2.5" fill="#ef4444"/><rect x="59" y="72" width="5" height="6" rx="1" fill="<%= c %>"/>
+  <!-- fundas apiladas -->
+  <g>
+    <path d="M110 40 h26 v12 h-26 z" fill="<%= s %>" stroke="<%= c %>" stroke-width="1.5"/>
+    <path d="M112 34 h26 v12 h-26 z" fill="#fff" stroke="<%= c %>" stroke-width="1.5"/>
+    <path d="M114 28 h26 v12 h-26 z" fill="<%= s %>" stroke="<%= c %>" stroke-width="1.5"/>
+    <path d="M114 31 h26" stroke="<%= c %>" stroke-width="1" stroke-dasharray="2 2"/>
+  </g>
+<% } else if (type === 'impresora') { %>
+  <!-- bastidor -->
+  <rect x="34" y="94" width="96" height="6" rx="2" fill="<%= dark %>"/>
+  <rect x="40" y="24" width="6" height="72" fill="<%= steel %>"/><rect x="118" y="24" width="6" height="72" fill="<%= steel %>"/>
+  <!-- tambor central -->
+  <circle cx="82" cy="58" r="26" fill="<%= s %>" stroke="<%= c %>" stroke-width="3"/>
+  <circle cx="82" cy="58" r="6" fill="<%= c %>"/>
+  <!-- estaciones de color -->
+  <circle cx="54" cy="36" r="7" fill="#06b6d4" stroke="<%= dark %>" stroke-width="1.5"/>
+  <circle cx="110" cy="36" r="7" fill="#ec4899" stroke="<%= dark %>" stroke-width="1.5"/>
+  <circle cx="54" cy="80" r="7" fill="#facc15" stroke="<%= dark %>" stroke-width="1.5"/>
+  <circle cx="110" cy="80" r="7" fill="<%= dark %>" stroke="<%= dark %>" stroke-width="1.5"/>
+  <circle cx="82" cy="26" r="6" fill="<%= c %>" stroke="<%= dark %>" stroke-width="1.5"/>
+  <!-- bobinas -->
+  <circle cx="18" cy="84" r="11" fill="<%= light %>" stroke="<%= steel %>" stroke-width="2"/><circle cx="18" cy="84" r="3" fill="<%= steel %>"/>
+  <circle cx="146" cy="84" r="11" fill="<%= c %>"/><circle cx="146" cy="84" r="3" fill="#fff"/>
+  <path d="M26 76 Q50 92 60 70" stroke="<%= steel %>" stroke-width="1.5" fill="none"/>
+  <path d="M104 70 Q114 92 138 76" stroke="<%= c %>" stroke-width="1.5" fill="none"/>
+  <!-- gotas de tinta -->
+  <path d="M136 14 q4 6 0 9 q-4 -3 0 -9z" fill="#06b6d4"/><path d="M144 18 q4 6 0 9 q-4 -3 0 -9z" fill="#ec4899"/><path d="M152 14 q4 6 0 9 q-4 -3 0 -9z" fill="#facc15"/>
+<% } else if (type === 'troquel') { %>
+  <!-- columnas y cilindro -->
+  <rect x="36" y="14" width="8" height="80" rx="2" fill="<%= steel %>"/><rect x="116" y="14" width="8" height="80" rx="2" fill="<%= steel %>"/>
+  <rect x="30" y="8" width="100" height="12" rx="3" fill="<%= dark %>"/>
+  <rect x="72" y="20" width="16" height="14" fill="<%= c %>"/>
+  <rect x="78" y="34" width="4" height="10" fill="<%= steel %>"/>
+  <!-- cabezal y troquel -->
+  <rect x="48" y="44" width="64" height="10" rx="2" fill="<%= dark %>"/>
+  <path d="M58 54 h44 v5 h-44 z" fill="<%= c %>"/>
+  <path d="M62 59 l4 4 l4 -4 M90 59 l4 4 l4 -4" stroke="<%= c %>" stroke-width="1.5" fill="none"/>
+  <path d="M80 62 v8" stroke="<%= c %>" stroke-width="2" stroke-dasharray="2 2"/>
+  <path d="M74 66 l6 6 l6 -6" stroke="<%= c %>" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <!-- paca de fundas -->
+  <rect x="56" y="74" width="48" height="5" fill="#fff" stroke="<%= steel %>" stroke-width="1"/>
+  <rect x="56" y="79" width="48" height="5" fill="<%= s %>" stroke="<%= steel %>" stroke-width="1"/>
+  <path d="M74 74 q6 -5 12 0" stroke="<%= c %>" stroke-width="1.5" fill="none"/>
+  <!-- mesa -->
+  <rect x="30" y="84" width="100" height="10" rx="2" fill="<%= dark %>"/>
+  <rect x="34" y="94" width="8" height="6" fill="<%= dark %>"/><rect x="118" y="94" width="8" height="6" fill="<%= dark %>"/>
+  <!-- botones bimanuales -->
+  <circle cx="20" cy="88" r="4" fill="#ef4444"/><circle cx="140" cy="88" r="4" fill="#22c55e"/>
+<% } else if (type === 'sliter') { %>
+  <!-- bastidor -->
+  <rect x="12" y="94" width="140" height="6" rx="2" fill="<%= dark %>"/>
+  <rect x="26" y="44" width="5" height="52" fill="<%= steel %>"/><rect x="128" y="50" width="5" height="46" fill="<%= steel %>"/>
+  <!-- bobina madre -->
+  <circle cx="30" cy="44" r="20" fill="<%= c %>"/><circle cx="30" cy="44" r="13" fill="<%= c %>" opacity="0.6" stroke="#fff" stroke-width="1"/><circle cx="30" cy="44" r="5" fill="#fff"/>
+  <!-- película a cuchillas -->
+  <path d="M46 32 L82 40" stroke="<%= c %>" stroke-width="10" opacity="0.35"/>
+  <!-- cuchillas -->
+  <rect x="78" y="22" width="30" height="6" rx="2" fill="<%= dark %>"/>
+  <circle cx="84" cy="36" r="6" fill="<%= light %>" stroke="<%= dark %>" stroke-width="1.5"/>
+  <circle cx="93" cy="36" r="6" fill="<%= light %>" stroke="<%= dark %>" stroke-width="1.5"/>
+  <circle cx="102" cy="36" r="6" fill="<%= light %>" stroke="<%= dark %>" stroke-width="1.5"/>
+  <path d="M84 28 v2 M93 28 v2 M102 28 v2" stroke="<%= dark %>" stroke-width="1.5"/>
+  <!-- tiras -->
+  <path d="M88 44 L112 62 M97 44 L121 62 M106 44 L130 62" stroke="<%= c %>" stroke-width="3" opacity="0.7"/>
+  <!-- bobinas hijas -->
+  <circle cx="114" cy="72" r="9" fill="<%= c %>"/><circle cx="114" cy="72" r="3" fill="#fff"/>
+  <circle cx="132" cy="72" r="9" fill="<%= c %>"/><circle cx="132" cy="72" r="3" fill="#fff"/>
+  <circle cx="150" cy="72" r="9" fill="<%= c %>"/><circle cx="150" cy="72" r="3" fill="#fff"/>
+  <rect x="104" y="70" width="56" height="4" rx="2" fill="<%= steel %>" opacity="0.6"/>
+<% } %>
+</svg>

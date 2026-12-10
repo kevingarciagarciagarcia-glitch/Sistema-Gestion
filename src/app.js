@@ -29,6 +29,7 @@ import transportsRouter from './routes/transports.js';
 import sellersRouter from './routes/sellers.js';
 import peopleRouter from './routes/people.js';
 import productionRouter from './routes/production.js';
+import machinesRouter from './routes/machines.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -75,6 +76,7 @@ app.use('/administracion/actividad', requireAuth, adminActivityRouter);
 app.use('/administracion/empresa', requireAuth, adminCompanyRouter);
 app.use('/pedidos/vendedores', requireAuth, sellersRouter);
 app.use('/pedidos', requireAuth, ordersRouter);
+app.use('/produccion/maquinas', requireAuth, machinesRouter);
 app.use('/produccion', requireAuth, productionRouter);
 // Transporte se movió de Logística a Personas; la dirección anterior redirige a la nueva.
 app.use('/logistica/transportes', (req, res) => {
