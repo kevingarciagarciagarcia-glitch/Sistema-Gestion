@@ -31,6 +31,9 @@
         <% if (hasPermission('personas', 'agregar')) { %>
           <a href="/personas/carga-masiva" class="<%= currentPage === 'carga-masiva' ? 'active' : '' %>">Carga masiva de clientes</a>
         <% } %>
+        <% if (hasPermission('transportes', 'consultar')) { %>
+          <a href="/personas/transportes" class="<%= currentPage === 'transportes' ? 'active' : '' %>">Transporte</a>
+        <% } %>
       </nav>
       <%- include('userbox') %>
     </aside>

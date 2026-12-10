@@ -263,6 +263,31 @@
         <label for="printing_colors">Cantidad de colores</label>
         <input type="number" id="printing_colors" name="printing_colors" min="1" max="<%= maxPrintingColors %>" step="1" value="<%= product?.printing_colors ?? '' %>">
       </div>
+      <% if (product?.printing_image_id) { %>
+        <div class="field" id="product-printing-image" style="grid-column: 1 / -1;">
+          <label>Imagen de referencia de la impresión</label>
+          <input type="hidden" name="printing_image_id" value="<%= product.printing_image_id %>">
+          <div class="product-printing-image">
+            <a href="/pedidos/imagenes/<%= product.printing_image_id %>" target="_blank" rel="noopener" title="Ver imagen de referencia" data-filename="<%= product.printing_image_name || '' %>">
+              <img src="/pedidos/imagenes/<%= product.printing_image_id %>" alt="Imagen de referencia de la impresión">
+            </a>
+            <div>
+              <div class="product-printing-image-name"><%= product.printing_image_name || 'Imagen adjunta' %></div>
+              <button type="button" class="btn secondary" id="remove-printing-image" style="padding: 0.2rem 0.6rem; margin-top: 0.3rem;">Quitar imagen</button>
+            </div>
+          </div>
+        </div>
+        <style>
+          .product-printing-image { display: flex; gap: 0.75rem; align-items: center; }
+          .product-printing-image img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border, #e2e8f0); cursor: zoom-in; display: block; }
+          .product-printing-image-name { font-size: 0.85rem; word-break: break-all; }
+        </style>
+        <script>
+          document.getElementById('remove-printing-image').addEventListener('click', () => {
+            document.getElementById('product-printing-image').remove();
+          });
+        </script>
+      <% } %>
     </div>
 
     <div id="printing-color-slots" style="margin-bottom: 1.5rem; display: none;"></div>

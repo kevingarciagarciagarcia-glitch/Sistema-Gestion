@@ -1,6 +1,7 @@
 import { Router } from 'express';
+import multer from 'multer';
 import db from '../db/index.js';
-import { requirePermission } from '../auth.js';
+import { hasPermission, requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { getColorHexMap } from '../colorPalette.js';
@@ -9,8 +10,13 @@ import {
   DELIVERY_METHODS, TRANSPORT_PAYMENTS, branchOptions, deliveryMethodLabel, parseOrderDetails,
   todayInEcuador, transportPaymentLabel
 } from '../orderDetails.js';
+import { MAX_IMAGE_BYTES, imageIdOrNull, parseImageUpload } from '../orderImages.js';
 
 const router = Router();
+// defParamCharset utf8: conserva tildes y «ñ» en el nombre de la imagen.
+const imageUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_IMAGE_BYTES }, defParamCharset: 'utf8' });
+// Las imágenes subidas que nunca se guardaron en una línea se borran pasado este tiempo.
+const ORPHAN_IMAGE_HOURS = 48;
 const ITEM_TYPES = ['rollo', 'funda', 'lamina'];
 const SOURCE_TYPES = ['inventario', 'personalizado'];
 
@@ -51,6 +57,9 @@ function buildCharacteristicsDetail(f, colorHexByName) {
     else if (f.printing_colors) parts.push(`${f.printing_colors} color${Number(f.printing_colors) === 1 ? '' : 'es'}`);
   }
   if (f.printing_reference) parts.push(`Ref: ${escapeHtml(f.printing_reference)}`);
+  if (f.has_printing && f.printing_image_id) {
+    parts.push(`<a href="/pedidos/imagenes/${Number(f.printing_image_id)}" target="_blank" rel="noopener" class="printing-image-link" data-filename="${escapeHtml(f.printing_image_name || '')}">🖼 Imagen de impresión</a>`);
+  }
   return parts.join(' · ');
 }
 
@@ -92,8 +101,9 @@ function nextCodeForExistingSkus(skus) {
 
 async function getInventoryItemsFormData() {
   const products = await db.prepare(`
-    SELECT p.*, ppc.printing_colors_text
+    SELECT p.*, ppc.printing_colors_text, img.filename AS printing_image_name
     FROM products p
+    LEFT JOIN sales_item_images img ON img.id = p.printing_image_id
     JOIN categories c ON c.id = p.category_id
     JOIN categories top ON top.id = COALESCE(c.parent_id, c.id)
     LEFT JOIN (
@@ -114,7 +124,8 @@ async function getInventoryItemsFormData() {
       color: p.color, width: p.width, length: p.length, thickness: p.thickness,
       has_fuelle: p.has_fuelle, fuelle_type: p.fuelle_type, fuelle_measure_1: p.fuelle_measure_1, fuelle_measure_2: p.fuelle_measure_2,
       has_printing: p.has_printing, printing_type: p.printing_type, printing_side: p.printing_side,
-      printing_colors: p.printing_colors, printing_colors_text: p.printing_colors_text, printing_reference: p.printing_reference
+      printing_colors: p.printing_colors, printing_colors_text: p.printing_colors_text, printing_reference: p.printing_reference,
+      printing_image_id: p.printing_image_id, printing_image_name: p.printing_image_name
     };
     const medida = (p.width != null || p.length != null) ? `${p.width ?? ''}x${p.length ?? ''}` : '';
     return {
@@ -235,7 +246,12 @@ async function getOrderOr404(id) {
   const order = await db.prepare('SELECT * FROM sales_orders WHERE id = ?').get(id);
   if (!order) return null;
 
-  order.items = await db.prepare('SELECT * FROM sales_order_items WHERE order_id = ? ORDER BY item_number').all(id);
+  order.items = await db.prepare(`
+    SELECT soi.*, img.filename AS printing_image_name
+    FROM sales_order_items soi
+    LEFT JOIN sales_item_images img ON img.id = soi.printing_image_id
+    WHERE soi.order_id = ? ORDER BY soi.item_number
+  `).all(id);
   order.subtotal = order.items.reduce((sum, it) => sum + it.line_total, 0);
   return order;
 }
@@ -294,6 +310,7 @@ function parseOrderItems(body) {
       printing_colors: hasPrinting && raw.printing_colors ? Number(raw.printing_colors) : null,
       printing_colors_text: hasPrinting ? (raw.printing_colors_text?.trim() || null) : null,
       printing_reference: hasPrinting ? (raw.printing_reference?.trim() || null) : null,
+      printing_image_id: hasPrinting ? imageIdOrNull(raw.printing_image_id) : null,
       quantity,
       qty_per_bundle: raw.qty_per_bundle ? Number(raw.qty_per_bundle) : null,
       qty_per_package: raw.qty_per_package ? Number(raw.qty_per_package) : null,
@@ -313,6 +330,13 @@ function parseOrderItems(body) {
 }
 
 async function saveOrderItems(orderId, items) {
+  // Solo se enlazan imágenes que existen.
+  const imageIds = [...new Set(items.map((it) => it.printing_image_id).filter(Boolean))];
+  const existing = imageIds.length
+    ? new Set((await db.prepare('SELECT id FROM sales_item_images WHERE id = ANY(?)').all(imageIds)).map((r) => r.id))
+    : new Set();
+  items.forEach((it) => { if (it.printing_image_id && !existing.has(it.printing_image_id)) it.printing_image_id = null; });
+
   await db.prepare('DELETE FROM sales_order_items WHERE order_id = ?').run(orderId);
 
   for (const it of items) {
@@ -321,14 +345,15 @@ async function saveOrderItems(orderId, items) {
         order_id, item_number, source_type, product_id, product_code, type, product, color, width, length, thickness,
         has_fuelle, fuelle_type, fuelle_measure_1, fuelle_measure_2,
         has_printing, printing_type, printing_side, printing_colors, printing_colors_text, printing_reference,
-        quantity, qty_per_bundle, qty_per_package, total_kg, unit_price, line_total, observation
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        quantity, qty_per_bundle, qty_per_package, total_kg, unit_price, line_total, observation, printing_image_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       orderId, it.item_number, it.source_type, it.product_id, it.product_code, it.type, it.product, it.color,
       it.width, it.length, it.thickness,
       it.has_fuelle, it.fuelle_type, it.fuelle_measure_1, it.fuelle_measure_2,
       it.has_printing, it.printing_type, it.printing_side, it.printing_colors, it.printing_colors_text, it.printing_reference,
-      it.quantity, it.qty_per_bundle, it.qty_per_package, it.total_kg, it.unit_price, it.line_total, it.observation
+      it.quantity, it.qty_per_bundle, it.qty_per_package, it.total_kg, it.unit_price, it.line_total, it.observation,
+      it.printing_image_id
     );
   }
 }
@@ -401,6 +426,55 @@ router.post('/', requirePermission('ordenes', 'agregar'), asyncHandler(async (re
   await saveOrderItems(info.lastInsertRowid, items);
   await logActivity(req, `Creó la orden de pedido #${info.lastInsertRowid} para "${header.client}"`);
   res.redirect(`/pedidos/${info.lastInsertRowid}`);
+}));
+
+// ---- Imagen de referencia de impresión ----
+const canEditOrders = (req) => hasPermission(req.user, 'ordenes', 'agregar') || hasPermission(req.user, 'ordenes', 'modificar');
+// Las ven quienes consultan pedidos, producción o la ficha de Producto Terminado (donde también se guardan).
+const IMAGE_VIEW_WINDOWS = ['ordenes', 'ordenes_produccion', 'detalle_planificacion', 'terminado'];
+const canSeeImages = (req) => IMAGE_VIEW_WINDOWS.some((key) => hasPermission(req.user, key, 'consultar'));
+
+// Se sube al elegirla en el formulario y devuelve su id, que viaja con la línea al guardar la orden.
+router.post('/imagenes', (req, res, next) => {
+  if (!canEditOrders(req)) return res.status(403).json({ error: 'No tienes permiso para adjuntar imágenes' });
+  imageUpload.single('image')(req, res, (err) => {
+    if (err) {
+      const error = err.code === 'LIMIT_FILE_SIZE'
+        ? `La imagen supera el máximo de ${MAX_IMAGE_BYTES / 1024 / 1024} MB`
+        : 'No se pudo recibir la imagen';
+      return res.status(400).json({ error });
+    }
+    next();
+  });
+}, asyncHandler(async (req, res) => {
+  const { image, error } = parseImageUpload(req.file);
+  if (error) return res.status(400).json({ error });
+
+  await db.prepare(`
+    DELETE FROM sales_item_images img
+    WHERE img.created_at < now() - make_interval(hours => ?::int)
+      AND NOT EXISTS (SELECT 1 FROM sales_order_items soi WHERE soi.printing_image_id = img.id)
+      AND NOT EXISTS (SELECT 1 FROM products p WHERE p.printing_image_id = img.id)
+  `).run(ORPHAN_IMAGE_HOURS);
+  const saved = await db.prepare(`
+    INSERT INTO sales_item_images (data, mime, filename, size, created_by) VALUES (?, ?, ?, ?, ?) RETURNING id
+  `).run(image.data, image.mime, image.filename, image.size, req.user.id);
+  const id = saved.lastInsertRowid;
+  res.json({ id, url: `/pedidos/imagenes/${id}`, filename: image.filename });
+}));
+
+router.get('/imagenes/:id', asyncHandler(async (req, res) => {
+  if (!canSeeImages(req)) return res.status(403).send('No tienes permiso para ver esta imagen');
+  const id = imageIdOrNull(req.params.id);
+  const image = id ? await db.prepare('SELECT data, mime, filename FROM sales_item_images WHERE id = ?').get(id) : null;
+  if (!image) return res.status(404).send('Imagen no encontrada');
+  res.set({
+    'Content-Type': image.mime,
+    'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(image.filename)}`,
+    'Cache-Control': 'private, max-age=86400',
+    'X-Content-Type-Options': 'nosniff'
+  });
+  res.send(image.data);
 }));
 
 // Ciudad y sucursales de un cliente (para el cliente recién creado desde la orden).

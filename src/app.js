@@ -76,8 +76,13 @@ app.use('/administracion/empresa', requireAuth, adminCompanyRouter);
 app.use('/pedidos/vendedores', requireAuth, sellersRouter);
 app.use('/pedidos', requireAuth, ordersRouter);
 app.use('/produccion', requireAuth, productionRouter);
-app.use('/logistica/transportes', requireAuth, transportsRouter);
+// Transporte se movió de Logística a Personas; la dirección anterior redirige a la nueva.
+app.use('/logistica/transportes', (req, res) => {
+  // 308 conserva el método (un formulario abierto antes del cambio sigue guardando).
+  res.redirect(req.method === 'GET' ? 301 : 308, '/personas/transportes' + req.url.replace(/^\/(?=\?|$)/, ''));
+});
 app.use('/logistica', requireAuth, logisticsRouter);
+app.use('/personas/transportes', requireAuth, transportsRouter);
 app.use('/personas', requireAuth, peopleRouter);
 
 app.use((err, req, res, next) => {

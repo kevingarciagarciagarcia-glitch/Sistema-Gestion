@@ -47,6 +47,7 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 
 - **Órdenes de Pedido**: encabezado con Cliente, N° Proforma, Fecha de Pedido, Fecha de Entrega, Ciudad, Sucursal y Vendedor (seleccionado de un catálogo). El número de orden (N° OP) es autogenerado.
 - Cada orden tiene una tabla de **líneas de producto** con filas dinámicas (botón "+ Agregar línea" y "✕" para quitar una): N°, Tipo (Rollo / Funda / Lámina), Producto, Color, A, L, E, Cantidad, Total Kg, Precio Unitario y Precio Total. El Precio Total de cada línea y el **Subtotal** de la orden se calculan automáticamente (Cantidad × Precio Unitario) y se muestran en vivo mientras se llena el formulario.
+- **Producto personalizado con impresión**: se puede adjuntar una **imagen de referencia de la impresión** (JPG, PNG, WEBP o GIF, máx. 5 MB). Se ve en la línea, en el detalle de la orden y en la sección Impresión del detalle de planificación de Producción. El tipo de archivo se comprueba por su contenido. Al hacer clic en la imagen se abre una ventana emergente con la vista previa (con botones para abrirla en otra pestaña o descargarla). Si se marca «Guardar este producto en mi inventario», la imagen queda también en la ficha del producto y viaja a las órdenes que lo elijan desde inventario.
 - Vista de **detalle** de cada orden (de solo lectura, con botón para imprimir) además del formulario de edición.
 - **Vendedores**: catálogo simple (nombre) usado por el desplegable de Vendedor en las órdenes; no se puede eliminar un vendedor con órdenes registradas.
 
@@ -67,7 +68,6 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 
 - **Despachos**: lista de órdenes de pedido con su avance (pendiente, parcial, completo) y saldo por despachar. En cada orden se registra un despacho por líneas, eligiendo la unidad de cada una.
 - Cada despacho genera automáticamente una **hoja de salida (egreso)** de inventario desde la bodega de despacho configurada en Config. Empresa. Si alguna línea no tiene stock suficiente, no se registra el despacho. Los ítems personalizados se despachan sin egreso. Las hojas generadas por un despacho no se pueden editar ni eliminar desde Movimientos.
-- **Transporte** (`/logistica/transportes`): registro de transportistas con código automático (`TR-00001`…), RUC o cédula (opcional), nombre, contacto y teléfono, **enlace de la ubicación** (por ejemplo, Google Maps), horario de atención, frecuencia de salidas (días, horas de recepción y horas de salida), destinos (rutas), precios por tipo de cobro (unidad de medida y valor) y mercadería asegurada. La lista se filtra por transporte, destino y texto.
 
 ### Módulo: Personas (`/personas`)
 
@@ -75,6 +75,7 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 - Tipos: Natural (cédula), Jurídico (RUC), Sin RUC/CI y Extranjero (pasaporte). Datos generales: nombre, nombre comercial (por defecto, el mismo nombre), teléfono, correo, provincia, ciudad (filtrada por provincia) y dirección matriz.
 - Si tiene el rol Cliente: días de plazo y monto de crédito (por defecto 0), categoría de cliente, vendedor, fecha límite de factura (día del mes), detalles de entrega (contacto, teléfono, días, horario y dirección) y sucursales opcionales con su encargado.
 - **Carga masiva de clientes**: se descarga una plantilla Excel (con ejemplos, listas desplegables e instrucciones) y se sube llena. Si alguna celda está vacía o tiene un formato no válido no se guarda nada y se indica la hoja, fila, celda y columna por corregir; al guardar se informa cuántos clientes y sucursales se cargaron.
+- **Transporte** (`/personas/transportes`): registro de transportistas con código automático (`TR-00001`…), RUC o cédula (opcional), nombre, contacto y teléfono, **enlace de la ubicación** (por ejemplo, Google Maps), horario de atención, frecuencia de salidas (días, horas de recepción y horas de salida), destinos (rutas), precios por tipo de cobro (unidad de medida y valor) y mercadería asegurada. La lista se filtra por transporte, destino y texto. Los transportes se eligen en la orden de pedido (forma de entrega). La dirección anterior `/logistica/transportes` redirige aquí.
 
 Futuros módulos (compras, etc.) se agregarán como tarjetas nuevas en la pantalla de inicio, cada uno bajo su propio prefijo de URL. Si un perfil no tiene acceso a la página principal de un módulo, su tarjeta abre la primera ventana permitida.
 
@@ -144,7 +145,7 @@ src/
     sellers.js                                  # Módulo Pedidos → Vendedores ("/pedidos/vendedores")
     production.js                               # Módulo Producción: planificación, órdenes, Artes de Impresión y Configuración ("/produccion")
     logistics.js                                # Módulo Logística → Despachos con egreso automático ("/logistica")
-    transports.js                               # Módulo Logística → Transporte ("/logistica/transportes")
+    transports.js                               # Módulo Personas → Transporte ("/personas/transportes")
     people.js                                   # Módulo Personas, incluida la carga masiva de clientes ("/personas")
     admin-activity.js, admin-company.js         # Administración → Log de actividades y Config. Empresa
   views/              # Plantillas EJS por módulo (login, home, 403, admin/, inventario, pedidos, producción, logística y personas)

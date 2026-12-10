@@ -1,6 +1,6 @@
 import { WEEKDAYS } from './personFields.js';
 
-// Transportes de Logística: validación del formulario (sin acceso a la base).
+// Transportes (módulo Personas): validación del formulario (sin acceso a la base).
 
 export const MAX_RATES = 20;
 export const MAX_DESTINATIONS = 50;

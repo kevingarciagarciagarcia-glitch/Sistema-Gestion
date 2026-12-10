@@ -44,7 +44,7 @@ function transportFromBody(body, base = {}) {
 }
 
 function renderForm(res, transport, formError = null, status = 200) {
-  res.status(status).render('logistics/transport-form', {
+  res.status(status).render('people/transport-form', {
     transport, formError, WEEKDAYS, CITY_SUGGESTIONS, MAX_RATES, MAX_DESTINATIONS, MAX_DEPARTURE_TIMES
   });
 }
@@ -82,7 +82,7 @@ router.get('/', requirePermission('transportes', 'consultar'), asyncHandler(asyn
     SELECT MIN(name) AS name FROM transport_destinations GROUP BY lower(name) ORDER BY lower(MIN(name))
   `).all()).map((d) => d.name);
 
-  res.render('logistics/transports-list', {
+  res.render('people/transports-list', {
     transports, search, describeDays, transportOptions, destinationOptions,
     filters: { transporte: transportFilter, destino: destinationFilter }
   });
@@ -116,25 +116,25 @@ router.post('/', requirePermission('transportes', 'agregar'), asyncHandler(async
   }
 
   await logActivity(req, `Creó el transporte ${created.code} "${t.name}"`);
-  res.redirect(`/logistica/transportes/${created.id}?ok=${encodeURIComponent(`Transporte ${created.code} guardado`)}`);
+  res.redirect(`/personas/transportes/${created.id}?ok=${encodeURIComponent(`Transporte ${created.code} guardado`)}`);
 }));
 
 router.get('/:id', requirePermission('transportes', 'consultar'), asyncHandler(async (req, res) => {
   const transport = await getTransport(req.params.id);
-  if (!transport) return res.redirect('/logistica/transportes');
-  res.render('logistics/transport-detail', { transport, describeDays });
+  if (!transport) return res.redirect('/personas/transportes');
+  res.render('people/transport-detail', { transport, describeDays });
 }));
 
 router.get('/:id/edit', requirePermission('transportes', 'modificar'), asyncHandler(async (req, res) => {
   const transport = await getTransport(req.params.id);
-  if (!transport) return res.redirect('/logistica/transportes');
+  if (!transport) return res.redirect('/personas/transportes');
   transport.rate_count = transport.rates.length;
   renderForm(res, transport);
 }));
 
 router.post('/:id', requirePermission('transportes', 'modificar'), asyncHandler(async (req, res) => {
   const existing = await db.prepare('SELECT id, code FROM transports WHERE id = ?').get(req.params.id);
-  if (!existing) return res.redirect('/logistica/transportes');
+  if (!existing) return res.redirect('/personas/transportes');
 
   const { transport: t, destinations, rates, error } = parseTransportForm(req.body);
   if (error) return renderForm(res, transportFromBody(req.body, existing), error, 400);
@@ -158,7 +158,7 @@ router.post('/:id', requirePermission('transportes', 'modificar'), asyncHandler(
   }
 
   await logActivity(req, `Editó el transporte ${existing.code} "${t.name}"`);
-  res.redirect(`/logistica/transportes/${existing.id}?ok=${encodeURIComponent('Cambios guardados')}`);
+  res.redirect(`/personas/transportes/${existing.id}?ok=${encodeURIComponent('Cambios guardados')}`);
 }));
 
 router.post('/:id/delete', requirePermission('transportes', 'eliminar'), asyncHandler(async (req, res) => {
@@ -167,7 +167,7 @@ router.post('/:id/delete', requirePermission('transportes', 'eliminar'), asyncHa
     await db.prepare('DELETE FROM transports WHERE id = ?').run(req.params.id);
     await logActivity(req, `Eliminó el transporte ${transport.code} "${transport.name}"`);
   }
-  res.redirect('/logistica/transportes');
+  res.redirect('/personas/transportes');
 }));
 
 export default router;

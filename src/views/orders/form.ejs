@@ -84,7 +84,7 @@
           value="<%= order?.transport_name || '' %>">
         <input type="hidden" id="transport_id" name="transport_id" value="<%= order?.transport_id || '' %>">
         <div id="transport_suggestions" class="suggestions-list"></div>
-        <% if (transports.length === 0) { %><small class="muted">No hay transportes registrados en Logística › Transporte</small><% } %>
+        <% if (transports.length === 0) { %><small class="muted">No hay transportes registrados en Personas › Transporte</small><% } %>
       </div>
       <div class="field transport-field">
         <label for="transport_payment">Forma de pago del transporte</label>
@@ -138,6 +138,25 @@
     <iframe id="client-modal-iframe" src="about:blank" title="Nuevo cliente" style="border: 0; flex: 1; min-height: 560px;"></iframe>
   </div>
 </div>
+
+<style>
+  .printing-image-box { display: flex; flex-direction: column; gap: 0.5rem; }
+  .printing-image-drop {
+    display: flex; align-items: center; gap: 0.6rem; padding: 0.75rem 1rem; border: 2px dashed var(--border, #cbd5e1);
+    border-radius: 10px; cursor: pointer; color: var(--muted, #64748b); font-size: 0.9rem; margin: 0; background: var(--bg, #f8fafc);
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .printing-image-drop span[aria-hidden] { font-size: 1.4rem; }
+  .printing-image-drop:hover, .printing-image-drop.dragging { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+  .printing-image-preview { display: flex; gap: 0.75rem; align-items: center; }
+  .printing-image-preview[hidden] { display: none; }
+  .printing-image-preview img {
+    width: 96px; height: 96px; object-fit: contain; border: 1px solid var(--border, #e2e8f0); border-radius: 8px; background: #fff; display: block;
+  }
+  .printing-image-name { font-size: 0.85rem; word-break: break-all; }
+  .printing-image-status { font-size: 0.85rem; color: var(--muted, #64748b); min-height: 1em; }
+  .printing-image-status.error { color: #b91c1c; }
+</style>
 
 <div id="custom-item-modal-overlay" class="item-modal-overlay">
   <div class="item-modal">
@@ -262,6 +281,26 @@
         </div>
       </div>
       <div id="cm_printing_color_slots" style="display: none; margin-bottom: 0.5rem;"></div>
+      <div id="cm_printing_image_field" class="field" style="display: none; margin-bottom: 0.75rem;">
+        <label for="cm_printing_image">Imagen de referencia de la impresión <span class="muted">(opcional)</span></label>
+        <div class="printing-image-box">
+          <div class="printing-image-preview" id="cm_printing_image_preview" hidden>
+            <a id="cm_printing_image_link" href="#" target="_blank" rel="noopener" title="Abrir en tamaño completo">
+              <img id="cm_printing_image_thumb" alt="Imagen de referencia de la impresión">
+            </a>
+            <div>
+              <div id="cm_printing_image_name" class="printing-image-name"></div>
+              <button type="button" class="btn secondary" id="cm_printing_image_remove" style="padding: 0.2rem 0.6rem; margin-top: 0.3rem;">Quitar imagen</button>
+            </div>
+          </div>
+          <label class="printing-image-drop" id="cm_printing_image_drop" for="cm_printing_image">
+            <span aria-hidden="true">🖼</span>
+            <span id="cm_printing_image_drop_text">Haz clic o arrastra aquí la imagen (JPG, PNG, WEBP o GIF, máx. 5 MB)</span>
+          </label>
+          <input type="file" id="cm_printing_image" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+          <div id="cm_printing_image_status" class="printing-image-status" role="status"></div>
+        </div>
+      </div>
 
       <div class="field" style="margin-bottom: 0;">
         <label style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0;">
@@ -553,7 +592,10 @@
           fuelle_measure_1: data.fuelle_measure_1, fuelle_measure_2: data.fuelle_measure_2,
           has_printing: data.has_printing, printing_type: data.printing_type, printing_side: data.printing_side,
           printing_colors: data.printing_colors, printing_colors_text: data.printing_colors_text,
-          printing_reference: data.printing_reference
+          printing_reference: data.printing_reference,
+          // La imagen queda guardada en la ficha del producto; si no llegó, se usa la subida en la ventana.
+          printing_image_id: data.has_printing ? (data.printing_image_id || cmPrintingImageId) : null,
+          printing_image_name: data.has_printing ? (data.printing_image_name || (cmPrintingImageId ? cmImageName.textContent : '')) : ''
         };
         setRowPicked(customModalRow, {
           sourceType: 'inventario', productId: data.id, name: `${data.sku} — ${data.name}`,
@@ -581,6 +623,7 @@
       hasFuelle: it.has_fuelle, fuelleType: it.fuelle_type, fuelleMeasure1: it.fuelle_measure_1, fuelleMeasure2: it.fuelle_measure_2,
       hasPrinting: it.has_printing, printingType: it.printing_type, printingSide: it.printing_side,
       printingColors: it.printing_colors, printingColorsText: it.printing_colors_text, printingReference: it.printing_reference,
+      printingImageId: it.printing_image_id, printingImageName: it.printing_image_name,
       quantity: it.quantity, qtyPerBundle: it.qty_per_bundle, qtyPerPackage: it.qty_per_package,
       totalKg: it.total_kg, unitPrice: it.unit_price, observation: it.observation,
       detail: it.characteristicsDetail
@@ -623,6 +666,7 @@
           <input type="hidden" class="printing-colors-input" name="items[${index}][printing_colors]" value="">
           <input type="hidden" class="printing-colors-text-input" name="items[${index}][printing_colors_text]" value="">
           <input type="hidden" class="printing-reference-input" name="items[${index}][printing_reference]" value="">
+          <input type="hidden" class="printing-image-id-input" name="items[${index}][printing_image_id]" value="">
 
           <div class="product-chooser">
             <button type="button" class="btn secondary btn-pick-inventory">📦 Inventario</button>
@@ -723,6 +767,8 @@
     row.querySelector('.printing-colors-input').value = fields.printing_colors ?? '';
     row.querySelector('.printing-colors-text-input').value = fields.printing_colors_text || '';
     row.querySelector('.printing-reference-input').value = fields.printing_reference || '';
+    row.querySelector('.printing-image-id-input').value = fields.has_printing && fields.printing_image_id ? fields.printing_image_id : '';
+    row.dataset.imageName = fields.has_printing && fields.printing_image_id ? (fields.printing_image_name || '') : '';
 
     row.querySelector('.product-chooser').style.display = 'none';
     row.querySelector('.item-search').style.display = 'none';
@@ -817,6 +863,70 @@
   const cmPrintingReference = document.getElementById('cm_printing_reference');
   const cmPrintingColorSlots = document.getElementById('cm_printing_color_slots');
   const cmSaveToInventory = document.getElementById('cm_save_to_inventory');
+  const cmImageField = document.getElementById('cm_printing_image_field');
+  const cmImageInput = document.getElementById('cm_printing_image');
+  const cmImagePreview = document.getElementById('cm_printing_image_preview');
+  const cmImageThumb = document.getElementById('cm_printing_image_thumb');
+  const cmImageLink = document.getElementById('cm_printing_image_link');
+  const cmImageName = document.getElementById('cm_printing_image_name');
+  const cmImageDrop = document.getElementById('cm_printing_image_drop');
+  const cmImageDropText = document.getElementById('cm_printing_image_drop_text');
+  const cmImageStatus = document.getElementById('cm_printing_image_status');
+  let cmPrintingImageId = null;
+  let cmImageUploading = false;
+
+  // ---- Imagen de referencia de la impresión: se sube al elegirla y la línea guarda su id ----
+  function setCmImage(id, name) {
+    cmPrintingImageId = id || null;
+    cmImageStatus.textContent = '';
+    cmImageStatus.classList.remove('error');
+    if (cmPrintingImageId) {
+      const url = `/pedidos/imagenes/${cmPrintingImageId}`;
+      cmImageThumb.src = url;
+      cmImageLink.href = url;
+      cmImageLink.dataset.filename = name || '';
+      cmImageName.textContent = name || 'Imagen adjunta';
+      cmImagePreview.hidden = false;
+      cmImageDropText.textContent = 'Cambiar imagen (haz clic o arrastra otra)';
+    } else {
+      cmImageThumb.removeAttribute('src');
+      cmImagePreview.hidden = true;
+      cmImageDropText.textContent = 'Haz clic o arrastra aquí la imagen (JPG, PNG, WEBP o GIF, máx. 5 MB)';
+    }
+  }
+
+  function showCmImageError(message) {
+    cmImageStatus.textContent = message;
+    cmImageStatus.classList.add('error');
+  }
+
+  async function uploadCmImage(file) {
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) { showCmImageError('El archivo debe ser una imagen (JPG, PNG, WEBP o GIF)'); return; }
+    if (file.size > 5 * 1024 * 1024) { showCmImageError('La imagen supera el máximo de 5 MB'); return; }
+    const data = new FormData();
+    data.append('image', file);
+    cmImageUploading = true;
+    cmImageStatus.classList.remove('error');
+    cmImageStatus.textContent = 'Subiendo imagen...';
+    try {
+      const response = await fetch('/pedidos/imagenes', { method: 'POST', body: data });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'No se pudo subir la imagen');
+      setCmImage(result.id, result.filename);
+    } catch (err) {
+      showCmImageError(err.message || 'No se pudo subir la imagen');
+    } finally {
+      cmImageUploading = false;
+      cmImageInput.value = '';
+    }
+  }
+
+  cmImageInput.addEventListener('change', () => uploadCmImage(cmImageInput.files[0]));
+  document.getElementById('cm_printing_image_remove').addEventListener('click', () => setCmImage(null));
+  ['dragenter', 'dragover'].forEach((ev) => cmImageDrop.addEventListener(ev, (e) => { e.preventDefault(); cmImageDrop.classList.add('dragging'); }));
+  ['dragleave', 'drop'].forEach((ev) => cmImageDrop.addEventListener(ev, () => cmImageDrop.classList.remove('dragging')));
+  cmImageDrop.addEventListener('drop', (e) => { e.preventDefault(); uploadCmImage(e.dataTransfer.files[0]); });
   const cmUnitField = document.getElementById('cm_unit_field');
   const cmUnit = document.getElementById('cm_unit');
 
@@ -846,6 +956,7 @@
   function toggleCmFuelleMeasure2() { cmFuelleMeasure2Field.style.display = cmFuelleType.value === 'superior_fondo' ? '' : 'none'; }
   function toggleCmPrinting() {
     cmPrintingFields.style.display = cmHasPrinting.checked ? 'grid' : 'none';
+    cmImageField.style.display = cmHasPrinting.checked ? 'block' : 'none';
     renderCmPrintingColorSlots();
   }
 
@@ -958,6 +1069,7 @@
     cmFuelleType.value = ''; cmFuelleMeasure1.value = ''; cmFuelleMeasure2.value = '';
     cmHasPrinting.checked = false;
     cmPrintingType.value = ''; cmPrintingSide.value = ''; cmPrintingColors.value = ''; cmPrintingReference.value = '';
+    setCmImage(null);
     toggleCmFuelle(); toggleCmFuelleMeasure2(); toggleCmPrinting();
   }
 
@@ -985,6 +1097,8 @@
     cmPrintingSide.value = row.querySelector('.printing-side-input').value;
     cmPrintingColors.value = row.querySelector('.printing-colors-input').value;
     cmPrintingReference.value = row.querySelector('.printing-reference-input').value;
+    const rowImageId = row.querySelector('.printing-image-id-input').value;
+    setCmImage(rowImageId || null, rowImageId ? (row.dataset.imageName || 'Imagen adjunta') : null);
     const existingPrintingColors = (row.querySelector('.printing-colors-text-input').value || '')
       .split('/').map((s) => s.trim()).filter(Boolean);
     toggleCmFuelle(); toggleCmFuelleMeasure2(); toggleCmPrinting();
@@ -1043,11 +1157,15 @@
       }
     }
     if (fields.printing_reference) parts.push(`Ref: ${escapeHtml(fields.printing_reference)}`);
+    if (fields.has_printing && fields.printing_image_id) {
+      parts.push(`<a href="/pedidos/imagenes/${Number(fields.printing_image_id)}" target="_blank" rel="noopener" class="printing-image-link" data-filename="${escapeHtml(fields.printing_image_name || '')}">🖼 Imagen de impresión</a>`);
+    }
     return parts.join(' · ');
   }
 
   document.getElementById('save-custom-modal').addEventListener('click', () => {
     if (!customModalRow) return;
+    if (cmImageUploading) { alert('Espera a que termine de subir la imagen'); return; }
     const name = cmProduct.value.trim();
     if (!name) { alert('Escribe el nombre del producto'); cmProduct.focus(); return; }
 
@@ -1068,7 +1186,9 @@
       printing_side: cmHasPrinting.checked ? cmPrintingSide.value : '',
       printing_colors: cmHasPrinting.checked ? (cmPrintingColors.value || null) : null,
       printing_colors_text: cmHasPrinting.checked ? printingColorNames.join(' / ') : '',
-      printing_reference: cmHasPrinting.checked ? cmPrintingReference.value.trim() : ''
+      printing_reference: cmHasPrinting.checked ? cmPrintingReference.value.trim() : '',
+      printing_image_id: cmHasPrinting.checked ? cmPrintingImageId : null,
+      printing_image_name: cmHasPrinting.checked && cmPrintingImageId ? cmImageName.textContent : ''
     };
 
     if (cmSaveToInventory.checked) {
@@ -1084,7 +1204,8 @@
         has_printing: fields.has_printing ? '1' : '0',
         printing_type: fields.printing_type || '', printing_side: fields.printing_side || '',
         printing_reference: fields.printing_reference || '', printing_colors: fields.printing_colors ?? '',
-        printing_colors_prefill: printingColorNames.join(',')
+        printing_colors_prefill: printingColorNames.join(','),
+        printing_image_id: fields.printing_image_id || ''
       });
       return;
     }
@@ -1307,7 +1428,8 @@
             has_fuelle: line.hasFuelle, fuelle_type: line.fuelleType,
             fuelle_measure_1: line.fuelleMeasure1, fuelle_measure_2: line.fuelleMeasure2,
             has_printing: line.hasPrinting, printing_type: line.printingType, printing_side: line.printingSide,
-            printing_colors: line.printingColors, printing_colors_text: line.printingColorsText, printing_reference: line.printingReference
+            printing_colors: line.printingColors, printing_colors_text: line.printingColorsText, printing_reference: line.printingReference,
+            printing_image_id: line.printingImageId, printing_image_name: line.printingImageName
           }
         });
         row.querySelector('.kg-input').value = line.totalKg ?? '';

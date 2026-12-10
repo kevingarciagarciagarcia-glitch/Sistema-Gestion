@@ -604,7 +604,7 @@ async function initSchema() {
     );
   `);
 
-  // Transportes de Logística. El código (TR-00001) sale de su propia secuencia,
+  // Transportes (módulo Personas). El código (TR-00001) sale de su propia secuencia,
   // así un código no se reutiliza aunque se elimine el transporte.
   await exec(`
     CREATE SEQUENCE IF NOT EXISTS transport_code_seq;
@@ -651,6 +651,23 @@ async function initSchema() {
     ALTER TABLE sales_orders ADD COLUMN IF NOT EXISTS transport_id INTEGER REFERENCES transports(id) ON DELETE SET NULL;
     ALTER TABLE sales_orders ADD COLUMN IF NOT EXISTS transport_name TEXT;
     ALTER TABLE sales_orders ADD COLUMN IF NOT EXISTS transport_payment TEXT CHECK (transport_payment IN ('flete_al_cobro', 'flete_pagado'));
+  `);
+
+  // Imagen de referencia de impresión de los productos personalizados del pedido.
+  // Se sube antes de guardar la orden; las que nunca se asocian a una línea se limpian.
+  await exec(`
+    CREATE TABLE IF NOT EXISTS sales_item_images (
+      id SERIAL PRIMARY KEY,
+      data BYTEA NOT NULL,
+      mime TEXT NOT NULL,
+      filename TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    ALTER TABLE sales_order_items ADD COLUMN IF NOT EXISTS printing_image_id INTEGER REFERENCES sales_item_images(id) ON DELETE SET NULL;
+    -- Al guardar el personalizado en inventario, la imagen queda también en la ficha del producto.
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS printing_image_id INTEGER REFERENCES sales_item_images(id) ON DELETE SET NULL;
   `);
 
   // Cliente y número de orden de pedido asociados a una hoja de movimiento.

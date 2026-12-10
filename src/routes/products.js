@@ -6,6 +6,7 @@ import { buildTemplateWorkbook, buildExportWorkbook, importFromBuffer, MAX_IMPOR
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { getColorHexMap } from '../colorPalette.js';
+import { imageIdOrNull } from '../orderImages.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
@@ -17,7 +18,19 @@ const PRINTING_SIDES = ['anverso', 'reverso', 'anverso_reverso'];
 const FUELLE_TYPES = ['lateral', 'fondo', 'superior_fondo'];
 
 function getProductOr404(id) {
-  return db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+  return db.prepare(`
+    SELECT p.*, img.filename AS printing_image_name
+    FROM products p
+    LEFT JOIN sales_item_images img ON img.id = p.printing_image_id
+    WHERE p.id = ?
+  `).get(id);
+}
+
+// Imagen de referencia de impresión (subida desde la orden de pedido): solo se enlaza si existe.
+async function existingImageId(id) {
+  if (!id) return null;
+  const image = await db.prepare('SELECT id FROM sales_item_images WHERE id = ?').get(id);
+  return image ? image.id : null;
 }
 
 async function getCategoryOptions() {
@@ -291,6 +304,7 @@ function parseProductExtras(body) {
     printing_side: null,
     printing_reference: null,
     printing_colors: null,
+    printing_image_id: null,
     printingColorNames: [],
     has_fuelle: hasFuelle ? 1 : 0,
     fuelle_type: null,
@@ -327,6 +341,7 @@ function parseProductExtras(body) {
     extras.printing_type = body.printing_type;
     extras.printing_side = body.printing_side;
     extras.printing_reference = body.printing_reference?.trim() || null;
+    extras.printing_image_id = imageIdOrNull(body.printing_image_id);
     extras.printing_colors = colorsCount;
     extras.printingColorNames = printingColorNames;
   }
@@ -389,8 +404,12 @@ router.get('/new', requireProductPermission('agregar'), asyncHandler(async (req,
       printing_type: q.printing_type || null,
       printing_side: q.printing_side || null,
       printing_reference: q.printing_reference || '',
-      printing_colors: q.printing_colors || null
+      printing_colors: q.printing_colors || null,
+      printing_image_id: q.has_printing === '1' ? await existingImageId(imageIdOrNull(q.printing_image_id)) : null
     };
+    if (product.printing_image_id) {
+      product.printing_image_name = (await db.prepare('SELECT filename FROM sales_item_images WHERE id = ?').get(product.printing_image_id))?.filename || '';
+    }
     printingColors = q.printing_colors_prefill ? String(q.printing_colors_prefill).split(',').filter(Boolean) : [];
   }
 
@@ -435,9 +454,9 @@ router.post('/', requireProductPermission('agregar'), asyncHandler(async (req, r
         width, length, thickness, color,
         has_printing, printing_type, printing_side, printing_reference, printing_colors,
         has_fuelle, fuelle_type, fuelle_measure_1, fuelle_measure_2,
-        spec_code, spec_brand, spec_family, spec_presentation
+        spec_code, spec_brand, spec_family, spec_presentation, printing_image_id
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING id
     `).run(
       sku.trim(),
@@ -463,7 +482,8 @@ router.post('/', requireProductPermission('agregar'), asyncHandler(async (req, r
       extras.spec_code,
       extras.spec_brand,
       extras.spec_family,
-      extras.spec_presentation
+      extras.spec_presentation,
+      await existingImageId(extras.printing_image_id)
     );
     productId = info.lastInsertRowid;
   } catch (err) {
@@ -615,7 +635,7 @@ router.post('/:id', requireProductPermission('modificar'), asyncHandler(async (r
           width = ?, length = ?, thickness = ?, color = ?,
           has_printing = ?, printing_type = ?, printing_side = ?, printing_reference = ?, printing_colors = ?,
           has_fuelle = ?, fuelle_type = ?, fuelle_measure_1 = ?, fuelle_measure_2 = ?,
-          spec_code = ?, spec_brand = ?, spec_family = ?, spec_presentation = ?
+          spec_code = ?, spec_brand = ?, spec_family = ?, spec_presentation = ?, printing_image_id = ?
       WHERE id = ?
     `).run(
       sku.trim(),
@@ -641,6 +661,7 @@ router.post('/:id', requireProductPermission('modificar'), asyncHandler(async (r
       extras.spec_brand,
       extras.spec_family,
       extras.spec_presentation,
+      await existingImageId(extras.printing_image_id),
       req.params.id
     );
   } catch (err) {

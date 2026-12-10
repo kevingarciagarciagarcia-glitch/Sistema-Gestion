@@ -49,7 +49,14 @@
           <td><%= it.item_number %></td>
           <td><%= typeLabels[it.type] || it.type %></td>
           <td><%= it.product %></td>
-          <td><%- it.characteristicsDetail || '—' %></td>
+          <td>
+            <%- it.characteristicsDetail || '—' %>
+            <% if (it.has_printing && it.printing_image_id) { %>
+              <a href="/pedidos/imagenes/<%= it.printing_image_id %>" target="_blank" rel="noopener" title="Ver imagen de referencia de la impresión" class="printing-image-thumb" data-filename="<%= it.printing_image_name || '' %>">
+                <img src="/pedidos/imagenes/<%= it.printing_image_id %>" alt="Imagen de referencia de la impresión" loading="lazy">
+              </a>
+            <% } %>
+          </td>
           <td><%= it.quantity %></td>
           <td><%= it.qty_per_bundle ?? '—' %></td>
           <td><%= it.qty_per_package ?? '—' %></td>
@@ -69,6 +76,8 @@
 </div>
 
 <style>
+  .printing-image-thumb { display: inline-block; margin-top: 0.4rem; }
+  .printing-image-thumb img { max-width: 110px; max-height: 110px; object-fit: contain; border: 1px solid var(--border, #e2e8f0); border-radius: 6px; background: #fff; display: block; }
   @media print {
     @page { size: A4 portrait; margin: 8mm; }
     html, body { width: 100%; }

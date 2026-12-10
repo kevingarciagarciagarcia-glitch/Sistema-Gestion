@@ -63,18 +63,18 @@ export const MODULES = [
     description: 'Despacho y seguimiento del estado de entrega de las órdenes de pedido.',
     homeUrl: '/logistica',
     windows: [
-      { key: 'logistica', label: 'Despachos', url: '/logistica', actions: ['consultar', 'agregar', 'eliminar'] },
-      { key: 'transportes', label: 'Transporte', url: '/logistica/transportes', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] }
+      { key: 'logistica', label: 'Despachos', url: '/logistica', actions: ['consultar', 'agregar', 'eliminar'] }
     ]
   },
   {
     key: 'personas',
     label: 'Personas',
     icon: '👤',
-    description: 'Registro de clientes, proveedores, empleados y accionistas.',
+    description: 'Registro de clientes, proveedores, empleados, accionistas y transportes.',
     homeUrl: '/personas',
     windows: [
-      { key: 'personas', label: 'Personas', url: '/personas', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] }
+      { key: 'personas', label: 'Personas', url: '/personas', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
+      { key: 'transportes', label: 'Transporte', url: '/personas/transportes', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] }
     ]
   },
   {

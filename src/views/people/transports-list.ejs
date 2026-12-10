@@ -1,16 +1,16 @@
-<%- include('../partials/logistics-header', { currentPage: 'transportes' }) %>
+<%- include('../partials/people-header', { currentPage: 'transportes' }) %>
 
 <h1>Transporte</h1>
 
 <div class="toolbar">
   <div></div>
   <% if (hasPermission('transportes', 'agregar')) { %>
-    <a class="btn" href="/logistica/transportes/new">+ Nuevo transporte</a>
+    <a class="btn" href="/personas/transportes/new">+ Nuevo transporte</a>
   <% } %>
 </div>
 
 <div class="card" style="margin-bottom: 1rem;">
-  <form method="get" action="/logistica/transportes" class="form-grid" style="align-items: end;" id="transport-filters">
+  <form method="get" action="/personas/transportes" class="form-grid" style="align-items: end;" id="transport-filters">
     <div class="field" style="margin-bottom: 0;">
       <label for="filter-transporte">Transporte</label>
       <select id="filter-transporte" name="transporte">
@@ -36,7 +36,7 @@
     <div style="display: flex; gap: 0.5rem;">
       <button class="btn" type="submit">Filtrar</button>
       <% if (search || filters.transporte || filters.destino) { %>
-        <a class="btn secondary" href="/logistica/transportes">Limpiar</a>
+        <a class="btn secondary" href="/personas/transportes">Limpiar</a>
       <% } %>
     </div>
   </form>
@@ -65,9 +65,9 @@
               <td style="max-width: 260px;"><%= t.destinations || '—' %></td>
               <td><% if (t.insured) { %><span class="badge in">Sí</span><% } else { %><span class="badge">No</span><% } %></td>
               <td class="actions-cell">
-                <a class="btn secondary" href="/logistica/transportes/<%= t.id %>">Ver</a>
+                <a class="btn secondary" href="/personas/transportes/<%= t.id %>">Ver</a>
                 <% if (hasPermission('transportes', 'modificar')) { %>
-                  <a class="btn secondary" href="/logistica/transportes/<%= t.id %>/edit">Editar</a>
+                  <a class="btn secondary" href="/personas/transportes/<%= t.id %>/edit">Editar</a>
                 <% } %>
               </td>
             </tr>

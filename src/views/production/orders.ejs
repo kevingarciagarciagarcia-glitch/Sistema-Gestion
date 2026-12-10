@@ -121,7 +121,8 @@
                                 data-processes="<%= JSON.stringify(item.processes.map((p) => ({ label: p.process_label, code: p.order_code, status: p.status, status_label: p.status_label }))) %>"><%- include('../partials/reverse-icon', { size: 28 }) %></button>
                             <% } else if (item.plan_id) { %>
                               <form method="post" action="/produccion/pedidos/<%= order.id %>/items/<%= item.id %>/reversar" style="margin: 0;"
-                                onsubmit="return confirm('¿Reversar la planificación del ítem <%= item.item_number %> del pedido #<%= order.id %>? Se eliminarán sus órdenes de producción y el ítem quedará libre para planificar de nuevo.');">
+                                data-reverse-confirm data-item-number="<%= item.item_number %>" data-order-id="<%= order.id %>" data-item-label="<%= item.product %>"
+                                data-processes="<%= JSON.stringify(item.processes.map((p) => ({ process: p.process, label: p.process_label, code: p.order_code }))) %>">
                                 <button type="submit" class="btn danger rp-btn" data-reverse title="Reversar planificación" aria-label="Reversar planificación"><%- include('../partials/reverse-icon', { size: 28 }) %></button>
                               </form>
                             <% } %>
@@ -140,7 +141,7 @@
   <% } %>
 </div>
 
-<% if (canReverse) { %><%- include('../partials/reverse-blocked-modal') %><% } %>
+<% if (canReverse) { %><%- include('../partials/reverse-blocked-modal') %><%- include('../partials/reverse-confirm-modal') %><% } %>
 
 <script>
   document.querySelectorAll('[data-toggle-items]').forEach((btn) => {

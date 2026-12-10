@@ -1,4 +1,4 @@
-<%- include('../partials/logistics-header', { currentPage: 'transportes' }) %>
+<%- include('../partials/people-header', { currentPage: 'transportes' }) %>
 <%
   const t = transport || {};
   const isEdit = Boolean(t.id);
@@ -14,7 +14,7 @@
 <% if (formError) { %><div class="alert error"><%= formError %></div><% } %>
 
 <div class="card">
-  <form method="post" action="<%= isEdit ? `/logistica/transportes/${t.id}` : '/logistica/transportes' %>" id="transport-form">
+  <form method="post" action="<%= isEdit ? `/personas/transportes/${t.id}` : '/personas/transportes' %>" id="transport-form">
     <p class="muted" style="margin-top: 0;">Todos los campos son obligatorios, excepto el RUC o cédula.</p>
 
     <h2>Datos generales</h2>
@@ -107,7 +107,7 @@
 
     <div style="margin-top: 1.5rem; display: flex; gap: 0.5rem;">
       <button class="btn" type="submit"><%= isEdit ? 'Guardar cambios' : 'Guardar transporte' %></button>
-      <a class="btn secondary" href="<%= isEdit ? `/logistica/transportes/${t.id}` : '/logistica/transportes' %>">Cancelar</a>
+      <a class="btn secondary" href="<%= isEdit ? `/personas/transportes/${t.id}` : '/personas/transportes' %>">Cancelar</a>
     </div>
   </form>
 </div>

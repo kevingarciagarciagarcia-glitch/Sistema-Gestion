@@ -1,18 +1,18 @@
-<%- include('../partials/logistics-header', { currentPage: 'transportes' }) %>
+<%- include('../partials/people-header', { currentPage: 'transportes' }) %>
 <% const t = transport; const money = (n) => Number(n).toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); %>
 
 <div class="toolbar">
   <h1 style="margin: 0;"><%= t.code %> · <%= t.name %></h1>
   <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
     <% if (hasPermission('transportes', 'modificar')) { %>
-      <a class="btn" href="/logistica/transportes/<%= t.id %>/edit">Editar</a>
+      <a class="btn" href="/personas/transportes/<%= t.id %>/edit">Editar</a>
     <% } %>
     <% if (hasPermission('transportes', 'eliminar')) { %>
-      <form class="inline" method="post" action="/logistica/transportes/<%= t.id %>/delete" onsubmit="return confirm('¿Eliminar el transporte <%= t.code %>?');">
+      <form class="inline" method="post" action="/personas/transportes/<%= t.id %>/delete" onsubmit="return confirm('¿Eliminar el transporte <%= t.code %>?');">
         <button class="btn danger" type="submit">Eliminar</button>
       </form>
     <% } %>
-    <a class="btn secondary" href="/logistica/transportes">Volver</a>
+    <a class="btn secondary" href="/personas/transportes">Volver</a>
   </div>
 </div>
 

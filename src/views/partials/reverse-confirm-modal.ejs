@@ -1,0 +1,200 @@
+<%#
+  Ventana emergente para confirmar «Reversar planificación» (botón RP).
+  Se abre al enviar un formulario con data-reverse-confirm; lee del formulario:
+    data-item-number → 3
+    data-order-id    → 92
+    data-item-label  → «Funda 40x60»
+    data-processes   → JSON [{ process, label, code }]
+  «Sí, reversar» envía el formulario; Cancelar, Esc o clic fuera lo cierran sin hacer nada.
+%>
+<div class="rpc-overlay" id="rp-confirm-modal" hidden>
+  <div class="rpc-modal" role="alertdialog" aria-modal="true" aria-labelledby="rpc-title" aria-describedby="rpc-text">
+    <button type="button" class="rpc-close" data-rpc-cancel aria-label="Cerrar">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+
+    <div class="rpc-hero" aria-hidden="true">
+      <div class="rpc-hero-icon"><%- include('reverse-icon', { size: 46 }) %></div>
+    </div>
+
+    <h2 id="rpc-title">¿Reversar la planificación?</h2>
+    <p id="rpc-text" class="rpc-text">
+      Ítem <strong data-rpc-item-number></strong> del pedido <strong data-rpc-order></strong>
+    </p>
+    <div class="rpc-product" data-rpc-product>
+      <span aria-hidden="true">📦</span><span data-rpc-product-name></span>
+    </div>
+
+    <div class="rpc-section" data-rpc-section>
+      <div class="rpc-section-title">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></svg>
+        Se eliminarán sus órdenes de producción
+      </div>
+      <ul class="rpc-list" data-rpc-list></ul>
+    </div>
+
+    <ul class="rpc-notes">
+      <li class="ok"><span aria-hidden="true">✅</span><span>El ítem quedará <strong>libre para planificar de nuevo</strong>.</span></li>
+      <li class="warn"><span aria-hidden="true">⚠️</span><span>Los códigos eliminados no se vuelven a usar.</span></li>
+    </ul>
+
+    <div class="rpc-actions">
+      <button type="button" class="btn secondary rpc-cancel" data-rpc-cancel>Cancelar</button>
+      <button type="button" class="btn danger rpc-accept" data-rpc-accept>
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+        <span data-rpc-accept-text>Sí, reversar</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .rpc-overlay {
+    position: fixed; inset: 0; z-index: 210; display: flex; align-items: center; justify-content: center;
+    background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(3px); padding: 1rem;
+    animation: rpc-fade 0.15s ease-out;
+  }
+  .rpc-overlay[hidden] { display: none; }
+  .rpc-modal {
+    position: relative; width: min(460px, 100%); max-height: calc(100vh - 2rem); overflow: auto;
+    background: var(--card, #fff); border-radius: 16px; text-align: center;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); animation: rpc-pop 0.18s ease-out; cursor: default;
+  }
+  .rpc-close {
+    position: absolute; top: 0.7rem; right: 0.7rem; width: 30px; height: 30px; display: inline-flex;
+    align-items: center; justify-content: center; border: none; border-radius: 8px; background: rgba(255, 255, 255, 0.7);
+    color: #64748b; cursor: pointer;
+  }
+  .rpc-close:hover { background: #fee2e2; color: #b91c1c; }
+  .rpc-hero {
+    padding: 1.6rem 1rem 0.9rem;
+    background: linear-gradient(180deg, #fff1f2 0%, #fff7ed 70%, rgba(255, 255, 255, 0) 100%);
+  }
+  .rpc-hero-icon {
+    width: 78px; height: 78px; margin: 0 auto; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: #fff; box-shadow: 0 0 0 8px #fee2e2, 0 0 0 16px rgba(254, 226, 226, 0.45), 0 8px 18px rgba(220, 38, 38, 0.18);
+  }
+  .rpc-hero-icon .reverse-icon { animation: rpc-spin 1.2s ease-in-out 0.15s 1; }
+  .rpc-modal h2 { margin: 0.4rem 1.25rem 0.2rem; font-size: 1.3rem; }
+  .rpc-text { margin: 0 1.25rem 0.6rem; color: #475569; font-size: 0.95rem; }
+  .rpc-text strong { color: #0f172a; }
+  .rpc-product {
+    display: inline-flex; align-items: center; gap: 0.4rem; max-width: calc(100% - 2.5rem); margin: 0 auto 0.9rem;
+    padding: 0.3rem 0.75rem; border-radius: 999px; background: #f1f5f9; color: #334155; font-size: 0.85rem;
+  }
+  .rpc-product [data-rpc-product-name] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rpc-product[hidden], .rpc-section[hidden] { display: none; }
+  .rpc-section { margin: 0 1.25rem 0.8rem; text-align: left; border: 1px solid #fecaca; border-radius: 12px; overflow: hidden; }
+  .rpc-section-title {
+    display: flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.8rem; background: #fef2f2; color: #b91c1c;
+    font-size: 0.82rem; font-weight: 600;
+  }
+  .rpc-list { list-style: none; margin: 0; padding: 0; }
+  .rpc-list li { display: flex; align-items: center; gap: 0.65rem; padding: 0.55rem 0.8rem; font-size: 0.9rem; }
+  .rpc-list li + li { border-top: 1px solid #fee2e2; }
+  .rpc-proc-icon {
+    width: 30px; height: 30px; flex: none; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1rem;
+  }
+  .rpc-proc-icon.extrusion { background: #e0f2fe; }
+  .rpc-proc-icon.impresion { background: #fae8ff; }
+  .rpc-proc-icon.sellado { background: #fef3c7; }
+  .rpc-proc-name { flex: 1; font-weight: 600; color: #1e293b; }
+  .rpc-proc-code {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.78rem; color: #991b1b;
+    background: #fff1f2; border: 1px dashed #fca5a5; border-radius: 6px; padding: 0.1rem 0.45rem; text-decoration: line-through;
+  }
+  .rpc-notes { list-style: none; margin: 0 1.25rem 1.1rem; padding: 0; text-align: left; display: grid; gap: 0.4rem; }
+  .rpc-notes li { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.85rem; border-radius: 9px; padding: 0.5rem 0.7rem; }
+  .rpc-notes li.ok { background: #f0fdf4; color: #166534; }
+  .rpc-notes li.warn { background: #fffbeb; color: #92400e; }
+  .rpc-actions { display: flex; gap: 0.6rem; padding: 0.9rem 1.25rem 1.2rem; border-top: 1px solid var(--border, #e2e8f0); }
+  .rpc-actions .btn { flex: 1; justify-content: center; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1rem; }
+  .rpc-actions .rpc-accept { background: #dc2626; border-color: #dc2626; color: #fff; font-weight: 600; box-shadow: 0 4px 12px rgba(220, 38, 38, 0.28); }
+  .rpc-actions .rpc-accept:hover { background: #b91c1c; border-color: #b91c1c; }
+  .rpc-accept[disabled] { opacity: 0.7; cursor: wait; }
+  @keyframes rpc-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes rpc-pop { from { transform: translateY(8px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes rpc-spin { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
+  @media print { .rpc-overlay { display: none !important; } }
+</style>
+
+<script>
+  (function () {
+    const modal = document.getElementById('rp-confirm-modal');
+    if (!modal) return;
+    const list = modal.querySelector('[data-rpc-list]');
+    const section = modal.querySelector('[data-rpc-section]');
+    const product = modal.querySelector('[data-rpc-product]');
+    const acceptButton = modal.querySelector('[data-rpc-accept]');
+    const acceptText = modal.querySelector('[data-rpc-accept-text]');
+    const ICONS = { extrusion: '🏭', impresion: '🖨️', sellado: '✂️' };
+    let currentForm = null;
+    let lastFocus = null;
+
+    function open(form) {
+      currentForm = form;
+      lastFocus = document.activeElement;
+      modal.querySelector('[data-rpc-item-number]').textContent = form.dataset.itemNumber || '';
+      modal.querySelector('[data-rpc-order]').textContent = `#${form.dataset.orderId || ''}`;
+      modal.querySelector('[data-rpc-product-name]').textContent = form.dataset.itemLabel || '';
+      product.hidden = !form.dataset.itemLabel;
+
+      let processes = [];
+      try { processes = JSON.parse(form.dataset.processes || '[]'); } catch (e) { processes = []; }
+      list.innerHTML = '';
+      processes.forEach((p) => {
+        const li = document.createElement('li');
+        const icon = document.createElement('span');
+        icon.className = `rpc-proc-icon ${p.process || ''}`;
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = ICONS[p.process] || '⚙️';
+        const name = document.createElement('span');
+        name.className = 'rpc-proc-name';
+        name.textContent = p.label || p.process || '';
+        li.append(icon, name);
+        if (p.code) {
+          const code = document.createElement('span');
+          code.className = 'rpc-proc-code';
+          code.textContent = p.code;
+          li.appendChild(code);
+        }
+        list.appendChild(li);
+      });
+      section.hidden = processes.length === 0;
+
+      acceptButton.disabled = false;
+      acceptText.textContent = 'Sí, reversar';
+      modal.hidden = false;
+      modal.querySelector('.rpc-cancel').focus();
+    }
+
+    function close() {
+      if (modal.hidden) return;
+      modal.hidden = true;
+      currentForm = null;
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+    }
+
+    document.addEventListener('submit', (e) => {
+      const form = e.target.closest && e.target.closest('form[data-reverse-confirm]');
+      if (!form) return;
+      e.preventDefault();
+      e.stopPropagation();
+      open(form);
+    }, true);
+
+    acceptButton.addEventListener('click', () => {
+      if (!currentForm) return;
+      acceptButton.disabled = true;
+      acceptText.textContent = 'Reversando…';
+      HTMLFormElement.prototype.submit.call(currentForm);
+    });
+
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal || e.target.closest('[data-rpc-cancel]')) close();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (!modal.hidden && e.key === 'Escape') { e.stopPropagation(); close(); }
+    }, true);
+  })();
+</script>

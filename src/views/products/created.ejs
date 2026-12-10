@@ -24,7 +24,9 @@
       printing_side: <%- JSON.stringify(product.printing_side) %>,
       printing_colors: <%- JSON.stringify(product.printing_colors) %>,
       printing_colors_text: <%- JSON.stringify(printingColorsText) %>,
-      printing_reference: <%- JSON.stringify(product.printing_reference) %>
+      printing_reference: <%- JSON.stringify(product.printing_reference) %>,
+      printing_image_id: <%- JSON.stringify(product.printing_image_id ?? null) %>,
+      printing_image_name: <%- JSON.stringify(product.printing_image_name ?? null) %>
     }, window.location.origin);
   </script>
   <p style="font-family: system-ui, sans-serif; padding: 2rem; text-align: center; color: #16a34a;">Producto creado correctamente.</p>

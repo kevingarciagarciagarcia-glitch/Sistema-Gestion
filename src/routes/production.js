@@ -353,10 +353,11 @@ router.get('/pedidos/:orderId/detalle', requirePermission('detalle_planificacion
 
   const items = await db.prepare(`
     SELECT soi.*, plan.id AS plan_id, plan.created_at AS planned_at,
-      COALESCE(u.full_name, u.username) AS planned_by
+      COALESCE(u.full_name, u.username) AS planned_by, img.filename AS printing_image_name
     FROM sales_order_items soi
     LEFT JOIN production_item_plans plan ON plan.sales_order_item_id = soi.id
     LEFT JOIN users u ON u.id = plan.created_by
+    LEFT JOIN sales_item_images img ON img.id = soi.printing_image_id
     WHERE soi.order_id = ?
     ORDER BY soi.item_number
   `).all(order.id);
