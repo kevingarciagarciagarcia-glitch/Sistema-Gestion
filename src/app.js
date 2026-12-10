@@ -31,6 +31,8 @@ import peopleRouter from './routes/people.js';
 import productionRouter from './routes/production.js';
 import machinesRouter from './routes/machines.js';
 import planBoardRouter from './routes/plan-board.js';
+import planShiftsRouter from './routes/plan-shifts.js';
+import shiftSettingsRouter from './routes/shift-settings.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -78,7 +80,9 @@ app.use('/administracion/empresa', requireAuth, adminCompanyRouter);
 app.use('/pedidos/vendedores', requireAuth, sellersRouter);
 app.use('/pedidos', requireAuth, ordersRouter);
 app.use('/produccion/maquinas', requireAuth, machinesRouter);
+app.use('/produccion/planificar/turnos', requireAuth, planShiftsRouter);
 app.use('/produccion/planificar', requireAuth, planBoardRouter);
+app.use('/produccion/configuracion/turnos', requireAuth, shiftSettingsRouter);
 app.use('/produccion', requireAuth, productionRouter);
 // Transporte se movió de Logística a Personas; la dirección anterior redirige a la nueva.
 app.use('/logistica/transportes', (req, res) => {

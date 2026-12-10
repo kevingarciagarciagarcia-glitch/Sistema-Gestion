@@ -1,4 +1,5 @@
 <%- include('../partials/production-header', { currentPage: 'plan-board' }) %>
+<%- include('../partials/plan-tabs', { active: 'machine' }) %>
 
 <div class="pb-head">
   <div>
@@ -171,6 +172,7 @@
   .pb-table tr[hidden] { display: none; }
   .pb-table input { width: auto; accent-color: var(--mc); }
   .pb-late { color: #b91c1c; font-weight: 700; }
+  .pb-shift-chip { background: #eef2ff; color: #4338ca; border-radius: 999px; padding: 0 0.45rem; font-weight: 700; }
   .pb-order-n { display: inline-block; min-width: 1.6rem; font-size: 0.75rem; font-weight: 800; color: var(--mc); }
 
   .pb-toast { position: fixed; right: 1.2rem; bottom: 1.2rem; z-index: 500; background: #0f172a; color: #fff; padding: 0.7rem 1rem; border-radius: 12px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.3); max-width: 420px; font-size: 0.9rem; }
@@ -234,6 +236,7 @@
       else if (o.quantity != null) parts.push(`<span><b>${fmt(o.quantity)}</b> unid.</span>`);
       if (o.measure) parts.push(`<span>📐 ${esc(o.measure)}</span>`);
       if (o.delivery_date) parts.push(`<span class="${o.delivery_date < today ? 'pb-late' : ''}">📅 ${esc(o.delivery_date)}</span>`);
+      if (o.next_shift) parts.push(`<span class="pb-shift-chip" title="Próximo turno planificado">🕒 ${esc(o.next_shift.label)}${o.next_shift.more ? ` +${o.next_shift.more}` : ''}</span>`);
       return parts.join('');
     }
     function codeLink(o) {

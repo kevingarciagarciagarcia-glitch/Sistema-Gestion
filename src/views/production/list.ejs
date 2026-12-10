@@ -26,7 +26,7 @@
     <div style="overflow-x: auto;">
       <table>
         <thead>
-          <tr><th>Proceso</th><th>N° Orden</th><th>N° Pedido</th><th>Ítem / Cliente</th><th>Producto</th><th>Entrega máx.</th><th>Estado</th><th>Máquina</th><th></th></tr>
+          <tr><th>Proceso</th><th>N° Orden</th><th>N° Pedido</th><th>Ítem / Cliente</th><th>Producto</th><th>Entrega máx.</th><th>Estado</th><th>Máquina</th><th>Turno</th><th></th></tr>
         </thead>
         <tbody>
           <% orders.forEach((order) => { %>
@@ -39,6 +39,7 @@
               <td><%= order.delivery_date || '—' %></td>
               <td><span class="badge" style="background: <%= STATUS_COLORS[order.status] %>1a; color: <%= STATUS_COLORS[order.status] %>;"><%= order.status_label %></span></td>
               <td style="white-space: nowrap;"><%= order.machine_slot || '—' %></td>
+              <td style="white-space: nowrap;" title="Próximo turno planificado"><%= order.next_shift || '—' %></td>
               <td class="actions-cell"><a class="btn secondary" href="/produccion/ordenes/<%= order.production_id %>">Abrir</a></td>
             </tr>
           <% }) %>

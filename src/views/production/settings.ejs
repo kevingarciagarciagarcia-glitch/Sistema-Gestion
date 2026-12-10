@@ -74,6 +74,117 @@
   <% } %>
 </div>
 
+<div class="card" id="turnos" style="margin-top: 1rem;">
+  <h2 style="margin-top: 0;">Turnos de trabajo</h2>
+  <p class="muted" style="margin-top: 0;">
+    Se usan en Planificar producción › Por turno. Si la hora de fin es menor o igual a la de inicio, el turno termina al día siguiente.
+    La capacidad del turno es su duración menos el descanso. Un turno inactivo deja de aparecer en la grilla, pero conserva su historial.
+  </p>
+  <% shiftWarnings.forEach((w) => { %><div class="alert error">⚠ <%= w %></div><% }) %>
+  <div class="shift-list">
+    <% shifts.forEach((s) => { %>
+      <div class="shift-form" style="--sc: <%= s.color %>;">
+      <form method="post" action="/produccion/configuracion/turnos/<%= s.id %>" id="shift-edit-<%= s.id %>">
+        <div class="shift-title">
+          <span class="shift-dot"></span>
+          <strong>Turno <%= s.name %></strong>
+          <span class="muted"><%= s.start_time %>–<%= s.end_time %><%= s.crosses ? ' (día siguiente)' : '' %> · capacidad <%= Math.floor(s.capacity / 60) %> h<%= s.capacity % 60 ? ' ' + (s.capacity % 60) + ' min' : '' %></span>
+          <% if (!s.active) { %><span class="shift-off">Inactivo</span><% } %>
+        </div>
+        <div class="shift-fields">
+          <div class="field"><label>Nombre</label><input name="name" value="<%= s.name %>" maxlength="40" required <%= dis %>></div>
+          <div class="field"><label>Código</label><input name="code" value="<%= s.code %>" maxlength="3" required style="width: 70px;" <%= dis %>></div>
+          <div class="field"><label>Inicio</label><input type="time" name="start_time" value="<%= s.start_time %>" required <%= dis %>></div>
+          <div class="field"><label>Fin</label><input type="time" name="end_time" value="<%= s.end_time %>" required <%= dis %>></div>
+          <div class="field"><label>Descanso (min)</label><input type="number" name="break_minutes" value="<%= s.break_minutes %>" min="0" step="1" style="width: 90px;" <%= dis %>></div>
+          <div class="field"><label>Color</label><input type="color" name="color" value="<%= s.color %>" style="width: 56px; padding: 2px;" <%= dis %>></div>
+        </div>
+        <div class="shift-days">
+          <% weekdays.forEach((d) => { %>
+            <label><input type="checkbox" name="weekdays" value="<%= d.n %>" <%= s.weekdays.includes(d.n) ? 'checked' : '' %> <%= dis %>> <%= d.short %></label>
+          <% }) %>
+          <label class="shift-active"><input type="checkbox" name="active" value="1" <%= s.active ? 'checked' : '' %> <%= dis %>> Activo</label>
+          <input type="hidden" name="active" value="0">
+        </div>
+      </form>
+        <% if (canModify) { %>
+          <div class="shift-actions">
+            <button class="btn" type="submit" form="shift-edit-<%= s.id %>">Guardar turno</button>
+            <form class="inline" method="post" action="/produccion/configuracion/turnos/<%= s.id %>/delete" data-confirm="¿Eliminar el turno «<%= s.name %>»? Solo se puede si nunca se usó en la planificación.">
+              <button class="btn danger" type="submit">Eliminar</button>
+            </form>
+          </div>
+        <% } %>
+      </div>
+    <% }) %>
+  </div>
+
+  <% if (canModify) { %>
+    <details class="shift-new">
+      <summary>＋ Agregar turno</summary>
+      <form method="post" action="/produccion/configuracion/turnos" class="shift-form" style="--sc: #0ea5e9;">
+        <div class="shift-fields">
+          <div class="field"><label>Nombre</label><input name="name" maxlength="40" required placeholder="Ej.: Tarde"></div>
+          <div class="field"><label>Código</label><input name="code" maxlength="3" required style="width: 70px;" placeholder="T"></div>
+          <div class="field"><label>Inicio</label><input type="time" name="start_time" required></div>
+          <div class="field"><label>Fin</label><input type="time" name="end_time" required></div>
+          <div class="field"><label>Descanso (min)</label><input type="number" name="break_minutes" value="30" min="0" step="1" style="width: 90px;"></div>
+          <div class="field"><label>Color</label><input type="color" name="color" value="#0ea5e9" style="width: 56px; padding: 2px;"></div>
+        </div>
+        <div class="shift-days">
+          <% weekdays.forEach((d) => { %>
+            <label><input type="checkbox" name="weekdays" value="<%= d.n %>" <%= d.n <= 6 ? 'checked' : '' %>> <%= d.short %></label>
+          <% }) %>
+        </div>
+        <div class="shift-actions"><button class="btn" type="submit">Agregar turno</button></div>
+      </form>
+    </details>
+  <% } %>
+
+  <h3 style="margin: 1.4rem 0 0.3rem;">Parámetros para estimar el tiempo</h3>
+  <p class="muted" style="margin-top: 0;">
+    Tiempo = cantidad ÷ (capacidad de la máquina × eficiencia) + preparación al empezar cada orden. La capacidad sale de Conf. de Máquinas:
+    extrusora en kg/h, impresora en m/min y selladora en golpes/min (1 golpe = 1 funda). En la impresora los kg se pasan a metros con el ancho
+    del rollo y el fuelle lateral (pulgadas), el espesor (milésimas) de la orden de extrusión, la densidad y las caras de la película.
+  </p>
+  <form method="post" action="/produccion/configuracion/turnos/parametros">
+    <div style="overflow-x: auto;">
+      <table style="max-width: 760px;">
+        <thead><tr><th>Máquina</th><th>Preparación (min)</th><th>Eficiencia (%)</th><th>Densidad (kg/m³)</th><th>Caras</th></tr></thead>
+        <tbody>
+          <% paramTypes.forEach((t) => { const p = shiftParams[t.key]; %>
+            <tr>
+              <td><strong style="color: <%= t.color %>;"><%= t.plural %></strong></td>
+              <td><input type="number" name="<%= t.key %>_setup_minutes" value="<%= p.setup_minutes %>" min="0" max="600" step="1" required style="width: 100px;" <%= dis %>></td>
+              <td><input type="number" name="<%= t.key %>_efficiency" value="<%= p.efficiency %>" min="1" max="100" step="any" required style="width: 100px;" <%= dis %>></td>
+              <td><% if (p.density !== undefined) { %><input type="number" name="<%= t.key %>_density" value="<%= p.density %>" min="100" max="3000" step="any" required style="width: 100px;" <%= dis %>><% } else { %>—<% } %></td>
+              <td><% if (p.faces !== undefined) { %><select name="<%= t.key %>_faces" style="width: auto;" <%= dis %>><option value="2" <%= p.faces === 2 ? 'selected' : '' %>>2 (manga)</option><option value="1" <%= p.faces === 1 ? 'selected' : '' %>>1 (lámina)</option></select><% } else { %>—<% } %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+    <% if (canModify) { %><button class="btn" type="submit" style="margin-top: 0.8rem;">Guardar parámetros</button><% } %>
+  </form>
+</div>
+
+<style>
+  .shift-list { display: flex; flex-direction: column; gap: 0.7rem; }
+  .shift-form { border: 1px solid var(--border, #e2e8f0); border-left: 6px solid var(--sc); border-radius: 12px; padding: 0.7rem 0.9rem; background: linear-gradient(90deg, color-mix(in srgb, var(--sc) 8%, #fff), #fff 60%); }
+  .shift-title { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.4rem; }
+  .shift-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--sc); }
+  .shift-off { font-size: 0.75rem; font-weight: 700; background: #e2e8f0; color: #475569; border-radius: 999px; padding: 0.05rem 0.5rem; }
+  .shift-fields { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-end; }
+  .shift-fields .field { margin: 0; }
+  .shift-days { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.5rem; align-items: center; }
+  .shift-days label { display: inline-flex; gap: 0.25rem; align-items: center; font-weight: 600; font-size: 0.88rem; }
+  .shift-days input { width: auto; }
+  .shift-active { margin-left: 0.8rem; padding-left: 0.8rem; border-left: 1px solid var(--border, #e2e8f0); }
+  .shift-actions { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
+  .shift-new { margin-top: 0.8rem; }
+  .shift-new summary { cursor: pointer; font-weight: 700; color: #2563eb; margin-bottom: 0.5rem; }
+</style>
+
 <script>
   // Vista previa del próximo código mientras se escribe.
   document.querySelectorAll('[data-code-row]').forEach((row) => {

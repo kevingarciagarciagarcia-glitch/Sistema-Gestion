@@ -4,12 +4,13 @@ import db from '../db/index.js';
 import { hasPermission, requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
-import { MACHINE_TYPES, machineCode, machineType } from '../production/machineSpecs.js';
+import { MACHINE_TYPES, machineCode } from '../production/machineSpecs.js';
 import {
-  AREA_BY_MACHINE_TYPE, OPERATIONAL_KEYS, OPERATIONAL_STATUSES, PROCESS_BY_MACHINE_TYPE, STATUS_LABELS, cleanIds
+  OPERATIONAL_KEYS, OPERATIONAL_STATUSES, PROCESS_BY_MACHINE_TYPE, STATUS_LABELS, cleanIds
 } from '../production/dispatch.js';
+import { nextShiftsByOrder } from '../production/shiftStore.js';
 import {
-  DispatchError, ORDER_SUMMARY_SELECT, completeActive, orderCard, removeOrder, reassignOrder,
+  DispatchError, ORDER_SUMMARY_SELECT, completeActive, machineHeader, orderCard, removeOrder, reassignOrder,
   reorderQueue, scheduleOrders, setOperationalStatus
 } from '../production/dispatchStore.js';
 
@@ -17,16 +18,6 @@ const router = Router();
 router.use(express.json({ limit: '50kb' }));
 
 const PROCESS_LABELS = { extrusion: 'Extrusión', impresion: 'Impresión', sellado: 'Sellado' };
-
-function machineHeader(m) {
-  const type = machineType(m.type);
-  return {
-    id: m.id, type: m.type, number: m.number, code: machineCode(m.type, m.number), name: m.name || '',
-    typeLabel: type?.label || m.type, color: type?.color || '#334155', soft: type?.soft || '#f1f5f9',
-    process: PROCESS_BY_MACHINE_TYPE[m.type] || null, area: AREA_BY_MACHINE_TYPE[m.type] || '',
-    operational_status: m.operational_status || 'en_marcha'
-  };
-}
 
 // Máquinas con su OP activa (dentro) y su cola (debajo). ids vacío = todas.
 async function boardData(ids) {
@@ -39,11 +30,12 @@ async function boardData(ids) {
     WHERE ma.machine_id = ANY(?)
     ORDER BY ma.machine_id, ma.queue_position
   `).all(machineIds) : [];
+  const shiftsByOrder = await nextShiftsByOrder(db, rows.map((r) => r.production_order_id));
   const typeOrder = Object.fromEntries(MACHINE_TYPES.map((t, i) => [t.key, i]));
   return machines
     .sort((a, b) => (typeOrder[a.type] ?? 99) - (typeOrder[b.type] ?? 99) || a.number - b.number)
     .map((m) => {
-      const mine = rows.filter((r) => r.machine_id === m.id).map(orderCard);
+      const mine = rows.filter((r) => r.machine_id === m.id).map((r) => ({ ...orderCard(r), next_shift: shiftsByOrder[r.production_order_id] || null }));
       return { ...machineHeader(m), active_order: mine.find((o) => o.position === 0) || null, queue: mine.filter((o) => o.position > 0) };
     });
 }
@@ -64,6 +56,7 @@ router.get('/', requirePermission('planificar_produccion', 'consultar'), asyncHa
     processLabels: PROCESS_LABELS,
     statusLabels: STATUS_LABELS,
     canModify: hasPermission(req.user, 'planificar_produccion', 'modificar'),
+    canSeeShifts: hasPermission(req.user, 'planificar_turnos', 'consultar'),
     canSeeMachines: hasPermission(req.user, 'maquinas', 'consultar'),
     canOpenOrders: hasPermission(req.user, 'ordenes_produccion', 'consultar')
   });

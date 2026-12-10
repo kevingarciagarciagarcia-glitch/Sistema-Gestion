@@ -53,7 +53,8 @@ export const MODULES = [
       { key: 'detalle_planificacion', label: 'Detalle de pedidos planificados', url: '/produccion/pedidos', actions: ['consultar'] },
       { key: 'reversar_planificacion', label: 'Reversar planificación', url: '/produccion/pedidos', actions: ['eliminar'] },
       { key: 'codigos_arte', label: 'Artes de Impresión', url: '/produccion/codigos-arte', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
-      { key: 'planificar_produccion', label: 'Planificar producción', url: '/produccion/planificar', actions: ['consultar', 'modificar'] },
+      { key: 'planificar_produccion', label: 'Planificar producción › Por máquina', url: '/produccion/planificar', actions: ['consultar', 'modificar'] },
+      { key: 'planificar_turnos', label: 'Planificar producción › Por turno', url: '/produccion/planificar/turnos', actions: ['consultar', 'modificar'] },
       { key: 'maquinas', label: 'Conf. de Máquinas', url: '/produccion/maquinas', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'config_produccion', label: 'Configuración de Producción', url: '/produccion/configuracion', actions: ['consultar', 'modificar'] }
     ]

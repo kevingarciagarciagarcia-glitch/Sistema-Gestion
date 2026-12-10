@@ -92,6 +92,13 @@ router.post('/:id/delete', requirePermission('maquinas', 'eliminar'), asyncHandl
   if (assigned.n > 0) {
     return res.status(400).json({ error: `La máquina tiene ${assigned.n} ${assigned.n === 1 ? 'orden programada' : 'órdenes programadas'} en Planificar producción. Quítalas o reasígnalas antes de eliminarla.` });
   }
+  const shifts = await db.prepare(`
+    SELECT COUNT(*)::int AS n FROM shift_slots ss
+    WHERE ss.machine_id = ? AND (ss.status <> 'abierto' OR EXISTS (SELECT 1 FROM shift_allocations sa WHERE sa.shift_slot_id = ss.id))
+  `).get(current.id);
+  if (shifts.n > 0) {
+    return res.status(400).json({ error: 'La máquina tiene turnos planificados o con historial en Planificar producción › Por turno. No se puede eliminar.' });
+  }
   await db.prepare('DELETE FROM machines WHERE id = ?').run(current.id);
   await logActivity(req, `Eliminó la máquina ${machineCode(current.type, current.number)}`);
   res.json({ ok: true });

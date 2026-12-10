@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hoja de turno <%= machine.code %> · <%= isoDate %> · <%= shift?.name || '' %></title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #0f172a; margin: 0; padding: 1.5rem; font-size: 13px; }
+    .sheet { max-width: 1000px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; border-bottom: 3px solid <%= machine.color %>; padding-bottom: 0.6rem; margin-bottom: 0.8rem; }
+    h1 { margin: 0; font-size: 1.4rem; }
+    .muted { color: #64748b; }
+    .code { display: inline-block; background: <%= machine.color %>; color: #fff; border-radius: 999px; padding: 0.1rem 0.6rem; font-weight: 800; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem 1rem; margin-bottom: 0.8rem; }
+    .grid div { border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.4rem 0.6rem; }
+    .grid b { display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #cbd5e1; padding: 0.45rem; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    td.blank { min-width: 90px; }
+    .notes { margin-top: 0.8rem; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem; min-height: 80px; }
+    .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; margin-top: 2.5rem; text-align: center; }
+    .signs div { border-top: 1px solid #0f172a; padding-top: 0.3rem; }
+    .toolbar { text-align: right; margin-bottom: 0.8rem; }
+    .toolbar button { padding: 0.45rem 1rem; border-radius: 8px; border: 1px solid #0f172a; background: #0f172a; color: #fff; cursor: pointer; font-weight: 700; }
+    @media print { .toolbar { display: none; } body { padding: 0; } }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="toolbar"><button type="button" onclick="window.print()">🖨 Imprimir</button></div>
+    <header>
+      <div>
+        <div class="muted"><%= company?.trade_name || company?.business_name || '' %></div>
+        <h1>Hoja de turno · <span class="code"><%= machine.code %></span></h1>
+        <div class="muted"><%= machine.area %><%= machine.name ? ' · ' + machine.name : '' %></div>
+      </div>
+      <div style="text-align: right;">
+        <div><strong><%= weekdays[(new Date(isoDate + 'T00:00:00Z').getUTCDay() || 7) - 1].label %> <%= isoDate.split('-').reverse().join('/') %></strong></div>
+        <div>Turno <strong><%= shift?.name %></strong> (<%= shift?.start_time %>–<%= shift?.end_time %>)</div>
+        <div class="muted">Estado: <%= slotStatuses[slot.status] %></div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div><b>Operador</b><%= slot.operator_name || '—' %></div>
+      <div><b>Ayudante</b><%= slot.helper_name || '—' %></div>
+      <div><b>Órdenes</b><%= rows.length %></div>
+      <div><b>Tiempo planificado</b><%= Math.floor(rows.reduce((s, r) => s + r.planned_minutes, 0) / 60) %> h <%= rows.reduce((s, r) => s + r.planned_minutes, 0) % 60 %> min</div>
+    </div>
+
+    <table>
+      <thead>
+        <tr><th>#</th><th>Orden</th><th>Pedido / cliente</th><th>Producto</th><th>Medida</th><th>Cantidad del turno</th><th>Tiempo</th><th>Producido</th><th>Observación</th></tr>
+      </thead>
+      <tbody>
+        <% rows.forEach((r) => { %>
+          <tr>
+            <td><strong><%= r.sequence %></strong></td>
+            <td><strong><%= r.card.code || ('OP ' + r.production_order_id) %></strong></td>
+            <td><%= r.card.order || '' %><br><span class="muted"><%= r.card.client || '' %></span></td>
+            <td><%= r.card.product || '' %></td>
+            <td><%= r.card.measure || '—' %></td>
+            <td><%= formatQty(r.planned_qty, r.unit) %></td>
+            <td><%= Math.floor(r.planned_minutes / 60) %> h <%= r.planned_minutes % 60 %> min</td>
+            <td class="blank"><%= r.produced_qty !== null ? formatQty(r.produced_qty, r.unit) : '' %></td>
+            <td class="blank"></td>
+          </tr>
+        <% }) %>
+        <% if (!rows.length) { %><tr><td colspan="9" class="muted">Sin órdenes asignadas.</td></tr><% } %>
+      </tbody>
+    </table>
+
+    <div class="notes"><strong>Novedades / paradas:</strong> <%= slot.notes || '' %></div>
+
+    <div class="signs">
+      <div>Operador</div>
+      <div>Ayudante</div>
+      <div>Supervisor</div>
+    </div>
+  </div>
+</body>
+</html>

@@ -47,6 +47,27 @@
       </div>
     </div>
 
+    <% if (orderShifts.length) { %>
+      <h2>Turnos</h2>
+      <div style="overflow-x: auto; margin-bottom: 1rem;">
+        <table>
+          <thead><tr><th>Fecha</th><th>Turno</th><th>Máquina</th><th>Planificado</th><th>Producido</th><th>Estado del turno</th></tr></thead>
+          <tbody>
+            <% orderShifts.forEach((s) => { %>
+              <tr>
+                <td><%= s.work_date.split('-').reverse().join('/') %></td>
+                <td><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: <%= s.color %>;"></span> <%= s.shift_name %> (<%= s.shift_code %>)</td>
+                <td><%= s.machine %></td>
+                <td><%= formatQty(s.planned_qty, s.unit) %></td>
+                <td><%= s.produced_qty === null ? '—' : formatQty(s.produced_qty, s.unit) %></td>
+                <td><%= { abierto: 'Abierto', en_curso: 'En curso', cerrado: 'Cerrado' }[s.status] %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+
     <% if (order.process === 'extrusion') { %>
       <h2>Datos de Extrusión</h2>
       <div class="form-grid">

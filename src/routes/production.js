@@ -27,6 +27,9 @@ import {
 import { INVENTORY_MESSAGE, isInventoryItem, itemProgress, orderProgress } from '../production/progress.js';
 import { STATUSES, STATUS_LABELS, allowedManualStatuses, hasStarted, machineSlotLabel } from '../production/dispatch.js';
 import { applyManualStatus, detachItemOrders, slotsByOrder } from '../production/dispatchStore.js';
+import { getParams, getShifts, nextShiftsByOrder, shiftsOfOrder } from '../production/shiftStore.js';
+import { DEFAULT_PARAMS, WEEKDAYS, crossesMidnight, formatQty, shiftOverlaps } from '../production/shiftPlan.js';
+import { MACHINE_TYPES } from '../production/machineSpecs.js';
 import { ART_MACHINES, ART_SIDES, MAX_ART_COLORS, MAX_DESIGN_BYTES, parseArtForm } from '../production/artFields.js';
 
 const router = Router();
@@ -214,6 +217,7 @@ async function renderOrderList(req, res, process) {
   `).all(process, process);
 
   const slots = await slotsByOrder(db, orders.map((o) => o.production_id));
+  const nextShifts = await nextShiftsByOrder(db, orders.map((o) => o.production_id));
   orders.forEach((order) => {
     if (order.is_manual) {
       order.client = order.manual_client;
@@ -223,6 +227,8 @@ async function renderOrderList(req, res, process) {
     order.status_label = STATUS_LABELS[order.status];
     const slot = slots[order.production_id];
     order.machine_slot = slot ? machineSlotLabel(slot.machine, slot.position) : null;
+    const next = nextShifts[order.production_id];
+    order.next_shift = next ? `${next.label}${next.more ? ` +${next.more}` : ''}` : null;
   });
 
   res.render('production/list', {
@@ -334,6 +340,14 @@ router.post('/pedidos/:orderId/items/:itemId/reversar', requirePermission('rever
       SELECT id, process, status FROM production_orders WHERE sales_order_item_id = ? ORDER BY sequence FOR UPDATE
     `).all(itemId);
     const started = processes.filter((p) => hasStarted(p.status));
+    // Por turno: si ya se registró producción en algún turno, no se puede reversar.
+    const producedInShift = processes.length ? await tx.prepare(`
+      SELECT 1 FROM shift_allocations WHERE production_order_id = ANY(?) AND produced_qty > 0 LIMIT 1
+    `).get(processes.map((p) => p.id)) : null;
+    if (producedInShift) {
+      await tx.rollback();
+      return errorRedirect(res, back, `Pedido #${orderId}, ítem ${item.item_number}: No se puede reversar, ya tiene producción registrada en un turno.`);
+    }
     if (started.length > 0) {
       await tx.rollback();
       const detail = started.map((p) => `${PROCESS_LABELS[p.process]} (${STATUS_LABELS[p.status]})`).join(', ');
@@ -907,7 +921,10 @@ router.get('/ordenes/:id', requirePermission('ordenes_produccion', 'consultar'),
   });
 
   const slot = (await slotsByOrder(db, [order.production_id]))[order.production_id] || null;
+  const orderShifts = await shiftsOfOrder(db, order.production_id);
   res.render('production/form', {
+    orderShifts,
+    formatQty,
     order,
     rollMeasure,
     recipeLines,
@@ -1071,9 +1088,15 @@ router.get('/configuracion', requirePermission('config_produccion', 'consultar')
     GROUP BY st.id
     ORDER BY st.position, st.id
   `).all();
+  const shifts = await getShifts(db);
   res.render('production/settings', {
     processes,
     sackTypes,
+    shifts: shifts.map((s) => ({ ...s, crosses: crossesMidnight(s) })),
+    shiftWarnings: shiftOverlaps(shifts),
+    shiftParams: await getParams(db),
+    paramTypes: MACHINE_TYPES.filter((t) => DEFAULT_PARAMS[t.key]),
+    weekdays: WEEKDAYS,
     maxSackTypeLength: MAX_SACK_TYPE_LENGTH,
     updatedAt: settings.updated_at,
     canModify: res.locals.hasPermission('config_produccion', 'modificar')

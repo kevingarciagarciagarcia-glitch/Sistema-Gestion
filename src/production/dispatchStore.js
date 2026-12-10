@@ -7,10 +7,21 @@
 //   queue_position ≥ 1  ⇔ status = 'planificado'  (cola 1..n sin huecos)
 //   pendiente / terminada → sin fila en machine_assignments
 
-import { machineCode } from './machineSpecs.js';
-import { PROCESS_BY_MACHINE_TYPE, advance, canAdvance, machineAcceptsProcess, moveInQueue, validReorder } from './dispatch.js';
+import { machineCode, machineType } from './machineSpecs.js';
+import { AREA_BY_MACHINE_TYPE, PROCESS_BY_MACHINE_TYPE, advance, canAdvance, machineAcceptsProcess, moveInQueue, validReorder } from './dispatch.js';
 
 export class DispatchError extends Error {}
+
+// Encabezado de una máquina para los tableros (Por máquina y Por turno).
+export function machineHeader(m) {
+  const type = machineType(m.type);
+  return {
+    id: m.id, type: m.type, number: m.number, code: machineCode(m.type, m.number), name: m.name || '',
+    typeLabel: type?.label || m.type, color: type?.color || '#334155', soft: type?.soft || '#f1f5f9',
+    process: PROCESS_BY_MACHINE_TYPE[m.type] || null, area: AREA_BY_MACHINE_TYPE[m.type] || '',
+    operational_status: m.operational_status || 'en_marcha'
+  };
+}
 const fail = (message) => { throw new DispatchError(message); };
 
 // Datos de una OP para las tarjetas del tablero y la ventana «Programar».
@@ -53,7 +64,7 @@ export function orderCard(row) {
   };
 }
 
-async function lockMachine(tx, machineId) {
+export async function lockMachine(tx, machineId) {
   const machine = await tx.prepare('SELECT * FROM machines WHERE id = ? FOR UPDATE').get(machineId);
   if (!machine) fail('No se encontró la máquina');
   return machine;
@@ -90,7 +101,7 @@ async function writeMachine(tx, machine, activeId, queueIds) {
 }
 
 // Si la máquina está libre y puede avanzar, la primera de la cola entra. Devuelve el id que entró o null.
-async function promoteIfFree(tx, machine) {
+export async function promoteIfFree(tx, machine) {
   const rows = await assignments(tx, machine.id);
   const active = rows.find((r) => r.queue_position === 0);
   const queue = rows.filter((r) => r.queue_position > 0).map((r) => r.production_order_id);
@@ -101,6 +112,29 @@ async function promoteIfFree(tx, machine) {
   const next = advance(queue, machine.operational_status);
   await writeMachine(tx, machine, next.active, next.queue);
   return next.active;
+}
+
+// Por turno: al salir una OP de la máquina (quitar, completar o reasignar) se borran sus
+// asignaciones en turnos todavía «abierto»; lo de turnos en curso o cerrados se conserva.
+export async function clearOpenAllocations(tx, productionOrderId) {
+  const rows = await tx.prepare(`
+    DELETE FROM shift_allocations sa USING shift_slots ss
+    WHERE sa.shift_slot_id = ss.id AND ss.status = 'abierto' AND sa.production_order_id = ?
+    RETURNING sa.shift_slot_id
+  `).all(productionOrderId);
+  await compactSlots(tx, [...new Set(rows.map((r) => r.shift_slot_id))]);
+  return rows.length;
+}
+
+// Secuencias 1..n sin huecos dentro de cada turno de máquina.
+export async function compactSlots(tx, slotIds) {
+  if (!slotIds.length) return;
+  await tx.prepare(`
+    UPDATE shift_allocations sa SET sequence = r.rn
+    FROM (SELECT id, row_number() OVER (PARTITION BY shift_slot_id ORDER BY sequence, id) AS rn
+          FROM shift_allocations WHERE shift_slot_id = ANY(?)) r
+    WHERE sa.id = r.id AND sa.sequence <> r.rn
+  `).run(slotIds);
 }
 
 async function lockOrders(tx, ids) {
@@ -154,6 +188,7 @@ async function finishAssignment(tx, assignment, userId) {
   `).run(assignment.machine_id, assignment.production_order_id, assignment.started_at, userId || null);
   await tx.prepare('DELETE FROM machine_assignments WHERE id = ?').run(assignment.id);
   await tx.prepare(`UPDATE production_orders SET status = 'terminada' WHERE id = ?`).run(assignment.production_order_id);
+  await clearOpenAllocations(tx, assignment.production_order_id);
 }
 
 // Reordenar la cola completa, o mover una OP a una posición (priorizar = posición 1).
@@ -184,6 +219,7 @@ export async function removeOrder(tx, productionOrderId, newStatus = 'pendiente'
   } else {
     await tx.prepare('DELETE FROM machine_assignments WHERE id = ?').run(assignment.id);
     await tx.prepare('UPDATE production_orders SET status = ? WHERE id = ?').run(newStatus, productionOrderId);
+    await clearOpenAllocations(tx, productionOrderId);
   }
   const entered = await promoteIfFree(tx, machine);
   return { machine, entered };
@@ -204,6 +240,7 @@ export async function reassignOrder(tx, productionOrderId, targetMachineId, posi
 
   await tx.prepare('DELETE FROM machine_assignments WHERE id = ?').run(assignment.id);
   await tx.prepare(`UPDATE production_orders SET status = 'planificado' WHERE id = ?`).run(productionOrderId);
+  await clearOpenAllocations(tx, productionOrderId);
   await promoteIfFree(tx, origin);
 
   const rows = await assignments(tx, target.id);

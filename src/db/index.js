@@ -735,6 +735,66 @@ async function initSchema() {
     );
   `);
 
+  // Planificar producción › Por turno (.claude/PlanificacionT.md).
+  await exec(`
+    CREATE TABLE IF NOT EXISTS production_shifts (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      code TEXT NOT NULL UNIQUE,
+      start_time TEXT NOT NULL,               -- HH:MM; si end_time <= start_time termina al día siguiente
+      end_time TEXT NOT NULL,
+      break_minutes INTEGER NOT NULL DEFAULT 0 CHECK (break_minutes >= 0),
+      weekdays INTEGER[] NOT NULL DEFAULT '{1,2,3,4,5,6}',  -- 1 = lunes … 7 = domingo
+      color TEXT NOT NULL DEFAULT '#0ea5e9',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      active BOOLEAN NOT NULL DEFAULT true
+    );
+    INSERT INTO production_shifts (name, code, start_time, end_time, break_minutes, weekdays, color, sort_order)
+    SELECT * FROM (VALUES
+      ('Día', 'D', '07:00', '19:00', 60, '{1,2,3,4,5,6}'::int[], '#f59e0b', 1),
+      ('Noche', 'N', '19:00', '07:00', 60, '{1,2,3,4,5,6}'::int[], '#6366f1', 2)
+    ) AS v WHERE NOT EXISTS (SELECT 1 FROM production_shifts);
+
+    ALTER TABLE production_settings ADD COLUMN IF NOT EXISTS shift_params JSONB NOT NULL DEFAULT '{}';
+
+    CREATE TABLE IF NOT EXISTS shift_slots (
+      id SERIAL PRIMARY KEY,
+      machine_id INTEGER NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+      shift_id INTEGER NOT NULL REFERENCES production_shifts(id) ON DELETE RESTRICT,
+      work_date DATE NOT NULL,                -- fecha en la que inicia el turno
+      operator_id INTEGER REFERENCES people(id) ON DELETE RESTRICT,
+      helper_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+      status TEXT NOT NULL DEFAULT 'abierto' CHECK (status IN ('abierto', 'en_curso', 'cerrado')),
+      downtime_minutes INTEGER NOT NULL DEFAULT 0 CHECK (downtime_minutes >= 0),
+      downtime_reason TEXT,
+      notes TEXT,
+      started_at TIMESTAMPTZ,
+      closed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      closed_at TIMESTAMPTZ,
+      UNIQUE (machine_id, shift_id, work_date),
+      CONSTRAINT shift_slots_helper_check CHECK (helper_id IS NULL OR helper_id <> operator_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS shift_allocations (
+      id SERIAL PRIMARY KEY,
+      shift_slot_id INTEGER NOT NULL REFERENCES shift_slots(id) ON DELETE CASCADE,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id) ON DELETE CASCADE,
+      sequence INTEGER NOT NULL CHECK (sequence >= 1),
+      planned_qty NUMERIC(12,2) NOT NULL CHECK (planned_qty > 0),
+      unit TEXT NOT NULL CHECK (unit IN ('kg', 'millar')),
+      planned_minutes INTEGER NOT NULL CHECK (planned_minutes >= 0),
+      minutes_manual BOOLEAN NOT NULL DEFAULT false,
+      produced_qty NUMERIC(12,2) CHECK (produced_qty >= 0),
+      assigned_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      assigned_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (shift_slot_id, production_order_id),
+      CONSTRAINT shift_allocations_seq_unique UNIQUE (shift_slot_id, sequence) DEFERRABLE INITIALLY DEFERRED
+    );
+    CREATE INDEX IF NOT EXISTS shift_allocations_po ON shift_allocations (production_order_id);
+
+    ALTER TABLE machine_order_history ADD COLUMN IF NOT EXISTS shift_slot_id INTEGER REFERENCES shift_slots(id) ON DELETE SET NULL;
+  `);
+
   // Cliente y número de orden de pedido asociados a una hoja de movimiento.
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS client_name TEXT');
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS order_number TEXT');

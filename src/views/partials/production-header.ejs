@@ -36,8 +36,8 @@
         <% if (hasPermission('codigos_arte', 'consultar')) { %>
           <a href="/produccion/codigos-arte" class="<%= currentPage === 'art-codes' ? 'active' : '' %>">Artes de Impresión</a>
         <% } %>
-        <% if (hasPermission('planificar_produccion', 'consultar')) { %>
-          <a href="/produccion/planificar" class="<%= currentPage === 'plan-board' ? 'active' : '' %>">Planificar producción</a>
+        <% if (hasPermission('planificar_produccion', 'consultar') || hasPermission('planificar_turnos', 'consultar')) { %>
+          <a href="<%= hasPermission('planificar_produccion', 'consultar') ? '/produccion/planificar' : '/produccion/planificar/turnos' %>" class="<%= ['plan-board', 'plan-shifts'].includes(currentPage) ? 'active' : '' %>">Planificar producción</a>
         <% } %>
         <% if (hasPermission('maquinas', 'consultar')) { %>
           <a href="/produccion/maquinas" class="<%= currentPage === 'machines' ? 'active' : '' %>">Conf. de Máquinas</a>

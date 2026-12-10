@@ -1,0 +1,742 @@
+<%- include('../partials/production-header', { currentPage: 'plan-shifts' }) %>
+<%- include('../partials/plan-tabs', { active: 'shift' }) %>
+
+<div class="ps-head">
+  <div>
+    <h1 style="margin-bottom: 0.2rem;">Planificar producción · Por turno</h1>
+    <p class="muted" style="margin: 0;">Reparte la cola de cada máquina en los turnos: cantidad, tiempo estimado, operador y cierre con lo producido.</p>
+  </div>
+  <div class="ps-badges">
+    <span class="ps-now" data-ps-now></span>
+    <span class="ps-missing" data-ps-missing hidden></span>
+  </div>
+</div>
+
+<section class="card ps-toolbar">
+  <div class="ps-picker">
+    <div class="ps-picker-head">
+      <strong>Máquinas</strong>
+      <span>
+        <button type="button" class="btn secondary ps-mini" data-ps-all>Todas</button>
+        <button type="button" class="btn secondary ps-mini" data-ps-none>Ninguna</button>
+      </span>
+    </div>
+    <% if (machines.length === 0) { %>
+      <p class="empty" style="margin: 0.4rem 0 0;">Todavía no hay máquinas creadas. <% if (canSeeMachines) { %><a href="/produccion/maquinas">Créalas en Conf. de Máquinas</a>.<% } %></p>
+    <% } else { %>
+      <div class="ps-chips">
+        <% machineTypes.forEach((t) => { machines.filter((m) => m.type === t.key).forEach((m) => { %>
+          <label class="ps-chip" style="--mc: <%= t.color %>; --ms: <%= t.soft %>;"><input type="checkbox" value="<%= m.id %>" data-ps-machine> <strong><%= m.code %></strong><% if (m.name) { %> <span><%= m.name %></span><% } %></label>
+        <% }) }) %>
+      </div>
+    <% } %>
+  </div>
+  <div class="ps-nav">
+    <button type="button" class="btn secondary ps-mini" data-ps-prev aria-label="Anterior">◀</button>
+    <input type="date" data-ps-date aria-label="Fecha" value="<%= today %>">
+    <button type="button" class="btn secondary ps-mini" data-ps-today>Hoy</button>
+    <button type="button" class="btn secondary ps-mini" data-ps-next aria-label="Siguiente">▶</button>
+    <span class="ps-seg" role="group" aria-label="Vista">
+      <button type="button" data-ps-view="1" class="active">Día</button>
+      <button type="button" data-ps-view="7">Semana</button>
+    </span>
+    <% if (canModify) { %><button type="button" class="btn ps-distribute" data-ps-distribute>⚡ Distribuir</button><% } %>
+    <% if (canConfigure) { %><a class="ps-config" href="/produccion/configuracion#turnos" title="Turnos y parámetros">⚙ Turnos</a><% } %>
+  </div>
+</section>
+
+<div class="card ps-empty" data-ps-empty hidden>
+  <div style="font-size: 2.2rem;" aria-hidden="true">🕒</div>
+  <p><strong>Selecciona una o más máquinas para ver sus turnos.</strong></p>
+</div>
+<div class="ps-grid-wrap" data-ps-wrap hidden>
+  <table class="ps-grid" data-ps-grid></table>
+</div>
+
+<!-- Ventana genérica -->
+<div class="ps-overlay" id="ps-modal" hidden>
+  <div class="ps-modal" role="dialog" aria-modal="true" aria-labelledby="ps-modal-title">
+    <div class="ps-modal-head">
+      <div style="flex: 1; min-width: 0;">
+        <h2 id="ps-modal-title" data-ps-modal-title></h2>
+        <div class="muted" data-ps-modal-sub></div>
+      </div>
+      <button type="button" class="ps-x" data-ps-close aria-label="Cerrar">✕</button>
+    </div>
+    <div class="ps-modal-body" data-ps-modal-body></div>
+    <div class="ps-modal-error" data-ps-modal-error hidden></div>
+    <div class="ps-modal-foot" data-ps-modal-foot></div>
+  </div>
+</div>
+<div class="ps-toast" data-ps-toast role="status" hidden></div>
+
+<style>
+  .ps-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.8rem; }
+  .ps-badges { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .ps-now, .ps-missing { border-radius: 999px; padding: 0.3rem 0.8rem; font-size: 0.85rem; font-weight: 700; }
+  .ps-now { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+  .ps-now:empty { display: none; }
+  .ps-missing { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+  .ps-missing[hidden] { display: none; }
+  .ps-toolbar { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: flex-end; margin-bottom: 1rem; }
+  .ps-picker { flex: 1; min-width: 280px; }
+  .ps-picker-head { display: flex; gap: 0.8rem; align-items: center; margin-bottom: 0.4rem; }
+  .ps-mini { padding: 0.3rem 0.65rem; }
+  .ps-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .ps-chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.25rem 0.6rem; border-radius: 999px; border: 1px solid var(--border, #cbd5e1); background: #fff; font-size: 0.85rem; cursor: pointer; }
+  .ps-chip input { width: auto; margin: 0; accent-color: var(--mc); }
+  .ps-chip span { color: #64748b; }
+  .ps-chip:has(input:checked) { border-color: var(--mc); background: var(--ms); }
+  .ps-nav { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+  .ps-nav input[type="date"] { width: auto; }
+  .ps-seg { display: inline-flex; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; overflow: hidden; }
+  .ps-seg button { border: none; background: #fff; padding: 0.35rem 0.8rem; cursor: pointer; font-weight: 600; color: #475569; }
+  .ps-seg button.active { background: #0f172a; color: #fff; }
+  .ps-distribute { background: #7c3aed; border-color: #7c3aed; }
+  .ps-distribute:hover { background: #6d28d9; border-color: #6d28d9; }
+  .ps-config { font-size: 0.85rem; font-weight: 600; }
+  .ps-empty { text-align: center; padding: 2rem 1rem; }
+  .ps-empty[hidden], .ps-grid-wrap[hidden] { display: none; }
+
+  .ps-grid-wrap { overflow: auto; border: 1px solid var(--border, #e2e8f0); border-radius: 14px; background: #fff; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06); max-height: calc(100vh - 140px); }
+  .ps-grid { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
+  .ps-grid th, .ps-grid td { border-bottom: 1px solid #eef2f7; border-right: 1px solid #eef2f7; vertical-align: top; padding: 0; }
+  .ps-grid thead th { position: sticky; top: 0; z-index: 3; background: #f8fafc; }
+  .ps-grid thead tr:nth-child(2) th { top: 34px; }
+  .ps-grid .ps-mcol { position: sticky; left: 0; z-index: 2; background: #fff; min-width: 170px; max-width: 190px; }
+  .ps-grid thead .ps-mcol { z-index: 4; background: #f8fafc; }
+  .ps-date { padding: 0.45rem 0.6rem; font-size: 0.82rem; font-weight: 800; color: #334155; text-transform: capitalize; text-align: left; height: 34px; box-sizing: border-box; }
+  .ps-date.today { color: #047857; }
+  .ps-shift-h { padding: 0.45rem 0.6rem; text-align: left; border-top: 4px solid var(--sc); min-width: 250px; }
+  .ps-shift-h .name { font-weight: 800; color: #0f172a; }
+  .ps-shift-h .hours { font-size: 0.78rem; color: #64748b; font-weight: 600; }
+  .ps-shift-h.current { background: color-mix(in srgb, var(--sc) 14%, #fff); }
+  .ps-shift-h.current .name::after { content: ' · AHORA'; color: #047857; font-size: 0.72rem; }
+  .ps-shift-h.past { opacity: 0.6; }
+  .ps-mhead { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.6rem; border-left: 5px solid var(--mc); height: 100%; box-sizing: border-box; background: linear-gradient(90deg, var(--ms), #fff 85%); }
+  .ps-code { font-weight: 800; color: #fff; background: var(--mc); border-radius: 999px; padding: 0.05rem 0.5rem; font-size: 0.8rem; align-self: flex-start; }
+  .ps-mname { font-weight: 700; font-size: 0.85rem; }
+  .ps-opstatus { font-size: 0.75rem; font-weight: 700; color: var(--oc); }
+  .ps-tray-h { min-width: 200px; padding: 0.45rem 0.6rem; text-align: left; font-size: 0.82rem; }
+
+  .ps-cell { padding: 0.5rem; min-height: 120px; display: flex; flex-direction: column; gap: 0.4rem; box-sizing: border-box; height: 100%; }
+  .ps-cell.past { background: #f8fafc; }
+  .ps-cell.closed { background: repeating-linear-gradient(135deg, #f8fafc 0 10px, #f1f5f9 10px 11px); }
+  .ps-cell.stopped { background: repeating-linear-gradient(135deg, #fff 0 8px, #e2e8f0 8px 10px); }
+  .ps-cell.drop-ok { outline: 3px dashed var(--mc); outline-offset: -3px; background: var(--ms); }
+  .ps-crew { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+  .ps-person { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.78rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px; background: #f1f5f9; color: #0f172a; border: 1px solid #e2e8f0; cursor: default; }
+  .ps-person.helper { font-weight: 600; color: #475569; }
+  .ps-person.missing { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+  button.ps-person { cursor: pointer; }
+  button.ps-person:hover { border-color: #2563eb; }
+  .ps-state { margin-left: auto; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.1rem 0.45rem; border-radius: 6px; }
+  .ps-state.abierto { background: #f1f5f9; color: #64748b; }
+  .ps-state.en_curso { background: #dbeafe; color: #1d4ed8; }
+  .ps-state.cerrado { background: #e2e8f0; color: #334155; }
+  .ps-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+  .ps-card { background: #fff; border: 1px solid #e2e8f0; border-left: 4px solid var(--mc); border-radius: 9px; padding: 0.35rem 0.45rem; font-size: 0.8rem; }
+  .ps-card[draggable="true"] { cursor: grab; }
+  .ps-card.dragging { opacity: 0.4; }
+  .ps-card-top { display: flex; gap: 0.35rem; align-items: baseline; }
+  .ps-seq { font-weight: 800; color: var(--mc); }
+  .ps-card-code { font-weight: 800; }
+  .ps-cont { font-size: 0.68rem; font-weight: 800; color: #7c3aed; background: #f5f3ff; border-radius: 5px; padding: 0 0.3rem; }
+  .ps-card-line { color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 230px; }
+  .ps-card-meta { display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; color: #334155; }
+  .ps-card-meta b { font-weight: 800; }
+  .ps-done { color: #15803d; font-weight: 700; }
+  .ps-short { color: #b45309; font-weight: 700; }
+  .ps-tools { display: flex; gap: 0.2rem; margin-top: 0.25rem; flex-wrap: wrap; }
+  .ps-tool { border: 1px solid var(--border, #e2e8f0); background: #fff; border-radius: 6px; padding: 0.05rem 0.35rem; font-size: 0.72rem; cursor: pointer; color: #334155; }
+  .ps-tool:hover:not(:disabled) { border-color: var(--mc); color: var(--mc); }
+  .ps-tool:disabled { opacity: 0.35; cursor: default; }
+  .ps-tool.danger:hover { border-color: #dc2626; color: #dc2626; }
+  .ps-bar { height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+  .ps-bar span { display: block; height: 100%; border-radius: 999px; }
+  .ps-bar.ok span { background: #16a34a; } .ps-bar.warn span { background: #f59e0b; } .ps-bar.over span { background: #dc2626; }
+  .ps-load { font-size: 0.75rem; color: #475569; display: flex; justify-content: space-between; gap: 0.4rem; }
+  .ps-load.over { color: #b91c1c; font-weight: 700; }
+  .ps-stopnote { font-size: 0.75rem; color: #475569; font-weight: 700; }
+  .ps-actions { display: flex; gap: 0.25rem; flex-wrap: wrap; margin-top: auto; }
+  .ps-act { border: 1px solid var(--border, #cbd5e1); background: #fff; border-radius: 8px; padding: 0.2rem 0.5rem; font-size: 0.75rem; font-weight: 700; cursor: pointer; color: #334155; text-decoration: none; }
+  .ps-act:hover { border-color: var(--mc); color: var(--mc); }
+  .ps-act.primary { background: var(--mc); border-color: var(--mc); color: #fff; }
+  .ps-act.start { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .ps-act.close { background: #16a34a; border-color: #16a34a; color: #fff; }
+  .ps-act:disabled { opacity: 0.45; cursor: not-allowed; }
+  .ps-tray { padding: 0.5rem; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.78rem; }
+  .ps-tray-item { border: 1px dashed #cbd5e1; border-radius: 8px; padding: 0.3rem 0.45rem; background: #fffbeb; }
+  .ps-tray-item b { font-weight: 800; }
+  .ps-warn { color: #b45309; font-size: 0.72rem; font-weight: 700; }
+
+  .ps-overlay { position: fixed; inset: 0; z-index: 150; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(3px); }
+  .ps-overlay[hidden] { display: none; }
+  .ps-modal { --mc: #334155; --ms: #f1f5f9; width: min(900px, 100%); max-height: calc(100vh - 2rem); display: flex; flex-direction: column; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); border-top: 6px solid var(--mc); }
+  .ps-modal-head { display: flex; align-items: center; gap: 0.8rem; padding: 0.8rem 1rem; background: linear-gradient(90deg, var(--ms), #fff 80%); border-bottom: 1px solid var(--border, #e2e8f0); }
+  .ps-modal-head h2 { margin: 0; font-size: 1.15rem; }
+  .ps-x { border: none; background: rgba(255, 255, 255, 0.8); width: 34px; height: 34px; border-radius: 9px; cursor: pointer; color: #64748b; font-size: 1rem; }
+  .ps-x:hover { background: #fee2e2; color: #b91c1c; }
+  .ps-modal-body { padding: 0.9rem 1rem; overflow: auto; flex: 1; }
+  .ps-modal-error { margin: 0 1rem 0.6rem; padding: 0.55rem 0.8rem; border-radius: 10px; background: #fef2f2; color: #b91c1c; font-weight: 600; border: 1px solid #fecaca; }
+  .ps-modal-error[hidden] { display: none; }
+  .ps-modal-foot { display: flex; gap: 0.6rem; align-items: center; padding: 0.8rem 1rem; border-top: 1px solid var(--border, #e2e8f0); flex-wrap: wrap; }
+  .ps-modal-foot .ps-total { flex: 1; color: #475569; font-size: 0.88rem; min-width: 200px; }
+  .ps-modal-foot .btn.primary { background: var(--mc); border-color: var(--mc); }
+  .ps-section-title { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; margin: 0.6rem 0 0.3rem; }
+  .ps-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+  .ps-table th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; padding: 0.35rem; border-bottom: 2px solid var(--border, #e2e8f0); }
+  .ps-table td { padding: 0.4rem 0.35rem; border-bottom: 1px solid #eef2f7; vertical-align: middle; }
+  .ps-table input[type="number"] { width: 100px; padding: 0.25rem 0.4rem; }
+  .ps-table input[type="checkbox"] { width: auto; accent-color: var(--mc); }
+  .ps-table tr.picked td { background: var(--ms); }
+  .ps-modal .ps-bar { height: 10px; margin-top: 0.3rem; }
+  .ps-check { display: flex; gap: 0.45rem; align-items: center; font-weight: 600; }
+  .ps-check input { width: auto; }
+
+  .ps-toast { position: fixed; right: 1.2rem; bottom: 1.2rem; z-index: 500; background: #0f172a; color: #fff; padding: 0.7rem 1rem; border-radius: 12px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.3); max-width: 460px; font-size: 0.9rem; }
+  .ps-toast.error { background: #b91c1c; }
+  .ps-toast[hidden] { display: none; }
+</style>
+
+<script>
+  (() => {
+    const MACHINES = <%- JSON.stringify(machines) %>;
+    const SHIFTS = <%- JSON.stringify(shifts) %>;
+    const EMPLOYEES = <%- JSON.stringify(employees) %>;
+    const OPS = <%- JSON.stringify(operationalStatuses) %>;
+    const REASONS = <%- JSON.stringify(downtimeReasons) %>;
+    const SLOT_STATUSES = <%- JSON.stringify(slotStatuses) %>;
+    const UNITS = <%- JSON.stringify(unitLabels) %>;
+    const CAN = <%- JSON.stringify({ modify: canModify, open: canOpenOrders }) %>;
+    const TODAY = <%- JSON.stringify(today) %>;
+    const STORAGE_KEY = 'planBoardMachines';
+    const VIEW_KEY = 'planShiftsView';
+    const BASE = '/produccion/planificar/turnos';
+
+    const checks = [...document.querySelectorAll('[data-ps-machine]')];
+    const grid = document.querySelector('[data-ps-grid]');
+    const wrap = document.querySelector('[data-ps-wrap]');
+    const empty = document.querySelector('[data-ps-empty]');
+    const dateInput = document.querySelector('[data-ps-date]');
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fmt = (n) => Number(n).toLocaleString('es-EC', { maximumFractionDigits: 2 });
+    const qtyText = (q, unit) => `${fmt(q)} ${UNITS[unit] || unit || ''}`;
+    const hours = (min) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`; };
+    const op = (key) => OPS.find((o) => o.key === key) || OPS[0];
+    const addDays = (date, n) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const dayName = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString('es-EC', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+    const shortDate = (date) => { const [, m, d] = date.split('-'); return `${d}/${m}`; };
+
+    let view = 1;
+    try { view = Number(localStorage.getItem(VIEW_KEY)) === 7 ? 7 : 1; } catch (e) {}
+    let data = null;
+
+    // ---- Selección (compartida con «Por máquina») ----
+    const selectedIds = () => checks.filter((c) => c.checked).map((c) => Number(c.value));
+    function loadSelection() {
+      let saved = [];
+      try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch (e) { saved = []; }
+      checks.forEach((c) => { c.checked = saved.includes(Number(c.value)); });
+    }
+    const saveSelection = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(selectedIds())); } catch (e) {} };
+    checks.forEach((c) => c.addEventListener('change', () => { saveSelection(); refresh(); }));
+    document.querySelector('[data-ps-all]')?.addEventListener('click', () => { checks.forEach((c) => { c.checked = true; }); saveSelection(); refresh(); });
+    document.querySelector('[data-ps-none]')?.addEventListener('click', () => { checks.forEach((c) => { c.checked = false; }); saveSelection(); refresh(); });
+
+    // ---- Navegación ----
+    const setView = (n) => {
+      view = n;
+      try { localStorage.setItem(VIEW_KEY, String(n)); } catch (e) {}
+      document.querySelectorAll('[data-ps-view]').forEach((b) => b.classList.toggle('active', Number(b.dataset.psView) === n));
+      refresh();
+    };
+    document.querySelectorAll('[data-ps-view]').forEach((b) => b.addEventListener('click', () => setView(Number(b.dataset.psView))));
+    document.querySelector('[data-ps-prev]').addEventListener('click', () => { dateInput.value = addDays(dateInput.value || TODAY, -view); refresh(); });
+    document.querySelector('[data-ps-next]').addEventListener('click', () => { dateInput.value = addDays(dateInput.value || TODAY, view); refresh(); });
+    document.querySelector('[data-ps-today]').addEventListener('click', () => { dateInput.value = TODAY; refresh(); });
+    dateInput.addEventListener('change', () => { if (dateInput.value) refresh(); });
+
+    // ---- Avisos ----
+    const toastEl = document.querySelector('[data-ps-toast]');
+    let toastTimer;
+    function toast(message, isError) {
+      if (!message) return;
+      toastEl.textContent = message;
+      toastEl.classList.toggle('error', !!isError);
+      toastEl.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.hidden = true; }, 6000);
+    }
+
+    async function refresh() {
+      const ids = selectedIds();
+      const params = new URLSearchParams({ desde: dateInput.value || TODAY, dias: String(view), maquinas: ids.join(',') });
+      const response = await fetch(`${BASE}/datos?${params}`, { headers: { accept: 'application/json' } });
+      if (!response.ok) return;
+      data = await response.json();
+      render();
+    }
+
+    async function post(url, body) {
+      const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body || {}) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) throw new Error(result.error || 'No se pudo completar la acción');
+      return result;
+    }
+    async function run(url, body) {
+      try { toast((await post(url, body)).message); } catch (error) { toast(error.message, true); }
+      await refresh();
+    }
+
+    // ---- Grilla ----
+    const codeLink = (a) => CAN.open ? `<a class="ps-card-code" href="/produccion/ordenes/${a.production_order_id}">${esc(a.code)}</a>` : `<span class="ps-card-code">${esc(a.code)}</span>`;
+
+    function cardHtml(m, col, cell, a, i, n) {
+      const editable = CAN.modify && cell.status !== 'cerrado' && !col.past;
+      const produced = a.produced !== null && a.produced !== undefined
+        ? `<span class="${a.produced >= a.qty ? 'ps-done' : 'ps-short'}">✔ ${qtyText(a.produced, a.unit)}</span>` : '';
+      return `
+        <li class="ps-card" data-alloc="${a.id}" ${editable ? 'draggable="true"' : ''}>
+          <div class="ps-card-top"><span class="ps-seq">${a.sequence}</span> ${codeLink(a)}
+            ${a.cont_prev ? '<span class="ps-cont" title="Viene de un turno anterior">← cont.</span>' : ''}
+            ${a.cont_next ? '<span class="ps-cont" title="Sigue en un turno posterior">cont. →</span>' : ''}</div>
+          <div class="ps-card-line" title="${esc(a.product)}">${esc(a.product || a.order || '')}</div>
+          <div class="ps-card-meta"><span><b>${qtyText(a.qty, a.unit)}</b></span><span>⏱ ${hours(a.minutes)}${a.manual ? ' ✍' : ''}</span>${produced}</div>
+          ${editable ? `<div class="ps-tools">
+            <button type="button" class="ps-tool" data-up="${a.id}" ${i === 0 ? 'disabled' : ''} title="Subir">▲</button>
+            <button type="button" class="ps-tool" data-down="${a.id}" ${i === n - 1 ? 'disabled' : ''} title="Bajar">▼</button>
+            <button type="button" class="ps-tool" data-move="${a.id}" title="Mover a otro turno o máquina">⇄ Mover</button>
+            <button type="button" class="ps-tool danger" data-unassign="${a.id}" title="Quitar del turno (sigue en la cola)">✕</button>
+          </div>` : ''}
+        </li>`;
+    }
+
+    function cellHtml(m, col) {
+      const cell = m.cells[col.key];
+      const closed = cell.status === 'cerrado';
+      const editable = CAN.modify && !closed && !col.past;
+      const pct = cell.capacity > 0 ? Math.min(100, Math.round((cell.load / cell.capacity) * 100)) : (cell.load ? 100 : 0);
+      const crew = `
+        <div class="ps-crew">
+          ${cell.operator
+            ? `<${CAN.modify && !closed ? 'button type="button" data-crew' : 'span'} class="ps-person" title="Operador">👷 ${esc(cell.operator.name)}</${CAN.modify && !closed ? 'button' : 'span'}>`
+            : (CAN.modify && !closed && !col.past
+              ? (cell.allocations.length ? '<button type="button" class="ps-person missing" data-crew>⚠ Falta operador</button>' : '<button type="button" class="ps-person" data-crew>＋ Operador</button>')
+              : (cell.allocations.length && !closed ? '<span class="ps-person missing">⚠ Falta operador</span>' : ''))}
+          ${cell.helper ? `<span class="ps-person helper" title="Ayudante">🧰 ${esc(cell.helper.name)}</span>` : ''}
+          ${cell.id ? `<span class="ps-state ${cell.status}">${closed ? '🔒 ' : ''}${esc(SLOT_STATUSES[cell.status])}</span>` : ''}
+        </div>`;
+      const list = cell.allocations.length
+        ? `<ul class="ps-list">${cell.allocations.map((a, i) => cardHtml(m, col, cell, a, i, cell.allocations.length)).join('')}</ul>` : '';
+      const stopped = m.stopped && !col.past && !closed ? `<div class="ps-stopnote">⛔ ${esc(op(m.operational_status).label)}: sin capacidad</div>` : '';
+      const load = cell.capacity > 0 || cell.load
+        ? `<div class="ps-load ${cell.level === 'over' ? 'over' : ''}"><span>${hours(cell.load)} / ${hours(cell.capacity)}</span><span>${cell.capacity > 0 ? Math.round((cell.load / cell.capacity) * 100) + ' %' : ''}${cell.level === 'over' ? ' ⚠' : ''}</span></div>
+           <div class="ps-bar ${cell.level}"><span style="width:${pct}%"></span></div>` : '';
+      const now = data.now;
+      const canStart = CAN.modify && cell.status === 'abierto' && cell.id && cell.operator && now >= col.start - 120 && now < col.end;
+      const canClose = CAN.modify && cell.id && !closed && now >= col.start;
+      const downtime = closed && cell.downtime ? `<div class="ps-stopnote">⏸ Detenido ${hours(cell.downtime)}${cell.downtime_reason ? ` · ${esc((REASONS.find((r) => r.key === cell.downtime_reason) || {}).label || '')}` : ''}</div>` : '';
+      const actions = [
+        editable && m.process ? '<button type="button" class="ps-act primary" data-program>＋ Programar</button>' : '',
+        canStart ? '<button type="button" class="ps-act start" data-start>▶ Iniciar</button>' : '',
+        canClose ? `<button type="button" class="ps-act close" data-close ${cell.operator ? '' : 'disabled title="Asigna el operador antes de cerrar"'}>■ Cerrar turno</button>` : '',
+        CAN.modify && closed ? '<button type="button" class="ps-act" data-reopen>↺ Reabrir</button>' : '',
+        cell.id && cell.allocations.length ? `<a class="ps-act" href="${BASE}/slot/${cell.id}/hoja" target="_blank" rel="noopener">🖨 Hoja</a>` : ''
+      ].join('');
+      const classes = ['ps-cell', col.past ? 'past' : '', closed ? 'closed' : '', m.stopped && !col.past && !closed ? 'stopped' : ''].join(' ');
+      return `<td style="--mc:${m.color};--ms:${m.soft}"><div class="${classes}" data-cell="${col.key}" data-machine="${m.id}" data-type="${m.type}" data-droppable="${editable ? 1 : 0}">
+        ${crew}${list}${stopped}${downtime}${load}<div class="ps-actions">${actions}</div></div></td>`;
+    }
+
+    function render() {
+      const ids = selectedIds();
+      const shown = data ? data.machines : [];
+      empty.hidden = ids.length > 0 || checks.length === 0;
+      wrap.hidden = !ids.length || !data;
+      const nowEl = document.querySelector('[data-ps-now]');
+      nowEl.textContent = data?.current ? `Ahora: Turno ${data.current.name} (${data.current.start_time}–${data.current.end_time})` : '';
+      const missing = document.querySelector('[data-ps-missing]');
+      missing.hidden = !data?.missingOperators;
+      if (data?.missingOperators) missing.textContent = `⚠ ${data.missingOperators} ${data.missingOperators === 1 ? 'turno sin operador' : 'turnos sin operador'}`;
+      if (!data || !ids.length) { grid.innerHTML = ''; return; }
+      const cols = data.columns;
+      // Fila 1: fechas (agrupa los turnos de cada día)
+      const groups = [];
+      cols.forEach((c) => { const g = groups[groups.length - 1]; if (g && g.date === c.date) g.n += 1; else groups.push({ date: c.date, n: 1 }); });
+      const head1 = `<tr><th class="ps-mcol ps-date" rowspan="2">Máquina</th>${groups.map((g) => `<th class="ps-date ${g.date === data.today ? 'today' : ''}" colspan="${g.n}">${esc(dayName(g.date))}${g.date === data.today ? ' · hoy' : ''}</th>`).join('')}<th class="ps-tray-h" rowspan="2">Sin turno<br><span class="muted" style="font-weight:500">Saldo de la cola</span></th></tr>`;
+      const head2 = `<tr>${cols.map((c) => `<th class="ps-shift-h ${c.current ? 'current' : ''} ${c.past ? 'past' : ''}" style="--sc:${c.color}"><div class="name">Turno ${esc(c.name)} <span class="muted">(${esc(c.code)})</span></div><div class="hours">${esc(c.start_time)}–${esc(c.end_time)} · ${hours(c.capacity)} útiles${c.extra ? ' · fuera de calendario' : ''}</div></th>`).join('')}</tr>`;
+      if (!cols.length) {
+        grid.innerHTML = `<tbody><tr><td style="padding:1.2rem">No hay turnos de trabajo en estas fechas. Revisa los días de cada turno en Configuración.</td></tr></tbody>`;
+        return;
+      }
+      const body = shown.map((m) => `
+        <tr data-row="${m.id}">
+          <th class="ps-mcol" style="--mc:${m.color};--ms:${m.soft}"><div class="ps-mhead">
+            <span class="ps-code">${esc(m.code)}</span>
+            <span class="ps-mname">${esc(m.name || m.typeLabel)}</span>
+            <span class="muted" style="font-size:0.75rem">${esc(m.area)}</span>
+            <span class="ps-opstatus" style="--oc:${op(m.operational_status).color}">● ${esc(op(m.operational_status).label)}</span>
+            ${m.process ? '' : '<span class="ps-warn">No hay órdenes de este proceso</span>'}
+          </div></th>
+          ${cols.map((c) => cellHtml(m, c)).join('')}
+          <td style="--mc:${m.color};--ms:${m.soft}"><div class="ps-tray">${m.unscheduled.length
+            ? m.unscheduled.map((u) => `<div class="ps-tray-item"><b>${esc(u.code)}</b>${u.position === 0 ? ' <span class="muted">(en máquina)</span>' : ` <span class="muted">#${u.position}</span>`}<br>${qtyText(u.remaining, u.unit)} de ${qtyText(u.total, u.unit)}${u.missing ? `<br><span class="ps-warn">⚠ ${esc(u.missing)}</span>` : ''}</div>`).join('')
+            : '<span class="muted">Todo repartido</span>'}</div></td>
+        </tr>`).join('');
+      grid.innerHTML = `<thead>${head1}${head2}</thead><tbody>${body}</tbody>`;
+    }
+
+    const findCell = (el) => {
+      const node = el.closest('[data-cell]');
+      if (!node) return {};
+      const m = data.machines.find((x) => x.id === Number(node.dataset.machine));
+      const col = data.columns.find((c) => c.key === node.dataset.cell);
+      return { node, m, col, cell: m.cells[col.key] };
+    };
+    const findAlloc = (id) => {
+      for (const m of data.machines) for (const col of data.columns) {
+        const cell = m.cells[col.key];
+        const a = cell.allocations.find((x) => x.id === id);
+        if (a) return { m, col, cell, a };
+      }
+      return {};
+    };
+
+    grid.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button');
+      if (!btn || btn.disabled) return;
+      const { m, col, cell } = findCell(btn);
+      if (!m) return;
+      if (btn.hasAttribute('data-program')) return openProgram(m, col);
+      if (btn.hasAttribute('data-crew')) return openCrew(m, col, cell);
+      if (btn.hasAttribute('data-start')) {
+        const ok = await window.appConfirm({ title: `¿Iniciar el turno ${col.name}?`, message: `${m.code} · ${shortDate(col.date)}. ${cell.allocations.length ? 'Si la máquina está libre, entra la primera orden del turno.' : ''}`, tone: 'info', icon: 'hourglass', confirmText: 'Iniciar' });
+        if (ok) run(`${BASE}/slot/${cell.id}/iniciar`);
+        return;
+      }
+      if (btn.hasAttribute('data-close')) return openClose(m, col, cell);
+      if (btn.hasAttribute('data-reopen')) {
+        const ok = await window.appConfirm({ title: '¿Reabrir el turno?', message: `${m.code} · ${shortDate(col.date)} Turno ${col.name}. Podrás corregir lo producido y volver a cerrarlo. Las órdenes ya terminadas siguen terminadas.`, tone: 'warning', icon: 'warning', confirmText: 'Reabrir' });
+        if (ok) run(`${BASE}/slot/${cell.id}/reabrir`);
+        return;
+      }
+      const allocId = Number(btn.dataset.up || btn.dataset.down || btn.dataset.move || btn.dataset.unassign);
+      if (!allocId) return;
+      const ids = cell.allocations.map((a) => a.id);
+      if (btn.dataset.up || btn.dataset.down) {
+        const i = ids.indexOf(allocId);
+        const j = btn.dataset.up ? i - 1 : i + 1;
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+        return run(`${BASE}/slot/${cell.id}/orden`, { orden: ids });
+      }
+      if (btn.dataset.move) return openMove(allocId);
+      if (btn.dataset.unassign) {
+        const a = cell.allocations.find((x) => x.id === allocId);
+        const ok = await window.appConfirm({ title: `¿Quitar ${a.code} de este turno?`, message: `Su cantidad (${qtyText(a.qty, a.unit)}) vuelve a «Sin turno». La orden sigue en la cola de ${m.code}.`, tone: 'warning', icon: 'cancel', confirmText: 'Sí, quitar', cancelText: 'Dejarla' });
+        if (ok) run(`${BASE}/asignacion/${allocId}/quitar`);
+      }
+    });
+
+    // Arrastrar una asignación a otro turno (misma máquina u otra del mismo tipo).
+    let drag = null;
+    grid.addEventListener('dragstart', (e) => {
+      const card = e.target.closest('[data-alloc]');
+      if (!card) return;
+      drag = findAlloc(Number(card.dataset.alloc));
+      card.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', card.dataset.alloc);
+    });
+    grid.addEventListener('dragend', () => {
+      drag = null;
+      grid.querySelectorAll('.dragging, .drop-ok').forEach((el) => el.classList.remove('dragging', 'drop-ok'));
+    });
+    const dropTarget = (e) => {
+      const node = e.target.closest('[data-cell]');
+      if (!node || !drag || node.dataset.droppable !== '1' || node.dataset.type !== drag.m.type) return null;
+      if (Number(node.dataset.machine) === drag.m.id && node.dataset.cell === drag.col.key) return null;
+      return node;
+    };
+    grid.addEventListener('dragover', (e) => {
+      const node = dropTarget(e);
+      grid.querySelectorAll('.drop-ok').forEach((el) => { if (el !== node) el.classList.remove('drop-ok'); });
+      if (!node) return;
+      e.preventDefault();
+      node.classList.add('drop-ok');
+    });
+    grid.addEventListener('drop', async (e) => {
+      const node = dropTarget(e);
+      if (!node) return;
+      e.preventDefault();
+      const source = drag;
+      const machineId = Number(node.dataset.machine);
+      const [shiftId, date] = node.dataset.cell.split('|');
+      if (machineId !== source.m.id) {
+        const target = data.machines.find((x) => x.id === machineId);
+        const ok = await window.appConfirm({ title: `¿Pasar ${source.a.code} a ${target.code}?`, message: `La orden se reasigna a ${target.code}. Sus otros turnos en ${source.m.code} pasan a «Sin turno».`, tone: 'question', icon: 'truck', confirmText: 'Sí, mover' });
+        if (!ok) return;
+      }
+      run(`${BASE}/mover`, { allocation_id: source.a.id, machine_id: machineId, shift_id: Number(shiftId), fecha: date });
+    });
+
+    // ---- Ventana ----
+    const modal = document.getElementById('ps-modal');
+    const box = modal.querySelector('.ps-modal');
+    const mBody = modal.querySelector('[data-ps-modal-body]');
+    const mFoot = modal.querySelector('[data-ps-modal-foot]');
+    const mError = modal.querySelector('[data-ps-modal-error]');
+    let busy = false;
+    function openModal(m, title, sub) {
+      box.style.setProperty('--mc', m?.color || '#334155');
+      box.style.setProperty('--ms', m?.soft || '#f1f5f9');
+      modal.querySelector('[data-ps-modal-title]').textContent = title;
+      modal.querySelector('[data-ps-modal-sub]').textContent = sub || '';
+      mError.hidden = true;
+      modal.hidden = false;
+    }
+    function closeModal() { if (busy) return; modal.hidden = true; mBody.innerHTML = ''; mFoot.innerHTML = ''; }
+    const showError = (message) => { mError.textContent = message; mError.hidden = !message; };
+    modal.addEventListener('click', (e) => { if (e.target === modal || e.target.closest('[data-ps-close]')) closeModal(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
+    const footer = (summary, confirmText) => {
+      mFoot.innerHTML = `<span class="ps-total" data-ps-total>${summary || ''}</span><button type="button" class="btn secondary" data-ps-close>Cancelar</button><button type="button" class="btn primary" data-ps-confirm>${confirmText}</button>`;
+      return mFoot.querySelector('[data-ps-confirm]');
+    };
+    async function submit(button, url, body) {
+      if (busy) return;
+      busy = true;
+      button.disabled = true;
+      showError('');
+      try {
+        const result = await post(url, body);
+        busy = false;
+        closeModal();
+        toast(result.message);
+        await refresh();
+      } catch (error) {
+        busy = false;
+        button.disabled = false;
+        showError(error.message);
+      }
+    }
+    const where = (m, col) => `${m.code} · ${dayName(col.date)} · Turno ${col.name} (${col.start_time}–${col.end_time})`;
+
+    // Programar turno: cola de la máquina con saldo + pendientes del proceso.
+    async function openProgram(m, col) {
+      openModal(m, `Programar turno ${col.name} · ${m.code}`, where(m, col));
+      mBody.innerHTML = '<p class="muted">Cargando órdenes…</p>';
+      mFoot.innerHTML = '';
+      let info;
+      try {
+        const response = await fetch(`${BASE}/slot?${new URLSearchParams({ machine_id: m.id, shift_id: col.shift_id, fecha: col.date })}`, { headers: { accept: 'application/json' } });
+        info = await response.json();
+        if (!response.ok) throw new Error(info.error || 'No se pudieron cargar las órdenes');
+      } catch (error) { mBody.innerHTML = ''; return showError(error.message); }
+      const all = [...info.queue.map((o) => ({ ...o, inQueue: true })), ...info.pending.map((o) => ({ ...o, inQueue: false }))];
+      if (!all.length) {
+        mBody.innerHTML = `<div style="text-align:center;padding:1.5rem;"><div style="font-size:2rem;">✅</div><p><strong>No hay órdenes con saldo para este turno.</strong></p><p class="muted">La cola de ${esc(m.code)} ya está repartida y no hay órdenes de ${esc(m.area)} pendientes.</p></div>`;
+        mFoot.innerHTML = '<span class="ps-total"></span><button type="button" class="btn secondary" data-ps-close>Cerrar</button>';
+        return;
+      }
+      const row = (o) => `
+        <tr data-po="${o.production_order_id}">
+          <td><input type="checkbox" data-pick aria-label="Asignar ${esc(o.code)}"></td>
+          <td><strong>${esc(o.code)}</strong>${o.inQueue ? ` <span class="muted">${o.position === 0 ? '(en máquina)' : '#' + o.position}</span>` : ''}<br><span class="muted">${esc(o.order)}</span></td>
+          <td>${esc(o.product)}<br><span class="muted">${esc(o.client)}</span></td>
+          <td class="${o.delivery_date && o.delivery_date < TODAY ? 'ps-short' : ''}">${esc(o.delivery_date || '—')}</td>
+          <td>${qtyText(o.remaining, o.unit)}</td>
+          <td><input type="number" min="0.01" step="any" data-qty disabled aria-label="Cantidad"> <span class="muted">${esc(UNITS[o.unit] || o.unit)}</span></td>
+          <td><input type="number" min="1" step="1" data-min disabled aria-label="Minutos" style="width:80px"> min${o.missing ? `<br><span class="ps-warn">⚠ ${esc(o.missing)}: escribe los minutos</span>` : ''}</td>
+        </tr>`;
+      const head = '<thead><tr><th></th><th>Orden</th><th>Producto</th><th>Entrega</th><th>Saldo sin turno</th><th>Cantidad del turno</th><th>Tiempo</th></tr></thead>';
+      mBody.innerHTML = `
+        ${info.queue.length ? `<div class="ps-section-title">En la cola de ${esc(m.code)}</div><table class="ps-table">${head}<tbody>${info.queue.map((o) => row({ ...o, inQueue: true })).join('')}</tbody></table>` : ''}
+        ${info.pending.length ? `<div class="ps-section-title">Pendientes de ${esc(m.area)} · al asignarlas entran también al final de la cola</div><table class="ps-table">${head}<tbody>${info.pending.map((o) => row({ ...o, inQueue: false })).join('')}</tbody></table>` : ''}`;
+      const confirm = footer('', 'Asignar');
+      const total = mFoot.querySelector('[data-ps-total]');
+      const byId = Object.fromEntries(all.map((o) => [o.production_order_id, o]));
+      const picked = [];
+      const estimate = (o, qty) => o.per_minute ? Math.ceil(qty / o.per_minute) + (o.setup || 0) : null;
+      const rowOf = (id) => mBody.querySelector(`tr[data-po="${id}"]`);
+      const update = () => {
+        let load = info.load;
+        picked.forEach((id) => { load += Number(rowOf(id).querySelector('[data-min]').value) || 0; });
+        const pct = info.capacity > 0 ? Math.round((load / info.capacity) * 100) : 0;
+        const level = info.capacity <= 0 ? 'over' : pct <= 90 ? 'ok' : pct <= 100 ? 'warn' : 'over';
+        total.innerHTML = `Carga del turno: <strong>${hours(load)}</strong> de ${hours(info.capacity)}${info.capacity > 0 ? ` (${pct} %)` : ''}${level === 'over' ? ' <span class="ps-short">⚠ sobrecarga</span>' : ''}<div class="ps-bar ${level}"><span style="width:${Math.min(100, pct)}%"></span></div>`;
+        confirm.textContent = picked.length ? `Asignar (${picked.length})` : 'Asignar';
+        confirm.disabled = picked.length === 0;
+      };
+      mBody.addEventListener('change', (e) => {
+        const tr = e.target.closest('tr[data-po]');
+        if (!tr) return;
+        const id = Number(tr.dataset.po);
+        const o = byId[id];
+        const qtyEl = tr.querySelector('[data-qty]');
+        const minEl = tr.querySelector('[data-min]');
+        if (e.target.matches('[data-pick]')) {
+          tr.classList.toggle('picked', e.target.checked);
+          qtyEl.disabled = minEl.disabled = !e.target.checked;
+          if (e.target.checked) {
+            picked.push(id);
+            // Por defecto: lo que cabe en el tiempo libre que queda.
+            let used = info.load;
+            picked.filter((x) => x !== id).forEach((x) => { used += Number(rowOf(x).querySelector('[data-min]').value) || 0; });
+            const free = Math.max(0, info.capacity - used - (o.setup || 0));
+            const fits = o.per_minute ? Math.floor(free * o.per_minute * 100) / 100 : o.remaining;
+            qtyEl.value = String(Math.max(0.01, Math.min(o.remaining, fits || o.remaining)));
+            minEl.value = estimate(o, Number(qtyEl.value)) ?? '';
+            minEl.dataset.auto = o.per_minute ? '1' : '';
+          } else {
+            picked.splice(picked.indexOf(id), 1);
+            qtyEl.value = ''; minEl.value = '';
+          }
+        }
+        update();
+      });
+      mBody.addEventListener('input', (e) => {
+        const tr = e.target.closest('tr[data-po]');
+        if (!tr) return;
+        const o = byId[Number(tr.dataset.po)];
+        const minEl = tr.querySelector('[data-min]');
+        if (e.target.matches('[data-qty]') && minEl.dataset.auto === '1') minEl.value = estimate(o, Number(e.target.value) || 0) ?? '';
+        if (e.target.matches('[data-min]')) minEl.dataset.auto = '';
+        update();
+      });
+      confirm.addEventListener('click', () => {
+        const items = picked.map((id) => {
+          const tr = rowOf(id);
+          const o = byId[id];
+          const minutes = tr.querySelector('[data-min]').value;
+          const auto = tr.querySelector('[data-min]').dataset.auto === '1';
+          return { production_order_id: id, qty: Number(tr.querySelector('[data-qty]').value), minutes: auto && o.per_minute ? undefined : (minutes === '' ? undefined : Number(minutes)) };
+        });
+        submit(confirm, `${BASE}/asignar`, { machine_id: m.id, shift_id: col.shift_id, fecha: col.date, items });
+      });
+      update();
+    }
+
+    // Operador (obligatorio) y ayudante (opcional).
+    function openCrew(m, col, cell) {
+      openModal(m, `Personal del turno · ${m.code}`, where(m, col));
+      if (!EMPLOYEES.length) {
+        mBody.innerHTML = '<p>No hay personas con el rol <strong>Empleado</strong>. Agrégalas en Personas para asignarlas a los turnos.</p>';
+        mFoot.innerHTML = '<span class="ps-total"></span><button type="button" class="btn secondary" data-ps-close>Cerrar</button>';
+        return;
+      }
+      const options = (selected, blank) => `${blank ? `<option value="">${blank}</option>` : '<option value="">Selecciona…</option>'}${EMPLOYEES.map((p) => `<option value="${p.id}" ${p.id === selected ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}`;
+      mBody.innerHTML = `
+        <div class="form-grid">
+          <div class="field"><label for="ps-operator">Operador <span style="color:#b91c1c">*</span></label><select id="ps-operator" required>${options(cell.operator?.id)}</select></div>
+          <div class="field"><label for="ps-helper">Ayudante (opcional)</label><select id="ps-helper">${options(cell.helper?.id, 'Sin ayudante')}</select></div>
+        </div>
+        <p class="muted" style="margin-bottom:0">Sin operador el turno no se puede iniciar ni cerrar. Una persona no puede estar en dos máquinas en el mismo turno.</p>`;
+      const confirm = footer('', 'Guardar');
+      confirm.addEventListener('click', () => {
+        const operatorId = Number(mBody.querySelector('#ps-operator').value) || null;
+        if (!operatorId) return showError('El operador es obligatorio');
+        submit(confirm, `${BASE}/personal`, { machine_id: m.id, shift_id: col.shift_id, fecha: col.date, operator_id: operatorId, helper_id: Number(mBody.querySelector('#ps-helper').value) || null });
+      });
+    }
+
+    // Mover a otro turno (y opcionalmente a otra máquina del mismo tipo), todo o una parte.
+    function openMove(allocId) {
+      const { m, col, a } = findAlloc(allocId);
+      openModal(m, `Mover ${a.code}`, `Desde ${where(m, col)}`);
+      const sameType = MACHINES.filter((x) => x.type === m.type);
+      const shiftOptions = SHIFTS.map((s) => `<option value="${s.id}" ${s.id === col.shift_id ? 'selected' : ''}>Turno ${esc(s.name)} (${esc(s.start_time)}–${esc(s.end_time)})</option>`).join('');
+      mBody.innerHTML = `
+        <div class="form-grid">
+          <div class="field"><label for="ps-mv-machine">Máquina</label><select id="ps-mv-machine">${sameType.map((x) => `<option value="${x.id}" ${x.id === m.id ? 'selected' : ''}>${esc(x.code)}${x.name ? ' · ' + esc(x.name) : ''}</option>`).join('')}</select></div>
+          <div class="field"><label for="ps-mv-date">Fecha</label><input type="date" id="ps-mv-date" value="${col.date}"></div>
+          <div class="field"><label for="ps-mv-shift">Turno</label><select id="ps-mv-shift">${shiftOptions}</select></div>
+          <div class="field"><label for="ps-mv-qty">Cantidad a mover (${esc(UNITS[a.unit] || a.unit)})</label><input type="number" id="ps-mv-qty" min="0.01" max="${a.qty}" step="any" value="${a.qty}"></div>
+        </div>
+        <p class="muted" style="margin-bottom:0">Si mueves solo una parte, el resto se queda en este turno. Si eliges otra máquina, la orden se reasigna y sus otros turnos en ${esc(m.code)} pasan a «Sin turno».</p>`;
+      const confirm = footer('', '⇄ Mover');
+      confirm.addEventListener('click', () => {
+        submit(confirm, `${BASE}/mover`, {
+          allocation_id: a.id, machine_id: Number(mBody.querySelector('#ps-mv-machine').value), shift_id: Number(mBody.querySelector('#ps-mv-shift').value),
+          fecha: mBody.querySelector('#ps-mv-date').value, qty: Number(mBody.querySelector('#ps-mv-qty').value)
+        });
+      });
+    }
+
+    // Cerrar turno: lo producido, OP terminadas, tiempo detenido y arrastre del saldo.
+    function openClose(m, col, cell) {
+      openModal(m, `Cerrar turno ${col.name} · ${m.code}`, `${where(m, col)} · Operador: ${cell.operator ? cell.operator.name : '—'}${cell.helper ? ` · Ayudante: ${cell.helper.name}` : ''}`);
+      mBody.innerHTML = `
+        ${cell.allocations.length ? `<table class="ps-table">
+          <thead><tr><th>#</th><th>Orden</th><th>Planificado</th><th>Producido</th><th>OP terminada</th></tr></thead>
+          <tbody>${cell.allocations.map((a) => `
+            <tr data-close-row="${a.id}" data-po="${a.production_order_id}">
+              <td>${a.sequence}</td>
+              <td><strong>${esc(a.code)}</strong><br><span class="muted">${esc(a.product || '')}</span></td>
+              <td>${qtyText(a.qty, a.unit)}</td>
+              <td><input type="number" min="0" step="any" value="${a.produced ?? a.qty}" data-produced aria-label="Producido de ${esc(a.code)}"> <span class="muted">${esc(UNITS[a.unit] || a.unit)}</span></td>
+              <td><input type="checkbox" data-finished ${a.status === 'terminada' ? 'checked disabled' : ''} aria-label="${esc(a.code)} terminada"></td>
+            </tr>`).join('')}</tbody></table>` : '<p class="muted">Este turno no tiene órdenes asignadas.</p>'}
+        <div class="form-grid" style="margin-top:0.8rem">
+          <div class="field"><label for="ps-down">Tiempo detenido (min)</label><input type="number" id="ps-down" min="0" step="1" value="${cell.downtime || 0}"></div>
+          <div class="field"><label for="ps-reason">Motivo</label><select id="ps-reason">${REASONS.map((r) => `<option value="${r.key}" ${r.key === cell.downtime_reason ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select></div>
+        </div>
+        <div class="field"><label for="ps-notes">Novedades</label><textarea id="ps-notes" rows="2" maxlength="1000">${esc(cell.notes || '')}</textarea></div>
+        <label class="ps-check"><input type="checkbox" id="ps-carry" checked> Pasar el saldo no producido al siguiente turno de ${esc(m.code)} (al inicio)</label>`;
+      const confirm = footer('Las órdenes marcadas como terminadas salen de la máquina y la cola avanza.', '■ Cerrar turno');
+      confirm.classList.remove('primary');
+      confirm.style.cssText = 'background:#16a34a;border-color:#16a34a;color:#fff';
+      confirm.addEventListener('click', () => {
+        const produced = {};
+        const finished = [];
+        mBody.querySelectorAll('[data-close-row]').forEach((tr) => {
+          produced[tr.dataset.closeRow] = Number(tr.querySelector('[data-produced]').value) || 0;
+          const f = tr.querySelector('[data-finished]');
+          if (f.checked && !f.disabled) finished.push(Number(tr.dataset.po));
+        });
+        submit(confirm, `${BASE}/slot/${cell.id}/cerrar`, {
+          produced, finished, downtime: Number(mBody.querySelector('#ps-down').value) || 0, reason: mBody.querySelector('#ps-reason').value,
+          notes: mBody.querySelector('#ps-notes').value, carry: mBody.querySelector('#ps-carry').checked
+        });
+      });
+    }
+
+    // Distribuir: reparte la cola de las máquinas en los turnos del rango.
+    document.querySelector('[data-ps-distribute]')?.addEventListener('click', () => {
+      const candidates = MACHINES.filter((x) => x.process && selectedIds().includes(x.id));
+      openModal(null, '⚡ Distribuir la cola en turnos', 'Llena los turnos abiertos en el orden de la cola, según la capacidad de cada máquina.');
+      if (!candidates.length) {
+        mBody.innerHTML = '<p>Selecciona arriba al menos una extrusora, impresora o selladora.</p>';
+        mFoot.innerHTML = '<span class="ps-total"></span><button type="button" class="btn secondary" data-ps-close>Cerrar</button>';
+        return;
+      }
+      const from = dateInput.value || TODAY;
+      mBody.innerHTML = `
+        <div class="ps-section-title">Máquinas</div>
+        <div class="ps-chips">${candidates.map((x) => `<label class="ps-chip" style="--mc:${x.color};--ms:${x.soft}"><input type="checkbox" value="${x.id}" data-dist-machine checked> <strong>${esc(x.code)}</strong></label>`).join('')}</div>
+        <div class="form-grid" style="margin-top:0.8rem">
+          <div class="field"><label for="ps-d-from">Desde</label><input type="date" id="ps-d-from" value="${from < TODAY ? TODAY : from}"></div>
+          <div class="field"><label for="ps-d-to">Hasta</label><input type="date" id="ps-d-to" value="${addDays(from < TODAY ? TODAY : from, 6)}"></div>
+        </div>
+        <label class="ps-check"><input type="checkbox" id="ps-d-replace"> Rehacer: borrar antes lo planificado en turnos abiertos de ese rango</label>
+        <p class="muted" style="margin-bottom:0">Las órdenes que no caben quedan en «Sin turno». Se respetan los turnos en curso y cerrados, y se suma la preparación al empezar cada orden.</p>`;
+      const confirm = footer('', '⚡ Distribuir');
+      confirm.addEventListener('click', async () => {
+        const ids = [...mBody.querySelectorAll('[data-dist-machine]:checked')].map((c) => Number(c.value));
+        if (!ids.length) return showError('Marca al menos una máquina');
+        if (mBody.querySelector('#ps-d-replace').checked) {
+          const ok = await window.appConfirm({ title: '¿Rehacer la planificación?', message: 'Se borra lo planificado en los turnos abiertos del rango y se vuelve a repartir.', tone: 'warning', icon: 'warning', confirmText: 'Sí, rehacer' });
+          if (!ok) return;
+        }
+        submit(confirm, `${BASE}/distribuir`, { machine_ids: ids, desde: mBody.querySelector('#ps-d-from').value, hasta: mBody.querySelector('#ps-d-to').value, reemplazar: mBody.querySelector('#ps-d-replace').checked });
+      });
+    });
+
+    loadSelection();
+    document.querySelectorAll('[data-ps-view]').forEach((b) => b.classList.toggle('active', Number(b.dataset.psView) === view));
+    refresh();
+    window.planShifts = { refresh, get data() { return data; } };
+  })();
+</script>
+
+<%- include('../partials/footer') %>
