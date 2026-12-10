@@ -8,7 +8,7 @@
       <a class="btn" href="/personas/transportes/<%= t.id %>/edit">Editar</a>
     <% } %>
     <% if (hasPermission('transportes', 'eliminar')) { %>
-      <form class="inline" method="post" action="/personas/transportes/<%= t.id %>/delete" onsubmit="return confirm('¿Eliminar el transporte <%= t.code %>?');">
+      <form class="inline" method="post" action="/personas/transportes/<%= t.id %>/delete" data-confirm="¿Eliminar el transporte <%= t.code %>?">
         <button class="btn danger" type="submit">Eliminar</button>
       </form>
     <% } %>

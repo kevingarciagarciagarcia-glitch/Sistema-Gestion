@@ -36,7 +36,7 @@
               <% if (s.order_count > 0) { %>
                 <span class="muted" title="No se puede eliminar: tiene órdenes registradas">En uso</span>
               <% } else { %>
-                <form class="inline" method="post" action="/pedidos/vendedores/<%= s.id %>/delete" onsubmit="return confirm('¿Eliminar este vendedor?');">
+                <form class="inline" method="post" action="/pedidos/vendedores/<%= s.id %>/delete" data-confirm="¿Eliminar este vendedor?">
                   <button class="btn danger" type="submit">Eliminar</button>
                 </form>
               <% } %>

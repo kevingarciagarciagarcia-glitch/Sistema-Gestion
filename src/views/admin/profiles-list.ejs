@@ -32,7 +32,7 @@
                 <a class="btn secondary" href="/administracion/perfiles/<%= p.id %>/edit">Editar</a>
               <% } %>
               <% if (hasPermission('perfiles', 'eliminar') && !p.is_fixed && p.user_count === 0) { %>
-                <form class="inline" method="post" action="/administracion/perfiles/<%= p.id %>/delete" onsubmit="return confirm('¿Eliminar este perfil?');">
+                <form class="inline" method="post" action="/administracion/perfiles/<%= p.id %>/delete" data-confirm="¿Eliminar este perfil?">
                   <button class="btn danger" type="submit">Eliminar</button>
                 </form>
               <% } %>

@@ -39,7 +39,7 @@
                 <a class="btn secondary" href="/administracion/usuarios/<%= u.id %>/edit">Editar</a>
               <% } %>
               <% if (hasPermission('usuarios', 'eliminar') && u.id !== currentUser.id) { %>
-                <form class="inline" method="post" action="/administracion/usuarios/<%= u.id %>/delete" onsubmit="return confirm('¿Eliminar este usuario?');">
+                <form class="inline" method="post" action="/administracion/usuarios/<%= u.id %>/delete" data-confirm="¿Eliminar este usuario?">
                   <button class="btn danger" type="submit">Eliminar</button>
                 </form>
               <% } %>

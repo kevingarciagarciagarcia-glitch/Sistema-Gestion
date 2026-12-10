@@ -53,7 +53,7 @@
             <td><%= s.supplier_contact || '—' %></td>
             <td class="actions-cell">
               <a class="btn secondary" href="/inventario/suministros/<%= s.id %>/edit">Editar</a>
-              <form class="inline" method="post" action="/inventario/suministros/<%= s.id %>/delete" onsubmit="return confirm('¿Eliminar este suministro?');">
+              <form class="inline" method="post" action="/inventario/suministros/<%= s.id %>/delete" data-confirm="¿Eliminar este suministro?">
                 <button class="btn danger" type="submit">Eliminar</button>
               </form>
             </td>

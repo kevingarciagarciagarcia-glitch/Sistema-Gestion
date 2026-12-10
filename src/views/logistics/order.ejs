@@ -139,7 +139,7 @@
               <% } %>
             <% } %>
           </div>
-          <form class="inline" method="post" action="/logistica/<%= order.id %>/despachos/<%= d.id %>/delete" onsubmit="return confirm('¿Eliminar este despacho? Esto reducirá la cantidad despachada de la orden<%= d.movement_batch_id ? ' y eliminará su hoja de salida: el stock volverá a la bodega' : '' %>.');">
+          <form class="inline" method="post" action="/logistica/<%= order.id %>/despachos/<%= d.id %>/delete" data-confirm="¿Eliminar este despacho? Esto reducirá la cantidad despachada de la orden<%= d.movement_batch_id ? ' y eliminará su hoja de salida: el stock volverá a la bodega' : '' %>." data-confirm-icon="truck">
             <button class="btn danger" type="submit" style="padding: 0.3rem 0.6rem;">Eliminar</button>
           </form>
         </div>
@@ -194,8 +194,14 @@
     }
 
     if (exceedsBalance) {
-      const confirmed = confirm('Una o más cantidades superan el saldo pendiente del ítem. ¿Deseas continuar de todas formas?');
-      if (!confirmed) e.preventDefault();
+      e.preventDefault();
+      const form = e.currentTarget;
+      window.appConfirm({
+        title: '¿Despachar más de lo pendiente?',
+        message: 'Una o más cantidades superan el saldo pendiente del ítem. ¿Deseas continuar de todas formas?',
+        tone: 'warning', icon: 'truck',
+        confirmText: 'Sí, despachar', cancelText: 'Revisar cantidades'
+      }).then((ok) => { if (ok) HTMLFormElement.prototype.submit.call(form); });
     }
   });
 </script>

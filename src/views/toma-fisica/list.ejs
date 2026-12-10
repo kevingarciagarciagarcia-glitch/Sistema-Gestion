@@ -58,7 +58,7 @@
   </div>
 <% } else { %>
   <div class="card">
-    <form method="post" action="/inventario/toma-fisica/aplicar" id="toma-fisica-form" onsubmit="return confirm('¿Aplicar los ajustes de inventario según lo contado? Esta acción actualizará el stock de inmediato.');">
+    <form method="post" action="/inventario/toma-fisica/aplicar" id="toma-fisica-form" data-confirm="¿Aplicar los ajustes de inventario según lo contado? Esta acción actualizará el stock de inmediato." data-confirm-tone="warning" data-confirm-icon="inventory" data-confirm-ok="Sí, aplicar ajustes">
       <input type="hidden" name="bodega" value="<%= filters.bodega %>">
       <input type="hidden" name="categoria" value="<%= filters.categoria %>">
       <input type="hidden" name="subcategoria" value="<%= filters.subcategoria %>">

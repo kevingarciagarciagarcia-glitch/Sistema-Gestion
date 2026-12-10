@@ -45,7 +45,7 @@
               <% } %>
               <% if (canDelete) { %>
                 <td class="center">
-                  <form class="inline" method="post" action="/produccion/codigos-arte/<%= art.id %>/delete" onsubmit="return confirm('¿Eliminar el arte <%= art.code %>?');">
+                  <form class="inline" method="post" action="/produccion/codigos-arte/<%= art.id %>/delete" data-confirm="¿Eliminar el arte <%= art.code %>?">
                     <button class="btn danger" type="submit">Eliminar</button>
                   </form>
                 </td>

@@ -42,7 +42,7 @@
               <a class="btn secondary" href="/pedidos/<%= o.id %>">Ver</a>
               <% if (!o.has_production_plan) { %>
                 <a class="btn secondary" href="/pedidos/<%= o.id %>/edit">Editar</a>
-                <form class="inline" method="post" action="/pedidos/<%= o.id %>/delete" onsubmit="return confirm('¿Eliminar esta orden de pedido?');">
+                <form class="inline" method="post" action="/pedidos/<%= o.id %>/delete" data-confirm="¿Eliminar esta orden de pedido?">
                   <button class="btn danger" type="submit">Eliminar</button>
                 </form>
               <% } else { %>

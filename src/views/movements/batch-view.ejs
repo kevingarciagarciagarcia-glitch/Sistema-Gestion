@@ -8,7 +8,7 @@
       <a class="btn secondary" href="/inventario/movimientos/lote/<%= batch.id %>/edit">Editar</a>
     <% } %>
     <% if (hasPermission('movimientos', 'eliminar') && !dispatch) { %>
-      <form class="inline" method="post" action="/inventario/movimientos/lote/<%= batch.id %>/delete" onsubmit="return confirm('¿Eliminar esta hoja de movimiento? Esto revertirá el stock que afectó.');">
+      <form class="inline" method="post" action="/inventario/movimientos/lote/<%= batch.id %>/delete" data-confirm="¿Eliminar esta hoja de movimiento? Esto revertirá el stock que afectó." data-confirm-icon="inventory">
         <button class="btn danger" type="submit">Eliminar</button>
       </form>
     <% } %>

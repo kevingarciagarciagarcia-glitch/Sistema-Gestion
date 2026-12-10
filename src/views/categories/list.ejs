@@ -54,7 +54,7 @@
               <% } else if (inUse) { %>
                 <span class="muted" title="No se puede eliminar: en uso por productos">En uso</span>
               <% } else { %>
-                <form class="inline" method="post" action="/inventario/categorias/<%= c.id %>/delete" onsubmit="return confirm('¿Eliminar esta categoría y todas sus subcategorías?');">
+                <form class="inline" method="post" action="/inventario/categorias/<%= c.id %>/delete" data-confirm="¿Eliminar esta categoría y todas sus subcategorías?">
                   <button class="btn danger" type="submit">Eliminar</button>
                 </form>
               <% } %>
@@ -69,7 +69,7 @@
                 <% if (sub.product_count > 0) { %>
                   <span class="muted" title="No se puede eliminar: en uso por productos">En uso</span>
                 <% } else { %>
-                  <form class="inline" method="post" action="/inventario/categorias/<%= sub.id %>/delete" onsubmit="return confirm('¿Eliminar esta subcategoría?');">
+                  <form class="inline" method="post" action="/inventario/categorias/<%= sub.id %>/delete" data-confirm="¿Eliminar esta subcategoría?">
                     <button class="btn danger" type="submit">Eliminar</button>
                   </form>
                 <% } %>

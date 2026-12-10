@@ -44,7 +44,7 @@
             <td><%= (rolesByPerson[p.id] || []).join(', ') || '—' %></td>
             <td class="actions-cell">
               <a class="btn secondary" href="/personas/<%= p.id %>/edit">Editar</a>
-              <form class="inline" method="post" action="/personas/<%= p.id %>/delete" onsubmit="return confirm('¿Eliminar esta persona?');">
+              <form class="inline" method="post" action="/personas/<%= p.id %>/delete" data-confirm="¿Eliminar esta persona?">
                 <button class="btn danger" type="submit">Eliminar</button>
               </form>
             </td>

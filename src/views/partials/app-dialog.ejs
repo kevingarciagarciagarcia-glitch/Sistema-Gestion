@@ -1,0 +1,207 @@
+<%#
+  Ventana emergente del sistema: reemplaza los cuadros nativos del navegador (confirm y alert).
+
+  En JavaScript:
+    appConfirm({ title, message, tone, icon, confirmText, cancelText }) → Promise<boolean>
+    appAlert(message | { title, message, tone, icon, confirmText })    → Promise<void>
+    window.alert(...) también usa esta ventana.
+
+  En formularios (sin JavaScript propio):
+    <form data-confirm="¿Eliminar este producto? Detalle opcional."
+          data-confirm-tone="danger" data-confirm-icon="trash" data-confirm-ok="Sí, eliminar">
+    La primera pregunta del texto es el título y el resto el detalle.
+
+  tone: danger (rojo) · warning (ámbar) · question (azul) · info (celeste) · error (rojo) · success (verde)
+  icon: trash · warning · question · info · error · success · cancel · inventory · truck · upload · image · stop
+%>
+<div class="appdlg-overlay" id="app-dialog" hidden>
+  <div class="appdlg" role="alertdialog" aria-modal="true" aria-labelledby="appdlg-title" aria-describedby="appdlg-text">
+    <div class="appdlg-hero" aria-hidden="true">
+      <div class="appdlg-icon" data-appdlg-icon></div>
+    </div>
+    <h2 id="appdlg-title" data-appdlg-title></h2>
+    <p id="appdlg-text" class="appdlg-text" data-appdlg-text></p>
+    <div class="appdlg-actions">
+      <button type="button" class="btn secondary appdlg-cancel" data-appdlg-cancel></button>
+      <button type="button" class="btn appdlg-ok" data-appdlg-ok></button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .appdlg-overlay {
+    position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 1rem;
+    background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(3px); animation: appdlg-fade 0.15s ease-out;
+  }
+  .appdlg-overlay[hidden] { display: none; }
+  .appdlg {
+    --tone: #2563eb; --tone-soft: #dbeafe; --tone-softer: #eff6ff; --tone-dark: #1d4ed8;
+    width: min(420px, 100%); max-height: calc(100vh - 2rem); overflow: auto; text-align: center;
+    background: var(--card, #fff); border-radius: 16px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+    animation: appdlg-pop 0.18s ease-out;
+  }
+  .appdlg[data-tone="danger"], .appdlg[data-tone="error"] { --tone: #dc2626; --tone-soft: #fee2e2; --tone-softer: #fef2f2; --tone-dark: #b91c1c; }
+  .appdlg[data-tone="warning"] { --tone: #d97706; --tone-soft: #fef3c7; --tone-softer: #fffbeb; --tone-dark: #b45309; }
+  .appdlg[data-tone="info"] { --tone: #0284c7; --tone-soft: #e0f2fe; --tone-softer: #f0f9ff; --tone-dark: #0369a1; }
+  .appdlg[data-tone="success"] { --tone: #16a34a; --tone-soft: #dcfce7; --tone-softer: #f0fdf4; --tone-dark: #15803d; }
+  .appdlg-hero { padding: 1.7rem 1rem 0.9rem; background: linear-gradient(180deg, var(--tone-softer) 0%, rgba(255, 255, 255, 0) 100%); border-top: 5px solid var(--tone); }
+  .appdlg-icon {
+    width: 76px; height: 76px; margin: 0 auto; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: #fff; color: var(--tone);
+    box-shadow: 0 0 0 8px var(--tone-soft), 0 0 0 16px var(--tone-softer), 0 8px 18px rgba(15, 23, 42, 0.12);
+  }
+  .appdlg-icon svg { width: 40px; height: 40px; animation: appdlg-wiggle 0.6s ease-out 0.12s 1; }
+  .appdlg h2 { margin: 0.5rem 1.4rem 0.3rem; font-size: 1.25rem; line-height: 1.3; }
+  .appdlg-text { margin: 0 1.4rem 1.2rem; color: #475569; font-size: 0.95rem; line-height: 1.45; white-space: pre-line; }
+  .appdlg-text:empty { display: none; }
+  .appdlg h2:has(+ .appdlg-text:empty) { margin-bottom: 1.2rem; }
+  .appdlg-actions { display: flex; gap: 0.6rem; padding: 0.9rem 1.25rem 1.15rem; border-top: 1px solid var(--border, #e2e8f0); }
+  .appdlg-actions .btn { flex: 1; justify-content: center; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1rem; }
+  .appdlg-actions .appdlg-ok { background: var(--tone); border-color: var(--tone); color: #fff; font-weight: 600; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18); }
+  .appdlg-actions .appdlg-ok:hover { background: var(--tone-dark); border-color: var(--tone-dark); }
+  .appdlg-cancel[hidden] { display: none; }
+  @keyframes appdlg-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes appdlg-pop { from { transform: translateY(8px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes appdlg-wiggle { 0% { transform: scale(0.6) rotate(-12deg); } 60% { transform: scale(1.08) rotate(4deg); } 100% { transform: none; } }
+  @media print { .appdlg-overlay { display: none !important; } }
+</style>
+
+<script>
+  (() => {
+    const root = document.getElementById('app-dialog');
+    if (!root || window.appDialog) return;
+    const box = root.querySelector('.appdlg');
+    const iconEl = root.querySelector('[data-appdlg-icon]');
+    const titleEl = root.querySelector('[data-appdlg-title]');
+    const textEl = root.querySelector('[data-appdlg-text]');
+    const okBtn = root.querySelector('[data-appdlg-ok]');
+    const cancelBtn = root.querySelector('[data-appdlg-cancel]');
+    const nativeAlert = window.alert.bind(window);
+
+    const svg = (inner) => `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+    const ICONS = {
+      trash: svg('<path d="M9 14h30"/><path d="M19 14V9h10v5"/><path d="M13 14l2 25a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3l2-25"/><path d="M20 22v13M28 22v13"/>'),
+      warning: svg('<path d="M24 7L43 40H5z" fill="currentColor" fill-opacity="0.12"/><path d="M24 19v10"/><circle cx="24" cy="34.5" r="1.6" fill="currentColor"/>'),
+      question: svg('<circle cx="24" cy="24" r="17" fill="currentColor" fill-opacity="0.1"/><path d="M18.5 19a5.5 5.5 0 1 1 7.6 5.1c-1.4.6-2.1 1.6-2.1 3.1v.8"/><circle cx="24" cy="33.5" r="1.6" fill="currentColor"/>'),
+      info: svg('<circle cx="24" cy="24" r="17" fill="currentColor" fill-opacity="0.1"/><path d="M24 22v11"/><circle cx="24" cy="15.5" r="1.6" fill="currentColor"/>'),
+      error: svg('<circle cx="24" cy="24" r="17" fill="currentColor" fill-opacity="0.1"/><path d="M18 18l12 12M30 18L18 30"/>'),
+      success: svg('<circle cx="24" cy="24" r="17" fill="currentColor" fill-opacity="0.1"/><path d="M16 24.5l5.5 5.5L32.5 19"/>'),
+      cancel: svg('<rect x="10" y="7" width="22" height="30" rx="3" fill="currentColor" fill-opacity="0.1"/><path d="M15 15h12M15 21h12M15 27h6"/><circle cx="33" cy="34" r="8" fill="#fff"/><path d="M29.5 30.5l7 7M36.5 30.5l-7 7"/>'),
+      stop: svg('<path d="M17 6h14l10 10v14L31 40H17L7 30V16z" fill="currentColor" fill-opacity="0.1"/><path d="M17 24h14"/>'),
+      inventory: svg('<rect x="11" y="9" width="26" height="32" rx="3" fill="currentColor" fill-opacity="0.1"/><path d="M19 6h10v6H19z"/><path d="M17 22l3 3 5-6M17 32l3 3 5-6M29 23h3M29 33h3"/>'),
+      truck: svg('<path d="M5 13h23v20H5z" fill="currentColor" fill-opacity="0.1"/><path d="M28 19h8l6 7v7H28z"/><circle cx="13" cy="35" r="3.5" fill="#fff"/><circle cx="34" cy="35" r="3.5" fill="#fff"/>'),
+      upload: svg('<path d="M24 31V11M16 19l8-8 8 8"/><path d="M9 31v6a3 3 0 0 0 3 3h24a3 3 0 0 0 3-3v-6"/>'),
+      image: svg('<rect x="7" y="10" width="34" height="28" rx="3" fill="currentColor" fill-opacity="0.1"/><circle cx="17" cy="19" r="3"/><path d="M8 34l10-10 8 8 5-5 10 10"/>'),
+      hourglass: svg('<path d="M14 7h20M14 41h20"/><path d="M16 7c0 9 16 9 16 17s-16 8-16 17M32 7c0 9-16 9-16 17s16 8 16 17" fill="currentColor" fill-opacity="0.08"/>')
+    };
+    const TONE_ICON = { danger: 'trash', warning: 'warning', question: 'question', info: 'info', error: 'error', success: 'success' };
+
+    const queue = [];
+    let current = null;
+    let lastFocus = null;
+
+    function show(next) {
+      current = next;
+      const o = next.options;
+      const tone = o.tone || (o.alert ? 'warning' : 'question');
+      box.dataset.tone = tone;
+      iconEl.innerHTML = ICONS[o.icon] || ICONS[TONE_ICON[tone]] || ICONS.question;
+      titleEl.textContent = o.title || (o.alert ? 'Atención' : '¿Deseas continuar?');
+      textEl.textContent = o.message || '';
+      okBtn.textContent = o.confirmText || (o.alert ? 'Entendido' : 'Aceptar');
+      cancelBtn.textContent = o.cancelText || 'Cancelar';
+      cancelBtn.hidden = !!o.alert;
+      lastFocus = document.activeElement;
+      root.hidden = false;
+      // Al eliminar, el foco queda en Cancelar para no confirmar por accidente con Enter.
+      (!o.alert && tone === 'danger' ? cancelBtn : okBtn).focus();
+    }
+
+    function finish(result) {
+      if (!current) return;
+      const { resolve } = current;
+      current = null;
+      root.hidden = true;
+      resolve(result);
+      if (queue.length) show(queue.shift());
+      else if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus();
+    }
+
+    function appDialog(options) {
+      return new Promise((resolve) => {
+        const entry = { options: options || {}, resolve };
+        if (current) queue.push(entry); else show(entry);
+      });
+    }
+
+    // «¿Eliminar este producto? Esta acción…» → título «¿Eliminar este producto?» y detalle «Esta acción…»
+    function splitQuestion(text) {
+      const value = String(text || '').trim();
+      const end = value.indexOf('?');
+      if (value.startsWith('¿') && end > 0 && end < value.length - 1) {
+        return { title: value.slice(0, end + 1), message: value.slice(end + 1).trim() };
+      }
+      return value.startsWith('¿') ? { title: value, message: '' } : { title: '', message: value };
+    }
+
+    function guessConfirm(text) {
+      const parts = splitQuestion(text);
+      const verb = (parts.title.match(/^¿\s*(\p{L}+)/u) || [])[1] || '';
+      const destructive = /^(eliminar|quitar|borrar|anular)$/i.test(verb);
+      return {
+        ...parts,
+        message: parts.message || (destructive ? 'Esta acción no se puede deshacer.' : ''),
+        tone: destructive ? 'danger' : 'question',
+        confirmText: destructive ? `Sí, ${verb.toLowerCase()}` : 'Sí, continuar'
+      };
+    }
+
+    function guessAlert(text) {
+      const message = String(text ?? '');
+      if (/^no se pudo|error/i.test(message)) return { tone: 'error', title: 'Ocurrió un problema', message };
+      if (/^espera/i.test(message)) return { tone: 'info', icon: 'hourglass', title: 'Un momento', message };
+      if (/supera|máximo|no permitido|formato/i.test(message)) return { tone: 'warning', title: 'Revisa el archivo o el valor', message };
+      return { tone: 'warning', title: 'Falta completar un dato', message };
+    }
+
+    window.appDialog = appDialog;
+    window.appConfirm = (options) => appDialog(typeof options === 'string' ? guessConfirm(options) : { ...options });
+    window.appAlert = (options) => appDialog({ ...(typeof options === 'object' && options ? options : guessAlert(options)), alert: true }).then(() => {});
+    window.alert = (message) => { window.appAlert(message); };
+    window.nativeAlert = nativeAlert;
+
+    okBtn.addEventListener('click', () => finish(true));
+    cancelBtn.addEventListener('click', () => finish(false));
+    root.addEventListener('click', (e) => { if (e.target === root) finish(!!current?.options.alert); });
+    document.addEventListener('keydown', (e) => {
+      if (!current) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(!!current.options.alert); }
+    }, true);
+
+    // Formularios con data-confirm: piden confirmación en esta ventana antes de enviarse.
+    document.addEventListener('submit', (e) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-confirm')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const guess = guessConfirm(form.dataset.confirm);
+      const submitter = e.submitter;
+      window.appConfirm({
+        ...guess,
+        title: form.dataset.confirmTitle || guess.title,
+        tone: form.dataset.confirmTone || guess.tone,
+        icon: form.dataset.confirmIcon,
+        confirmText: form.dataset.confirmOk || guess.confirmText
+      }).then((ok) => {
+        if (!ok) return;
+        // Conserva el botón pulsado (name/value) al reenviar.
+        if (submitter && submitter.name) {
+          const hidden = document.createElement('input');
+          hidden.type = 'hidden'; hidden.name = submitter.name; hidden.value = submitter.value;
+          form.appendChild(hidden);
+        }
+        HTMLFormElement.prototype.submit.call(form);
+      });
+    }, true);
+  })();
+</script>

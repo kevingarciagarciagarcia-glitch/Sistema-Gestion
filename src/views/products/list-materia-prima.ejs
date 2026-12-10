@@ -109,7 +109,7 @@
             <td><%= p.min_stock %></td>
             <td class="actions-cell">
               <a class="btn secondary" href="/inventario/productos/<%= p.id %>/edit">Editar</a>
-              <form class="inline" method="post" action="/inventario/productos/<%= p.id %>/delete" onsubmit="return confirm('¿Eliminar este producto?');">
+              <form class="inline" method="post" action="/inventario/productos/<%= p.id %>/delete" data-confirm="¿Eliminar este producto?">
                 <button class="btn danger" type="submit">Eliminar</button>
               </form>
             </td>

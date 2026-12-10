@@ -51,8 +51,9 @@
         const confirmMsg = checked.length === 1
           ? '¿Eliminar el producto seleccionado? Esta acción no se puede deshacer.'
           : `¿Eliminar los ${checked.length} productos seleccionados? Esta acción no se puede deshacer.`;
-        if (!confirm(confirmMsg)) return;
-        submitWithIds(form, checked);
+        // Ventana del sistema (partials/app-dialog); si no está, el cuadro del navegador.
+        const ask = window.appConfirm ? window.appConfirm(confirmMsg) : Promise.resolve(window.confirm(confirmMsg));
+        ask.then((ok) => { if (ok) submitWithIds(form, checked); });
       });
     }
 

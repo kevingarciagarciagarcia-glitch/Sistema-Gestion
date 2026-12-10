@@ -451,8 +451,14 @@
       });
 
       // Navegación
-      overlay.querySelectorAll('[data-cancel]').forEach((button) => button.addEventListener('click', () => {
-        if (!window.confirm('¿Cancelar? No se guardará nada de este ítem.')) return;
+      overlay.querySelectorAll('[data-cancel]').forEach((button) => button.addEventListener('click', async () => {
+        const ok = await window.appConfirm({
+          title: '¿Cancelar la producción de este ítem?',
+          message: 'No se guardará nada de lo que ingresaste para este ítem.',
+          tone: 'warning', icon: 'cancel',
+          confirmText: 'Sí, cancelar', cancelText: 'Seguir editando'
+        });
+        if (!ok) return;
         form.reset();
         state.updateRecipe();
         fillArt();

@@ -54,7 +54,7 @@
           <td><%= sack.used %></td>
           <td class="actions-cell">
             <% if (canModify && sackTypes.length > 1) { %>
-              <form class="inline" method="post" action="/produccion/configuracion/sacos/<%= sack.id %>/delete" onsubmit="return confirm('¿Quitar el tipo de saco «<%= sack.name %>»?');">
+              <form class="inline" method="post" action="/produccion/configuracion/sacos/<%= sack.id %>/delete" data-confirm="¿Quitar el tipo de saco «<%= sack.name %>»?">
                 <button class="btn danger" type="submit" style="padding: 0.3rem 0.6rem;">Quitar</button>
               </form>
             <% } %>
