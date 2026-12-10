@@ -1,7 +1,7 @@
 // Avance de producción de los ítems de una orden de pedido (sin acceso a la base).
 
 // Cuánto aporta cada estado de una orden de producción al avance del ítem.
-export const STATUS_WEIGHT = { pendiente: 0, en_proceso: 0.5, terminada: 1 };
+export const STATUS_WEIGHT = { pendiente: 0, planificado: 0, en_proceso: 0.5, terminada: 1 };
 
 export const INVENTORY_MESSAGE = 'Producto de inventario';
 

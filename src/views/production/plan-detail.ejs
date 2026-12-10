@@ -95,7 +95,9 @@
               <%= po.extrusion_code || po.impresion_code || po.sellado_code %>
             </strong>
             <span class="muted">Fecha: <%= show(po.extrusion_date || po.impresion_date || po.sellado_date) %></span>
-            <span class="badge"><%= statusLabels[po.status] %></span>
+            <% const sc = { pendiente: '#64748b', planificado: '#0891b2', en_proceso: '#2563eb', terminada: '#16a34a' }[po.status]; %>
+            <span class="badge" style="background: <%= sc %>1a; color: <%= sc %>;"><%= statusLabels[po.status] %></span>
+            <% if (po.machine_slot) { %><span class="muted">🏭 <%= po.machine_slot %></span><% } %>
             <% if (canOpen) { %><a class="no-print" href="/produccion/ordenes/<%= po.production_id %>">Abrir orden</a><% } %>
           </div>
 

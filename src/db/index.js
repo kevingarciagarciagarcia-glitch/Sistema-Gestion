@@ -336,7 +336,7 @@ async function initSchema() {
       sales_order_item_id INTEGER REFERENCES sales_order_items(id) ON DELETE CASCADE,
       process TEXT NOT NULL CHECK (process IN ('extrusion', 'impresion', 'sellado')),
       sequence INTEGER NOT NULL CHECK (sequence BETWEEN 1 AND 3),
-      status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente', 'en_proceso', 'terminada')),
+      status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente', 'planificado', 'en_proceso', 'terminada')),
       created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
       created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS'),
       UNIQUE (sales_order_item_id, process)
@@ -682,6 +682,56 @@ async function initSchema() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       UNIQUE (type, number)
+    );
+  `);
+
+  // Producción › Planificar producción (Modelo de Despacho por Máquina).
+  // Estado «planificado»: en bases existentes se reemplaza la restricción anterior del estado.
+  await exec(`
+    DO $$
+    DECLARE c RECORD;
+    BEGIN
+      FOR c IN
+        SELECT conname FROM pg_constraint
+        WHERE conrelid = 'production_orders'::regclass AND contype = 'c'
+          AND pg_get_constraintdef(oid) LIKE '%status%' AND pg_get_constraintdef(oid) NOT LIKE '%planificado%'
+      LOOP
+        EXECUTE format('ALTER TABLE production_orders DROP CONSTRAINT %I', c.conname);
+      END LOOP;
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'production_orders'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%planificado%'
+      ) THEN
+        ALTER TABLE production_orders ADD CONSTRAINT production_orders_status_check
+          CHECK (status IN ('pendiente', 'planificado', 'en_proceso', 'terminada'));
+      END IF;
+    END $$;
+  `);
+  await exec(`
+    ALTER TABLE machines ADD COLUMN IF NOT EXISTS operational_status TEXT NOT NULL DEFAULT 'en_marcha'
+      CHECK (operational_status IN ('en_marcha', 'en_preparacion', 'detenida', 'mantenimiento'));
+
+    -- OP asignada a una máquina: posición 0 = dentro de la máquina (en proceso); 1..n = cola (planificado).
+    CREATE TABLE IF NOT EXISTS machine_assignments (
+      id SERIAL PRIMARY KEY,
+      machine_id INTEGER NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+      production_order_id INTEGER NOT NULL UNIQUE REFERENCES production_orders(id) ON DELETE CASCADE,
+      queue_position INTEGER NOT NULL CHECK (queue_position >= 0),
+      assigned_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      assigned_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      started_at TIMESTAMPTZ,
+      CONSTRAINT machine_assignments_position_unique UNIQUE (machine_id, queue_position) DEFERRABLE INITIALLY DEFERRED
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS machine_assignments_one_active ON machine_assignments (machine_id) WHERE queue_position = 0;
+
+    -- Lo producido por cada máquina (al completar la OP activa).
+    CREATE TABLE IF NOT EXISTS machine_order_history (
+      id SERIAL PRIMARY KEY,
+      machine_id INTEGER REFERENCES machines(id) ON DELETE SET NULL,
+      production_order_id INTEGER REFERENCES production_orders(id) ON DELETE SET NULL,
+      started_at TIMESTAMPTZ,
+      finished_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      finished_by INTEGER REFERENCES users(id) ON DELETE SET NULL
     );
   `);
 

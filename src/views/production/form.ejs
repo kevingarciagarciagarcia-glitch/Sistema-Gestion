@@ -41,6 +41,9 @@
         <select id="status" name="status" <%= canModify ? '' : 'disabled' %>>
           <% statuses.forEach((status) => { %><option value="<%= status %>" <%= order.status === status ? 'selected' : '' %>><%= statusLabels[status] %></option><% }) %>
         </select>
+        <div class="muted" style="font-size: 0.8rem; margin-top: 0.25rem;">
+          <% if (machineSlot) { %>🏭 Máquina: <strong><%= machineSlot %></strong> (Planificar producción)<% } else { %>«Planificado» y «En proceso» se asignan en Planificar producción.<% } %>
+        </div>
       </div>
     </div>
 

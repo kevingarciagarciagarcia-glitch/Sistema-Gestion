@@ -2,7 +2,7 @@
 <%
   const canReverse = hasPermission('reversar_planificacion', 'eliminar');
   const show = (value) => (value === null || value === undefined || value === '' ? '—' : value);
-  const STATUS_COLORS = { pendiente: '#64748b', en_proceso: '#2563eb', terminada: '#16a34a' };
+  const STATUS_COLORS = { pendiente: '#64748b', planificado: '#0891b2', en_proceso: '#2563eb', terminada: '#16a34a' };
 %>
 
 <h1>Seleccionar orden de pedido</h1>
@@ -11,6 +11,7 @@
 <% if (!hasPermission('ordenes_produccion', 'agregar')) { %><p class="muted">No tienes permiso para crear órdenes de producción.</p><% } %>
 
 <style>
+  .machine-slot { display: block; font-size: 0.72rem; color: #0e7490; margin-top: 0.15rem; white-space: nowrap; }
   .plan-orders > tbody > tr > td { vertical-align: middle; }
   .plan-complete-icon, .no-production-icon { display: inline-flex; align-items: center; cursor: help; }
   .plan-complete-icon svg, .no-production-icon svg { display: block; transition: transform 0.15s; }
@@ -107,6 +108,7 @@
                             <% item.processes.forEach((p) => { %>
                               <div class="process-line">
                                 <span class="badge" style="background: <%= STATUS_COLORS[p.status] %>1a; color: <%= STATUS_COLORS[p.status] %>;"><%= p.status_label %></span>
+                                <% if (p.machine_slot) { %><span class="machine-slot" title="Máquina y posición en Planificar producción">🏭 <%= p.machine_slot %></span><% } %>
                               </div>
                             <% }) %>
                           </td>

@@ -3,7 +3,14 @@
 <h1><%= title %></h1>
 <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
 
+<% const STATUS_COLORS = { pendiente: '#64748b', planificado: '#0891b2', en_proceso: '#2563eb', terminada: '#16a34a' }; %>
 <div class="toolbar">
+  <label class="status-filter">Estado
+    <select data-status-filter>
+      <option value="">Todos</option>
+      <% statuses.forEach((s) => { %><option value="<%= s %>" <%= query.estado === s ? 'selected' : '' %>><%= statusLabels[s] %></option><% }) %>
+    </select>
+  </label>
   <% if (hasPermission('ordenes_produccion', 'agregar')) { %>
     <a class="btn" href="/produccion/pedidos">+ Planificar pedido</a>
     <% if (!process || process === 'sellado') { %>
@@ -19,18 +26,19 @@
     <div style="overflow-x: auto;">
       <table>
         <thead>
-          <tr><th>Proceso</th><th>N° Orden</th><th>N° Pedido</th><th>Ítem / Cliente</th><th>Producto</th><th>Entrega máx.</th><th>Estado</th><th></th></tr>
+          <tr><th>Proceso</th><th>N° Orden</th><th>N° Pedido</th><th>Ítem / Cliente</th><th>Producto</th><th>Entrega máx.</th><th>Estado</th><th>Máquina</th><th></th></tr>
         </thead>
         <tbody>
           <% orders.forEach((order) => { %>
-            <tr>
+            <tr data-status="<%= order.status %>" <%= query.estado && query.estado !== order.status ? 'hidden' : '' %>>
               <td><strong><%= order.process_label %><%= order.is_manual ? ' (manual)' : '' %></strong></td>
               <td><%= order.order_code || '—' %></td>
               <td><%= order.sales_order_id ? `OP-${order.sales_order_id}` : '—' %></td>
               <td><%= order.is_manual ? order.client : `${order.item_number} · ${order.client || '—'}` %></td>
               <td><%= order.product || '—' %></td>
               <td><%= order.delivery_date || '—' %></td>
-              <td><span class="badge"><%= order.status_label %></span></td>
+              <td><span class="badge" style="background: <%= STATUS_COLORS[order.status] %>1a; color: <%= STATUS_COLORS[order.status] %>;"><%= order.status_label %></span></td>
+              <td style="white-space: nowrap;"><%= order.machine_slot || '—' %></td>
               <td class="actions-cell"><a class="btn secondary" href="/produccion/ordenes/<%= order.production_id %>">Abrir</a></td>
             </tr>
           <% }) %>
@@ -39,5 +47,32 @@
     </div>
   <% } %>
 </div>
+
+<p class="empty" data-status-empty hidden>No hay órdenes con ese estado.</p>
+<style>
+  .status-filter { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; margin-right: auto; }
+  .status-filter select { width: auto; }
+  tr[hidden] { display: none; }
+</style>
+<script>
+  (() => {
+    const select = document.querySelector('[data-status-filter]');
+    if (!select) return;
+    const apply = () => {
+      const value = select.value;
+      let visible = 0;
+      document.querySelectorAll('tr[data-status]').forEach((row) => {
+        row.hidden = Boolean(value) && row.dataset.status !== value;
+        if (!row.hidden) visible++;
+      });
+      document.querySelector('[data-status-empty]').hidden = visible > 0 || !document.querySelector('tr[data-status]');
+      const url = new URL(window.location.href);
+      if (value) url.searchParams.set('estado', value); else url.searchParams.delete('estado');
+      history.replaceState(null, '', url.pathname + url.search);
+    };
+    select.addEventListener('change', apply);
+    apply();
+  })();
+</script>
 
 <%- include('../partials/footer') %>

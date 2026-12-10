@@ -20,7 +20,7 @@
     <ul class="rp-modal-list" data-rp-list></ul>
     <p class="rp-modal-hint">
       <span aria-hidden="true">ℹ️</span>
-      Solo se puede reversar cuando todos los procesos del ítem están en <strong>Pendiente</strong>.
+      Solo se puede reversar cuando todos los procesos del ítem están en <strong>Pendiente</strong> o <strong>Planificado</strong>.
     </p>
     <button type="button" class="btn rp-modal-ok" data-rp-close>Entendido</button>
   </div>
@@ -57,6 +57,7 @@
   .rp-modal-list .rp-proc-name { flex: 1; }
   .rp-modal-list .rp-status { font-size: 0.78rem; font-weight: 600; padding: 0.15rem 0.55rem; border-radius: 999px; white-space: nowrap; }
   .rp-status.pendiente { background: #f1f5f9; color: #475569; }
+  .rp-status.planificado { background: #cffafe; color: #0e7490; }
   .rp-status.en_proceso { background: #dbeafe; color: #1d4ed8; }
   .rp-status.terminada { background: #dcfce7; color: #15803d; }
   .rp-modal-hint { font-size: 0.8rem; color: var(--muted, #64748b); background: var(--bg, #f8fafc); border-radius: 8px; padding: 0.5rem 0.7rem; margin: 0 0 1rem; }
@@ -78,7 +79,7 @@
     const itemBox = modal.querySelector('[data-rp-item]');
     const list = modal.querySelector('[data-rp-list]');
     const okButton = modal.querySelector('.rp-modal-ok');
-    const ICONS = { pendiente: '⏳', en_proceso: '⚙️', terminada: '✅' };
+    const ICONS = { pendiente: '⏳', planificado: '📅', en_proceso: '⚙️', terminada: '✅' };
     let lastTrigger = null;
 
     function open(trigger) {

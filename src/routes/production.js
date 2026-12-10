@@ -25,6 +25,8 @@ import {
   parseCodeSettings
 } from '../production/settings.js';
 import { INVENTORY_MESSAGE, isInventoryItem, itemProgress, orderProgress } from '../production/progress.js';
+import { STATUSES, STATUS_LABELS, allowedManualStatuses, hasStarted, machineSlotLabel } from '../production/dispatch.js';
+import { applyManualStatus, detachItemOrders, slotsByOrder } from '../production/dispatchStore.js';
 import { ART_MACHINES, ART_SIDES, MAX_ART_COLORS, MAX_DESIGN_BYTES, parseArtForm } from '../production/artFields.js';
 
 const router = Router();
@@ -32,8 +34,6 @@ const router = Router();
 const artDesignUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_DESIGN_BYTES }, defParamCharset: 'utf8' });
 const PROCESS_LABELS = { extrusion: 'Extrusión', impresion: 'Impresión', sellado: 'Sellado' };
 const PROCESS_SEQUENCE = { extrusion: 1, impresion: 2, sellado: 3 };
-const STATUSES = ['pendiente', 'en_proceso', 'terminada'];
-const STATUS_LABELS = { pendiente: 'Pendiente', en_proceso: 'En proceso', terminada: 'Terminada' };
 const SEAL_TYPES = ['lateral', 'fondo', 'solo_corte'];
 const ROLL_WIDTH_SOURCES = ['ancho', 'largo', 'manual'];
 const PROCESS_LIST_TITLES = {
@@ -213,6 +213,7 @@ async function renderOrderList(req, res, process) {
     ORDER BY po.id DESC
   `).all(process, process);
 
+  const slots = await slotsByOrder(db, orders.map((o) => o.production_id));
   orders.forEach((order) => {
     if (order.is_manual) {
       order.client = order.manual_client;
@@ -220,11 +221,15 @@ async function renderOrderList(req, res, process) {
     }
     order.process_label = PROCESS_LABELS[order.process];
     order.status_label = STATUS_LABELS[order.status];
+    const slot = slots[order.production_id];
+    order.machine_slot = slot ? machineSlotLabel(slot.machine, slot.position) : null;
   });
 
   res.render('production/list', {
     orders,
     process,
+    statuses: STATUSES,
+    statusLabels: STATUS_LABELS,
     title: process ? PROCESS_LIST_TITLES[process] : 'Todas las órdenes de producción'
   });
 }
@@ -263,12 +268,14 @@ async function itemsWithProgress(orderIds) {
     ORDER BY po.sequence
   `).all(orderIds);
 
+  const slots = await slotsByOrder(db, processes.map((p) => p.production_id));
   items.forEach((item) => {
     item.processes = processes.filter((p) => p.sales_order_item_id === item.id).map((p) => ({
-      ...p, process_label: PROCESS_LABELS[p.process], status_label: STATUS_LABELS[p.status]
+      ...p, process_label: PROCESS_LABELS[p.process], status_label: STATUS_LABELS[p.status],
+      machine_slot: slots[p.production_id] ? machineSlotLabel(slots[p.production_id].machine, slots[p.production_id].position) : null
     }));
     item.progress = itemProgress(item, item.processes);
-    item.has_started = item.processes.some((p) => p.status !== 'pendiente');
+    item.has_started = item.processes.some((p) => hasStarted(p.status));
   });
   return items;
 }
@@ -326,13 +333,15 @@ router.post('/pedidos/:orderId/items/:itemId/reversar', requirePermission('rever
     processes = await tx.prepare(`
       SELECT id, process, status FROM production_orders WHERE sales_order_item_id = ? ORDER BY sequence FOR UPDATE
     `).all(itemId);
-    const started = processes.filter((p) => p.status !== 'pendiente');
+    const started = processes.filter((p) => hasStarted(p.status));
     if (started.length > 0) {
       await tx.rollback();
       const detail = started.map((p) => `${PROCESS_LABELS[p.process]} (${STATUS_LABELS[p.status]})`).join(', ');
       return errorRedirect(res, back, `Pedido #${orderId}, ítem ${item.item_number}: No se puede reversar, mantiene producciones en proceso (${detail}).`);
     }
 
+    // Las OP «Planificado» se sacan primero de las colas de sus máquinas.
+    await detachItemOrders(tx, itemId);
     await tx.prepare('DELETE FROM production_orders WHERE sales_order_item_id = ?').run(itemId);
     await tx.prepare('DELETE FROM production_item_plans WHERE id = ?').run(plan.id);
     await tx.commit();
@@ -387,11 +396,16 @@ router.get('/pedidos/:orderId/detalle', requirePermission('detalle_planificacion
     : [];
   const materialLabels = Object.fromEntries(MATERIALS.map((material) => [material.key, material.label]));
 
+  const planSlots = await slotsByOrder(db, productionOrders.map((po) => po.production_id));
+  productionOrders.forEach((po) => {
+    const slot = planSlots[po.production_id];
+    po.machine_slot = slot ? machineSlotLabel(slot.machine, slot.position) : null;
+  });
   items.forEach((item) => {
     item.orders = productionOrders.filter((po) => po.sales_order_item_id === item.id);
     item.is_inventory = isInventoryItem(item);
     item.progress = itemProgress(item, item.orders);
-    item.has_started = item.orders.some((po) => po.status !== 'pendiente');
+    item.has_started = item.orders.some((po) => hasStarted(po.status));
     const extrusion = item.orders.find((po) => po.process === 'extrusion');
     item.rollMeasure = extrusion ? rollMeasureLabel({
       width: extrusion.roll_width,
@@ -892,13 +906,15 @@ router.get('/ordenes/:id', requirePermission('ordenes_produccion', 'consultar'),
     thickness: order.source_thickness
   });
 
+  const slot = (await slotsByOrder(db, [order.production_id]))[order.production_id] || null;
   res.render('production/form', {
     order,
     rollMeasure,
     recipeLines,
     artCodes,
     materials: MATERIALS,
-    statuses: STATUSES,
+    statuses: allowedManualStatuses(order.status, slot ? slot.position : null),
+    machineSlot: slot ? machineSlotLabel(slot.machine, slot.position) : null,
     statusLabels: STATUS_LABELS,
     sackTypes: order.process === 'sellado' ? await allowedSackTypes(order.sack_type) : [],
     canModify: req.user.profile?.is_fixed || req.user.permissions?.has('ordenes_produccion:modificar')
@@ -917,7 +933,10 @@ router.post('/ordenes/:id', requirePermission('ordenes_produccion', 'modificar')
     );
   }
   const status = String(req.body.status || order.status);
-  if (!STATUSES.includes(status)) return errorRedirect(res, `/produccion/ordenes/${order.production_id}`, 'El estado seleccionado no es válido.');
+  const slot = (await slotsByOrder(db, [order.production_id]))[order.production_id] || null;
+  if (!allowedManualStatuses(order.status, slot ? slot.position : null).includes(status)) {
+    return errorRedirect(res, `/produccion/ordenes/${order.production_id}`, 'Ese estado lo asigna Planificar producción al programar la orden en una máquina.');
+  }
 
   if (order.process === 'extrusion') {
     const extrusion = parseExtrusionInput(req.body);
@@ -926,7 +945,7 @@ router.post('/ordenes/:id', requirePermission('ordenes_produccion', 'modificar')
     const tx = await db.beginTransaction();
     try {
       await saveExtrusionData(tx, order.extrusion_order_id, extrusion.data);
-      await tx.prepare('UPDATE production_orders SET status = ? WHERE id = ?').run(status, order.production_id);
+      await applyManualStatus(tx, order.production_id, status, req.user.id);
       await tx.commit();
     } catch (error) {
       await tx.rollback();
@@ -942,7 +961,7 @@ router.post('/ordenes/:id', requirePermission('ordenes_produccion', 'modificar')
     try {
       await tx.prepare('UPDATE impresion_orders SET art_code_id = ? WHERE production_order_id = ?')
         .run(artCodeId, order.production_id);
-      await tx.prepare('UPDATE production_orders SET status = ? WHERE id = ?').run(status, order.production_id);
+      await applyManualStatus(tx, order.production_id, status, req.user.id);
       await tx.commit();
     } catch (error) {
       await tx.rollback();
@@ -1000,7 +1019,7 @@ router.post('/ordenes/:id', requirePermission('ordenes_produccion', 'modificar')
         String(req.body.observation || '').trim() || null,
         order.production_id
       );
-      await tx.prepare('UPDATE production_orders SET status = ? WHERE id = ?').run(status, order.production_id);
+      await applyManualStatus(tx, order.production_id, status, req.user.id);
       await tx.commit();
     } catch (error) {
       await tx.rollback();
@@ -1020,7 +1039,7 @@ router.post('/ordenes/:id', requirePermission('ordenes_produccion', 'modificar')
         sealing.data.sealType, sealing.data.sackType, sealing.data.strokesPerMinute,
         sealing.data.observation, order.production_id
       );
-      await tx.prepare('UPDATE production_orders SET status = ? WHERE id = ?').run(status, order.production_id);
+      await applyManualStatus(tx, order.production_id, status, req.user.id);
       await tx.commit();
     } catch (error) {
       await tx.rollback();

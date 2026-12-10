@@ -88,6 +88,10 @@ router.post('/:id', requirePermission('maquinas', 'modificar'), asyncHandler(asy
 router.post('/:id/delete', requirePermission('maquinas', 'eliminar'), asyncHandler(async (req, res) => {
   const current = await db.prepare('SELECT * FROM machines WHERE id = ?').get(Number(req.params.id) || 0);
   if (!current) return res.status(404).json({ error: 'No se encontró la máquina' });
+  const assigned = await db.prepare('SELECT COUNT(*)::int AS n FROM machine_assignments WHERE machine_id = ?').get(current.id);
+  if (assigned.n > 0) {
+    return res.status(400).json({ error: `La máquina tiene ${assigned.n} ${assigned.n === 1 ? 'orden programada' : 'órdenes programadas'} en Planificar producción. Quítalas o reasígnalas antes de eliminarla.` });
+  }
   await db.prepare('DELETE FROM machines WHERE id = ?').run(current.id);
   await logActivity(req, `Eliminó la máquina ${machineCode(current.type, current.number)}`);
   res.json({ ok: true });

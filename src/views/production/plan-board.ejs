@@ -1,0 +1,596 @@
+<%- include('../partials/production-header', { currentPage: 'plan-board' }) %>
+
+<div class="pb-head">
+  <div>
+    <h1 style="margin-bottom: 0.2rem;">Planificar producción</h1>
+    <p class="muted" style="margin: 0;">Cada máquina muestra dentro la orden en ejecución y debajo su cola en secuencia.</p>
+  </div>
+  <div class="pb-pending" data-pb-pending></div>
+</div>
+
+<!-- 1. Selección de máquinas -->
+<section class="pb-picker card" data-pb-picker>
+  <div class="pb-picker-head">
+    <strong><span class="pb-step">1</span> Selecciona las máquinas que vas a programar</strong>
+    <span class="pb-picker-actions">
+      <button type="button" class="btn secondary" data-pb-all>Todas</button>
+      <button type="button" class="btn secondary" data-pb-none>Ninguna</button>
+    </span>
+  </div>
+  <% if (machines.length === 0) { %>
+    <p class="empty" style="margin: 0.5rem 0 0;">
+      Todavía no hay máquinas creadas.
+      <% if (canSeeMachines) { %><a href="/produccion/maquinas">Crea las máquinas en Conf. de Máquinas</a>.<% } else { %>Pide que las creen en Producción › Conf. de Máquinas.<% } %>
+    </p>
+  <% } else { %>
+    <div class="pb-groups">
+      <% machineTypes.forEach((t) => { const list = machines.filter((m) => m.type === t.key); if (!list.length) return; %>
+        <div class="pb-group" style="--mc: <%= t.color %>; --ms: <%= t.soft %>;">
+          <div class="pb-group-title">
+            <span class="pb-group-art"><%- include('../partials/machine-art', { type: t.key, color: t.color, soft: t.soft, size: 40 }) %></span>
+            <%= t.plural %>
+          </div>
+          <div class="pb-group-items">
+            <% list.forEach((m) => { %>
+              <label class="pb-chip"><input type="checkbox" value="<%= m.id %>" data-pb-machine> <strong><%= m.code %></strong><% if (m.name) { %> <span><%= m.name %></span><% } %></label>
+            <% }) %>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  <% } %>
+</section>
+
+<!-- 2. Tablero -->
+<div class="pb-empty card" data-pb-empty hidden>
+  <div style="font-size: 2.2rem;" aria-hidden="true">🏭</div>
+  <p><strong>Selecciona una o más máquinas para ver su programación.</strong></p>
+</div>
+<div class="pb-board" data-pb-board></div>
+
+<!-- Ilustraciones -->
+<% machineTypes.forEach((t) => { %>
+  <template id="pb-art-<%= t.key %>"><%- include('../partials/machine-art', { type: t.key, color: t.color, soft: t.soft, size: 64 }) %></template>
+<% }) %>
+
+<!-- Ventana: Programar / Reasignar -->
+<div class="pb-overlay" id="pb-modal" hidden>
+  <div class="pb-modal" role="dialog" aria-modal="true" aria-labelledby="pb-modal-title">
+    <div class="pb-modal-head">
+      <div class="pb-modal-art" data-pb-modal-art></div>
+      <div style="flex: 1; min-width: 0;">
+        <h2 id="pb-modal-title" data-pb-modal-title></h2>
+        <div class="muted" data-pb-modal-sub></div>
+      </div>
+      <button type="button" class="pb-x" data-pb-close aria-label="Cerrar">✕</button>
+    </div>
+    <div class="pb-modal-body" data-pb-modal-body></div>
+    <div class="pb-modal-error" data-pb-modal-error hidden></div>
+    <div class="pb-modal-foot" data-pb-modal-foot></div>
+  </div>
+</div>
+
+<div class="pb-toast" data-pb-toast role="status" hidden></div>
+
+<style>
+  .pb-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .pb-pending { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .pb-pending span { background: var(--card, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 999px; padding: 0.3rem 0.75rem; font-size: 0.85rem; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06); }
+  .pb-pending strong { color: #b45309; }
+
+  .pb-picker { margin-bottom: 1.2rem; }
+  .pb-picker-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .pb-picker-actions { display: flex; gap: 0.4rem; }
+  .pb-picker-actions .btn { padding: 0.3rem 0.7rem; }
+  .pb-step { display: inline-flex; width: 24px; height: 24px; border-radius: 50%; background: #0f172a; color: #fff; align-items: center; justify-content: center; font-size: 0.8rem; margin-right: 0.35rem; }
+  .pb-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.8rem; margin-top: 0.8rem; }
+  .pb-group { border: 1px solid var(--ms); border-left: 5px solid var(--mc); border-radius: 12px; padding: 0.5rem 0.7rem; background: linear-gradient(90deg, var(--ms), #fff 70%); }
+  .pb-group-title { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: var(--mc); margin-bottom: 0.4rem; }
+  .pb-group-art svg { display: block; }
+  .pb-group-items { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .pb-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.65rem; border-radius: 999px; border: 1px solid var(--border, #cbd5e1); background: #fff; font-size: 0.85rem; cursor: pointer; }
+  .pb-chip input { width: auto; margin: 0; accent-color: var(--mc); }
+  .pb-chip span { color: #64748b; }
+  .pb-chip:has(input:checked) { border-color: var(--mc); background: var(--ms); }
+
+  .pb-empty { text-align: center; padding: 2rem 1rem; }
+  .pb-empty[hidden] { display: none; }
+  .pb-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.2rem; align-items: start; }
+  .pb-col { display: flex; flex-direction: column; align-items: stretch; }
+
+  /* Cuadro de la máquina: la OP activa va DENTRO */
+  .pb-machine { border: 4px solid var(--mc); border-radius: 16px; background: #fff; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.1); overflow: hidden; }
+  .pb-machine-head { display: flex; gap: 0.6rem; align-items: center; padding: 0.6rem 0.75rem; background: linear-gradient(90deg, var(--ms), #fff); border-bottom: 1px solid var(--ms); }
+  .pb-machine-head svg { flex: none; }
+  .pb-machine-titles { flex: 1; min-width: 0; line-height: 1.25; }
+  .pb-code { font-weight: 800; color: #fff; background: var(--mc); border-radius: 999px; padding: 0.1rem 0.55rem; font-size: 0.82rem; }
+  .pb-machine-name { font-weight: 700; display: block; margin-top: 0.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pb-area { font-size: 0.75rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; }
+  .pb-opstatus { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.78rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 999px; color: var(--oc); background: color-mix(in srgb, var(--oc) 12%, #fff); border: 1px solid color-mix(in srgb, var(--oc) 35%, #fff); white-space: nowrap; }
+  .pb-opstatus::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--oc); }
+  .pb-opstatus-select { font-size: 0.78rem; font-weight: 700; padding: 0.15rem 0.3rem; border-radius: 999px; color: var(--oc); border: 1px solid color-mix(in srgb, var(--oc) 40%, #fff); background: color-mix(in srgb, var(--oc) 10%, #fff); width: auto; }
+  .pb-slot { padding: 0.75rem; background: repeating-linear-gradient(135deg, #fff 0 10px, var(--ms) 10px 11px); }
+  .pb-active { background: #fff; border: 2px solid var(--mc); border-radius: 12px; padding: 0.65rem 0.75rem; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08); }
+  .pb-active-label { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #1d4ed8; }
+  .pb-active-label::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #2563eb; animation: pb-pulse 1.4s infinite; }
+  .pb-free { text-align: center; padding: 1rem 0.5rem; color: #64748b; font-weight: 600; border: 2px dashed #cbd5e1; border-radius: 12px; background: #fff; }
+  .pb-waiting { display: block; margin-top: 0.3rem; font-size: 0.8rem; color: #b91c1c; font-weight: 600; }
+  .pb-card-code { font-weight: 800; font-size: 1rem; }
+  .pb-card-line { font-size: 0.82rem; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pb-card-meta { display: flex; flex-wrap: wrap; gap: 0.35rem 0.8rem; font-size: 0.78rem; color: #334155; margin-top: 0.3rem; }
+  .pb-card-meta b { font-weight: 700; }
+  .pb-machine-actions { display: flex; gap: 0.4rem; margin-top: 0.6rem; }
+  .pb-machine-actions .btn { flex: 1; justify-content: center; display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.4rem 0.6rem; }
+  .pb-complete { background: #16a34a; border-color: #16a34a; }
+  .pb-complete:hover { background: #15803d; border-color: #15803d; }
+
+  /* Conector y cola DEBAJO */
+  .pb-connector { align-self: center; width: 4px; height: 26px; background: var(--mc); position: relative; opacity: 0.6; }
+  .pb-connector::after { content: ''; position: absolute; top: -7px; left: 50%; transform: translateX(-50%); border: 7px solid transparent; border-bottom-color: var(--mc); }
+  .pb-queue { list-style: none; margin: 0; padding: 0.55rem; border: 2px dashed color-mix(in srgb, var(--mc) 45%, #fff); border-radius: 14px; background: color-mix(in srgb, var(--ms) 45%, #fff); display: flex; flex-direction: column; gap: 0.45rem; min-height: 56px; }
+  .pb-queue-title { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #64748b; padding: 0 0.2rem; display: flex; justify-content: space-between; }
+  .pb-queue-empty { font-size: 0.85rem; color: #94a3b8; text-align: center; padding: 0.6rem; }
+  .pb-qcard { display: flex; gap: 0.55rem; align-items: flex-start; background: #fff; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 0.45rem 0.55rem; font-size: 0.9rem; }
+  .pb-qcard[draggable="true"] { cursor: grab; }
+  .pb-qcard.dragging { opacity: 0.4; }
+  .pb-qcard.drop-before { box-shadow: 0 -3px 0 var(--mc); }
+  .pb-qcard.drop-after { box-shadow: 0 3px 0 var(--mc); }
+  .pb-pos { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--ms); color: var(--mc); font-weight: 800; display: flex; align-items: center; justify-content: center; border: 2px solid var(--mc); font-size: 0.85rem; }
+  .pb-qbody { flex: 1; min-width: 0; }
+  .pb-qcard .pb-card-code { font-size: 0.9rem; }
+  .pb-qtools { display: flex; flex-wrap: wrap; gap: 0.2rem; margin-top: 0.35rem; }
+  .pb-tool { border: 1px solid var(--border, #e2e8f0); background: #fff; border-radius: 7px; padding: 0.1rem 0.4rem; font-size: 0.78rem; cursor: pointer; color: #334155; }
+  .pb-tool:hover:not(:disabled) { border-color: var(--mc); color: var(--mc); }
+  .pb-tool:disabled { opacity: 0.35; cursor: default; }
+  .pb-tool.danger:hover { border-color: #dc2626; color: #dc2626; }
+  .pb-program { margin-top: 0.6rem; width: 100%; justify-content: center; display: inline-flex; align-items: center; gap: 0.35rem; background: var(--mc); border-color: var(--mc); }
+  .pb-program:disabled { opacity: 0.5; cursor: not-allowed; }
+  .pb-note { font-size: 0.8rem; color: #64748b; text-align: center; margin-top: 0.4rem; }
+
+  /* Ventana */
+  .pb-overlay { position: fixed; inset: 0; z-index: 150; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(3px); }
+  .pb-overlay[hidden] { display: none; }
+  .pb-modal { --mc: #334155; --ms: #f1f5f9; width: min(860px, 100%); max-height: calc(100vh - 2rem); display: flex; flex-direction: column; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); border-top: 6px solid var(--mc); }
+  .pb-modal-head { display: flex; align-items: center; gap: 0.8rem; padding: 0.8rem 1rem; background: linear-gradient(90deg, var(--ms), #fff 80%); border-bottom: 1px solid var(--border, #e2e8f0); }
+  .pb-modal-head h2 { margin: 0; font-size: 1.2rem; }
+  .pb-x { border: none; background: rgba(255, 255, 255, 0.8); width: 34px; height: 34px; border-radius: 9px; cursor: pointer; color: #64748b; font-size: 1rem; }
+  .pb-x:hover { background: #fee2e2; color: #b91c1c; }
+  .pb-modal-body { padding: 0.9rem 1rem; overflow: auto; flex: 1; }
+  .pb-modal-error { margin: 0 1rem 0.6rem; padding: 0.55rem 0.8rem; border-radius: 10px; background: #fef2f2; color: #b91c1c; font-weight: 600; border: 1px solid #fecaca; }
+  .pb-modal-error[hidden] { display: none; }
+  .pb-modal-foot { display: flex; gap: 0.6rem; align-items: center; padding: 0.8rem 1rem; border-top: 1px solid var(--border, #e2e8f0); }
+  .pb-modal-foot .pb-total { flex: 1; color: #475569; font-size: 0.9rem; }
+  .pb-modal-foot .btn.primary { background: var(--mc); border-color: var(--mc); }
+  .pb-tools-row { display: flex; gap: 0.6rem; margin-bottom: 0.7rem; flex-wrap: wrap; }
+  .pb-tools-row input[type="search"] { flex: 1; min-width: 200px; }
+  .pb-tools-row select { width: auto; }
+  .pb-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  .pb-table th { text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; padding: 0.4rem; border-bottom: 2px solid var(--border, #e2e8f0); position: sticky; top: 0; background: #fff; }
+  .pb-table td { padding: 0.45rem 0.4rem; border-bottom: 1px solid var(--border, #eef2f7); }
+  .pb-table tr.picked td { background: var(--ms); }
+  .pb-table tr[hidden] { display: none; }
+  .pb-table input { width: auto; accent-color: var(--mc); }
+  .pb-late { color: #b91c1c; font-weight: 700; }
+  .pb-order-n { display: inline-block; min-width: 1.6rem; font-size: 0.75rem; font-weight: 800; color: var(--mc); }
+
+  .pb-toast { position: fixed; right: 1.2rem; bottom: 1.2rem; z-index: 500; background: #0f172a; color: #fff; padding: 0.7rem 1rem; border-radius: 12px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.3); max-width: 420px; font-size: 0.9rem; }
+  .pb-toast.error { background: #b91c1c; }
+  .pb-toast[hidden] { display: none; }
+  @keyframes pb-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+</style>
+
+<script>
+  (() => {
+    const ALL = <%- JSON.stringify(machines) %>;
+    const OPS = <%- JSON.stringify(operationalStatuses) %>;
+    const PROCESS_LABELS = <%- JSON.stringify(processLabels) %>;
+    const CAN = <%- JSON.stringify({ modify: canModify, open: canOpenOrders }) %>;
+    const STORAGE_KEY = 'planBoardMachines';
+    let pending = <%- JSON.stringify(pending) %>;
+    let machines = ALL;
+
+    const board = document.querySelector('[data-pb-board]');
+    const empty = document.querySelector('[data-pb-empty]');
+    const checks = [...document.querySelectorAll('[data-pb-machine]')];
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const art = (type) => document.getElementById(`pb-art-${type}`)?.innerHTML || '';
+    const op = (key) => OPS.find((o) => o.key === key) || OPS[0];
+    const fmt = (n) => Number(n).toLocaleString('es-EC', { maximumFractionDigits: 2 });
+    const today = new Date().toISOString().slice(0, 10);
+
+    // ---- Selección de máquinas (requerimiento 1) ----
+    function selectedIds() { return checks.filter((c) => c.checked).map((c) => Number(c.value)); }
+    function loadSelection() {
+      let saved = [];
+      try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch (e) { saved = []; }
+      checks.forEach((c) => { c.checked = saved.includes(Number(c.value)); });
+    }
+    function saveSelection() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(selectedIds())); } catch (e) {} }
+    checks.forEach((c) => c.addEventListener('change', () => { saveSelection(); render(); }));
+    document.querySelector('[data-pb-all]')?.addEventListener('click', () => { checks.forEach((c) => { c.checked = true; }); saveSelection(); render(); });
+    document.querySelector('[data-pb-none]')?.addEventListener('click', () => { checks.forEach((c) => { c.checked = false; }); saveSelection(); render(); });
+
+    // ---- Avisos ----
+    const toastEl = document.querySelector('[data-pb-toast]');
+    let toastTimer;
+    function toast(message, isError) {
+      if (!message) return;
+      toastEl.textContent = message;
+      toastEl.classList.toggle('error', !!isError);
+      toastEl.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4500);
+    }
+
+    function renderPending() {
+      document.querySelector('[data-pb-pending]').innerHTML = Object.entries(PROCESS_LABELS)
+        .map(([key, label]) => `<span>${esc(label)}: <strong>${pending[key] || 0}</strong> pendientes</span>`).join('');
+    }
+
+    // ---- Tarjetas ----
+    function meta(o) {
+      const parts = [];
+      if (o.kg != null) parts.push(`<span><b>${fmt(o.kg)}</b> kg</span>`);
+      else if (o.quantity != null) parts.push(`<span><b>${fmt(o.quantity)}</b> unid.</span>`);
+      if (o.measure) parts.push(`<span>📐 ${esc(o.measure)}</span>`);
+      if (o.delivery_date) parts.push(`<span class="${o.delivery_date < today ? 'pb-late' : ''}">📅 ${esc(o.delivery_date)}</span>`);
+      return parts.join('');
+    }
+    function codeLink(o) {
+      return CAN.open ? `<a href="/produccion/ordenes/${o.production_order_id}" class="pb-card-code">${esc(o.code)}</a>` : `<span class="pb-card-code">${esc(o.code)}</span>`;
+    }
+    function since(iso) {
+      if (!iso) return '';
+      const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+      const h = Math.floor(min / 60), m = min % 60;
+      return h ? `${h} h ${m} min` : `${m} min`;
+    }
+
+    function machineColumn(m) {
+      const status = op(m.operational_status);
+      const stopped = !['en_marcha', 'en_preparacion'].includes(m.operational_status);
+      const statusCtl = CAN.modify
+        ? `<select class="pb-opstatus-select" data-op-status="${m.id}" style="--oc:${status.color}" aria-label="Estado de ${esc(m.code)}">${OPS.map((o) => `<option value="${o.key}" ${o.key === m.operational_status ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`
+        : `<span class="pb-opstatus" style="--oc:${status.color}">${esc(status.label)}</span>`;
+      const active = m.active_order
+        ? `<div class="pb-active" data-active="${m.active_order.production_order_id}">
+             <span class="pb-active-label">En producción${m.active_order.started_at ? ` · ${since(m.active_order.started_at)}` : ''}</span>
+             <div>${codeLink(m.active_order)}</div>
+             <div class="pb-card-line">${esc(m.active_order.order)}${m.active_order.client ? ' · ' + esc(m.active_order.client) : ''}</div>
+             <div class="pb-card-line">${esc(m.active_order.product)}</div>
+             <div class="pb-card-meta">${meta(m.active_order)}</div>
+             ${CAN.modify ? `<div class="pb-machine-actions"><button type="button" class="btn pb-complete" data-complete="${m.id}">✔ Completar</button></div>` : ''}
+           </div>`
+        : `<div class="pb-free">Máquina libre${stopped && m.queue.length ? `<span class="pb-waiting">${esc(status.label)}: la cola espera hasta reanudar</span>` : ''}</div>`;
+      const n = m.queue.length;
+      const queue = n
+        ? m.queue.map((o, i) => `
+            <li class="pb-qcard" data-qcard="${o.production_order_id}" ${CAN.modify ? 'draggable="true"' : ''}>
+              <span class="pb-pos" title="Secuencia">${o.position}</span>
+              <div class="pb-qbody">
+                <div>${codeLink(o)}</div>
+                <div class="pb-card-line">${esc(o.order)}${o.client ? ' · ' + esc(o.client) : ''}</div>
+                <div class="pb-card-line">${esc(o.product)}</div>
+                <div class="pb-card-meta">${meta(o)}</div>
+                ${CAN.modify ? `<div class="pb-qtools">
+                  <button type="button" class="pb-tool" data-move="${o.production_order_id}" data-to="${o.position - 1}" ${i === 0 ? 'disabled' : ''} title="Subir">▲</button>
+                  <button type="button" class="pb-tool" data-move="${o.production_order_id}" data-to="${o.position + 1}" ${i === n - 1 ? 'disabled' : ''} title="Bajar">▼</button>
+                  <button type="button" class="pb-tool" data-move="${o.production_order_id}" data-to="1" ${i === 0 ? 'disabled' : ''} title="Pasar a la posición 1">⤒ Priorizar</button>
+                  <button type="button" class="pb-tool" data-reassign="${o.production_order_id}" title="Mover a otra máquina del mismo tipo">⇄ Reasignar</button>
+                  <button type="button" class="pb-tool danger" data-remove="${o.production_order_id}" title="Quitar de la cola (vuelve a Pendiente)">✕ Quitar</button>
+                </div>` : ''}
+              </div>
+            </li>`).join('')
+        : '<li class="pb-queue-empty">Sin órdenes en cola</li>';
+      const program = CAN.modify
+        ? (m.process
+          ? `<button type="button" class="btn pb-program" data-program="${m.id}">＋ Programar</button>`
+          : '<div class="pb-note">No hay órdenes de este proceso</div>')
+        : '';
+      return `
+        <div class="pb-col" style="--mc:${m.color};--ms:${m.soft}" data-col="${m.id}">
+          <div class="pb-machine">
+            <div class="pb-machine-head">
+              ${art(m.type)}
+              <div class="pb-machine-titles">
+                <span class="pb-code">${esc(m.code)}</span> <span class="pb-area">${esc(m.area)}</span>
+                <span class="pb-machine-name">${esc(m.name || m.typeLabel)}</span>
+              </div>
+              ${statusCtl}
+            </div>
+            <div class="pb-slot">${active}</div>
+          </div>
+          <div class="pb-connector" aria-hidden="true"></div>
+          <ul class="pb-queue" data-queue="${m.id}">
+            <li class="pb-queue-title"><span>Cola de producción</span><span>${n} ${n === 1 ? 'orden' : 'órdenes'}</span></li>
+            ${queue}
+          </ul>
+          ${program}
+        </div>`;
+    }
+
+    function render() {
+      const ids = selectedIds();
+      const shown = machines.filter((m) => ids.includes(m.id));
+      board.innerHTML = shown.map(machineColumn).join('');
+      empty.hidden = shown.length > 0 || checks.length === 0;
+      renderPending();
+    }
+
+    async function refresh() {
+      const response = await fetch('/produccion/planificar/datos', { headers: { accept: 'application/json' } });
+      if (!response.ok) return;
+      const data = await response.json();
+      machines = data.machines;
+      pending = data.pending;
+      render();
+    }
+
+    async function post(url, body) {
+      const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body || {}) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) throw new Error(result.error || 'No se pudo completar la acción');
+      return result;
+    }
+
+    async function run(url, body) {
+      try {
+        const result = await post(url, body);
+        toast(result.message);
+      } catch (error) {
+        toast(error.message, true);
+      }
+      await refresh();
+    }
+
+    const find = (poId) => {
+      for (const m of machines) {
+        if (m.active_order?.production_order_id === poId) return { machine: m, order: m.active_order };
+        const o = m.queue.find((x) => x.production_order_id === poId);
+        if (o) return { machine: m, order: o };
+      }
+      return {};
+    };
+
+    // ---- Acciones del tablero ----
+    board.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button');
+      if (!btn || btn.disabled) return;
+      if (btn.dataset.program) return openProgram(Number(btn.dataset.program));
+      if (btn.dataset.complete) {
+        const m = machines.find((x) => x.id === Number(btn.dataset.complete));
+        const next = m.queue[0];
+        const ok = await window.appConfirm({
+          title: `¿Completar ${m.active_order.code}?`,
+          message: `La orden pasa a «Terminada».${next ? ` ${next.code} entrará a ${m.code}${['en_marcha', 'en_preparacion'].includes(m.operational_status) ? '' : ' cuando la máquina se reanude'} y la cola sube una posición.` : ' La máquina queda libre.'}`,
+          tone: 'success', icon: 'success', confirmText: 'Sí, completar'
+        });
+        if (ok) run(`/produccion/planificar/maquinas/${m.id}/completar`);
+        return;
+      }
+      if (btn.dataset.move) {
+        const poId = Number(btn.dataset.move);
+        const { machine } = find(poId);
+        return run(`/produccion/planificar/maquinas/${machine.id}/cola`, { production_order_id: poId, position: Number(btn.dataset.to) });
+      }
+      if (btn.dataset.remove) {
+        const poId = Number(btn.dataset.remove);
+        const { machine, order } = find(poId);
+        const ok = await window.appConfirm({
+          title: `¿Quitar ${order.code} de la cola?`,
+          message: `Sale de ${machine.code} y vuelve a «Pendiente» para programarla después. Las demás órdenes suben una posición.`,
+          tone: 'warning', icon: 'cancel', confirmText: 'Sí, quitar', cancelText: 'Dejarla'
+        });
+        if (ok) run(`/produccion/planificar/maquinas/${machine.id}/quitar`, { production_order_id: poId });
+        return;
+      }
+      if (btn.dataset.reassign) return openReassign(Number(btn.dataset.reassign));
+    });
+
+    board.addEventListener('change', (e) => {
+      const select = e.target.closest('[data-op-status]');
+      if (select) run(`/produccion/planificar/maquinas/${select.dataset.opStatus}/estado`, { operational_status: select.value });
+    });
+
+    // Arrastrar y soltar dentro de la misma cola.
+    let dragId = null;
+    board.addEventListener('dragstart', (e) => {
+      const card = e.target.closest('[data-qcard]');
+      if (!card) return;
+      dragId = Number(card.dataset.qcard);
+      card.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(dragId));
+    });
+    board.addEventListener('dragend', () => {
+      dragId = null;
+      board.querySelectorAll('.dragging, .drop-before, .drop-after').forEach((el) => el.classList.remove('dragging', 'drop-before', 'drop-after'));
+    });
+    board.addEventListener('dragover', (e) => {
+      const card = e.target.closest('[data-qcard]');
+      if (!card || !dragId) return;
+      const source = board.querySelector(`[data-qcard="${dragId}"]`);
+      if (!source || source.parentElement !== card.parentElement || card === source) return;
+      e.preventDefault();
+      const before = e.clientY < card.getBoundingClientRect().top + card.offsetHeight / 2;
+      board.querySelectorAll('.drop-before, .drop-after').forEach((el) => el.classList.remove('drop-before', 'drop-after'));
+      card.classList.add(before ? 'drop-before' : 'drop-after');
+    });
+    board.addEventListener('drop', (e) => {
+      const card = e.target.closest('[data-qcard]');
+      if (!card || !dragId) return;
+      e.preventDefault();
+      const list = card.parentElement;
+      const ids = [...list.querySelectorAll('[data-qcard]')].map((c) => Number(c.dataset.qcard)).filter((id) => id !== dragId);
+      const target = Number(card.dataset.qcard);
+      const index = ids.indexOf(target) + (card.classList.contains('drop-after') ? 1 : 0);
+      ids.splice(index, 0, dragId);
+      run(`/produccion/planificar/maquinas/${list.dataset.queue}/cola`, { orden: ids });
+    });
+
+    // ---- Ventana ----
+    const modal = document.getElementById('pb-modal');
+    const modalBox = modal.querySelector('.pb-modal');
+    const mBody = modal.querySelector('[data-pb-modal-body]');
+    const mFoot = modal.querySelector('[data-pb-modal-foot]');
+    const mError = modal.querySelector('[data-pb-modal-error]');
+    let busy = false;
+    function openModal(m, title, sub) {
+      modalBox.style.setProperty('--mc', m.color);
+      modalBox.style.setProperty('--ms', m.soft);
+      modal.querySelector('[data-pb-modal-art]').innerHTML = art(m.type);
+      modal.querySelector('[data-pb-modal-title]').textContent = title;
+      modal.querySelector('[data-pb-modal-sub]').textContent = sub;
+      mError.hidden = true;
+      modal.hidden = false;
+    }
+    function closeModal() { if (busy) return; modal.hidden = true; mBody.innerHTML = ''; mFoot.innerHTML = ''; }
+    function showModalError(message) { mError.textContent = message; mError.hidden = !message; }
+    modal.addEventListener('click', (e) => { if (e.target === modal || e.target.closest('[data-pb-close]')) closeModal(); });
+    // (La ventana de confirmación del sistema atrapa su propio Esc antes que esta.)
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
+
+    // Requerimiento 2: OP pendientes del proceso de la máquina.
+    async function openProgram(machineId) {
+      const m = machines.find((x) => x.id === machineId);
+      openModal(m, `Programar ${m.code}`, `${m.area}${m.name ? ' · ' + m.name : ''} · órdenes de producción pendientes`);
+      mBody.innerHTML = '<p class="muted">Cargando órdenes pendientes…</p>';
+      mFoot.innerHTML = '';
+      let data;
+      try {
+        const response = await fetch(`/produccion/planificar/maquinas/${machineId}/pendientes`, { headers: { accept: 'application/json' } });
+        data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'No se pudieron cargar las órdenes');
+      } catch (error) {
+        mBody.innerHTML = '';
+        return showModalError(error.message);
+      }
+      const orders = data.orders;
+      if (!orders.length) {
+        mBody.innerHTML = `<div style="text-align:center;padding:1.5rem;"><div style="font-size:2rem;">✅</div><p><strong>${esc(data.message || `No hay órdenes de ${m.area} pendientes de programar.`)}</strong></p></div>`;
+        mFoot.innerHTML = '<span class="pb-total"></span><button type="button" class="btn secondary" data-pb-close>Cerrar</button>';
+        return;
+      }
+      const picked = [];
+      mBody.innerHTML = `
+        <div class="pb-tools-row">
+          <input type="search" placeholder="Buscar por código, pedido, cliente o producto…" data-pb-search aria-label="Buscar">
+          <select data-pb-sort aria-label="Ordenar">
+            <option value="entrega">Entrega más próxima</option>
+            <option value="codigo">Código</option>
+          </select>
+        </div>
+        <table class="pb-table">
+          <thead><tr><th></th><th>Código</th><th>Pedido / cliente</th><th>Producto</th><th>Medida</th><th>Kg / cant.</th><th>Entrega</th></tr></thead>
+          <tbody data-pb-rows>${orders.map((o) => `
+            <tr data-row="${o.production_order_id}" data-search="${esc([o.code, o.order, o.client, o.product].join(' ').toLowerCase())}" data-delivery="${esc(o.delivery_date || '9999')}" data-code="${esc(o.code)}">
+              <td style="white-space:nowrap;"><input type="checkbox" value="${o.production_order_id}" aria-label="Programar ${esc(o.code)}"> <span class="pb-order-n" data-order-n></span></td>
+              <td><strong>${esc(o.code)}</strong></td>
+              <td>${esc(o.order)}<br><span class="muted">${esc(o.client)}</span></td>
+              <td>${esc(o.product)}</td>
+              <td>${esc(o.measure || '—')}</td>
+              <td>${o.kg != null ? fmt(o.kg) + ' kg' : o.quantity != null ? fmt(o.quantity) + ' u' : '—'}</td>
+              <td class="${o.delivery_date && o.delivery_date < today ? 'pb-late' : ''}">${esc(o.delivery_date || '—')}</td>
+            </tr>`).join('')}</tbody>
+        </table>`;
+      mFoot.innerHTML = `
+        <span class="pb-total" data-pb-total>Marca las órdenes en el orden en que se producirán.</span>
+        <button type="button" class="btn secondary" data-pb-close>Cancelar</button>
+        <button type="button" class="btn primary" data-pb-confirm disabled>Programar</button>`;
+      const rows = [...mBody.querySelectorAll('[data-row]')];
+      const total = mFoot.querySelector('[data-pb-total]');
+      const confirm = mFoot.querySelector('[data-pb-confirm]');
+      const update = () => {
+        const kg = picked.reduce((sum, id) => sum + (orders.find((o) => o.production_order_id === id)?.kg || 0), 0);
+        total.textContent = picked.length ? `${picked.length} seleccionada${picked.length === 1 ? '' : 's'} · ${fmt(kg)} kg · se agregan al final de la cola en este orden` : 'Marca las órdenes en el orden en que se producirán.';
+        confirm.textContent = picked.length ? `Programar (${picked.length})` : 'Programar';
+        confirm.disabled = picked.length === 0;
+        rows.forEach((r) => {
+          const n = picked.indexOf(Number(r.dataset.row));
+          r.classList.toggle('picked', n >= 0);
+          r.querySelector('[data-order-n]').textContent = n >= 0 ? `${n + 1}º` : '';
+        });
+      };
+      mBody.addEventListener('change', (e) => {
+        const box = e.target.closest('input[type="checkbox"]');
+        if (!box) return;
+        const id = Number(box.value);
+        const i = picked.indexOf(id);
+        if (box.checked && i < 0) picked.push(id);
+        if (!box.checked && i >= 0) picked.splice(i, 1);
+        update();
+      });
+      mBody.querySelector('[data-pb-search]').addEventListener('input', (e) => {
+        const q = e.target.value.trim().toLowerCase();
+        rows.forEach((r) => { r.hidden = Boolean(q) && !r.dataset.search.includes(q); });
+      });
+      mBody.querySelector('[data-pb-sort]').addEventListener('change', (e) => {
+        const key = e.target.value === 'codigo' ? 'code' : 'delivery';
+        const tbody = mBody.querySelector('[data-pb-rows]');
+        rows.sort((a, b) => a.dataset[key].localeCompare(b.dataset[key])).forEach((r) => tbody.appendChild(r));
+      });
+      confirm.addEventListener('click', async () => {
+        if (busy || !picked.length) return;
+        busy = true;
+        confirm.disabled = true;
+        showModalError('');
+        try {
+          const result = await post(`/produccion/planificar/maquinas/${m.id}/programar`, { ids: picked });
+          busy = false;
+          closeModal();
+          toast(result.message);
+          await refresh();
+        } catch (error) {
+          busy = false;
+          confirm.disabled = false;
+          showModalError(error.message);
+        }
+      });
+      update();
+    }
+
+    // Reasignar entre máquinas del mismo tipo.
+    function openReassign(poId) {
+      const { machine, order } = find(poId);
+      const targets = machines.filter((x) => x.type === machine.type && x.id !== machine.id);
+      openModal(machine, `Reasignar ${order.code}`, `Desde ${machine.code} a otra ${machine.typeLabel.toLowerCase()}`);
+      if (!targets.length) {
+        mBody.innerHTML = `<p>No hay otra ${esc(machine.typeLabel.toLowerCase())} creada para reasignar esta orden.</p>`;
+        mFoot.innerHTML = '<span class="pb-total"></span><button type="button" class="btn secondary" data-pb-close>Cerrar</button>';
+        return;
+      }
+      mBody.innerHTML = `
+        <div class="form-grid">
+          <div class="field"><label for="pb-target">Máquina de destino</label>
+            <select id="pb-target">${targets.map((t) => `<option value="${t.id}">${esc(t.code)}${t.name ? ' · ' + esc(t.name) : ''} (${t.queue.length} en cola)</option>`).join('')}</select></div>
+          <div class="field"><label for="pb-position">Posición en la cola</label>
+            <select id="pb-position"><option value="">Al final</option><option value="1">Primera (priorizar)</option></select></div>
+        </div>`;
+      mFoot.innerHTML = `<span class="pb-total"></span><button type="button" class="btn secondary" data-pb-close>Cancelar</button><button type="button" class="btn primary" data-pb-confirm>⇄ Reasignar</button>`;
+      mFoot.querySelector('[data-pb-confirm]').addEventListener('click', async (e) => {
+        if (busy) return;
+        busy = true;
+        e.currentTarget.disabled = true;
+        try {
+          const result = await post('/produccion/planificar/reasignar', {
+            production_order_id: poId, machine_id: Number(mBody.querySelector('#pb-target').value), position: Number(mBody.querySelector('#pb-position').value) || null
+          });
+          busy = false;
+          closeModal();
+          toast(result.message);
+          await refresh();
+        } catch (error) {
+          busy = false;
+          e.currentTarget.disabled = false;
+          showModalError(error.message);
+        }
+      });
+    }
+
+    loadSelection();
+    render();
+    window.planBoard = { refresh, render };
+  })();
+</script>
+
+<%- include('../partials/footer') %>
