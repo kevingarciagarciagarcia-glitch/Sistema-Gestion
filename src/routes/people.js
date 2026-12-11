@@ -13,6 +13,7 @@ import {
   parsePersonForm
 } from '../personFields.js';
 import { buildClientTemplate, normalizeId, parseClientWorkbook } from '../peopleImport.js';
+import { getCatalog, parsePositionIds, positionsByPerson } from '../jobPositions.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, defParamCharset: 'utf8' });
@@ -35,11 +36,13 @@ async function getSellers() {
 }
 
 // Datos comunes que necesita el formulario (nuevo, edición o reintento tras un error).
-async function renderForm(res, { person, roles, branches = [], modal = false, formError = null, status = 200 }) {
+async function renderForm(res, { person, roles, branches = [], positions = [], modal = false, formError = null, status = 200 }) {
   res.status(status).render('people/form', {
     person,
     roles,
     branches,
+    positions,
+    catalog: await getCatalog(db),
     modal,
     formError,
     ROLE_LABELS,
@@ -76,6 +79,23 @@ function personFromBody(body, id = null) {
 
 function branchesFromBody(body) {
   return body.branches ? Object.values(body.branches) : [];
+}
+
+// Cargos del empleado (puede tener varios). Si deja de ser empleado, se le quitan.
+async function savePositions(executor, personId, positionIds) {
+  await executor.prepare('DELETE FROM person_job_positions WHERE person_id = ?').run(personId);
+  for (const id of positionIds) {
+    await executor.prepare('INSERT INTO person_job_positions (person_id, job_position_id) VALUES (?, ?)').run(personId, id);
+  }
+}
+
+async function parseEmployee(body, roles) {
+  if (!roles.includes('empleado')) return { positionIds: [] };
+  const positionIds = parsePositionIds(body.job_positions);
+  if (positionIds.length === 0) return { error: 'Datos de empleado: elige el departamento y al menos un cargo.' };
+  const found = await db.prepare('SELECT id FROM job_positions WHERE id = ANY(?::int[])').all(positionIds);
+  if (found.length !== positionIds.length) return { error: 'Datos de empleado: uno de los cargos elegidos ya no existe. Vuelve a elegirlo.' };
+  return { positionIds };
 }
 
 async function saveRoles(executor, personId, roles) {
@@ -121,16 +141,27 @@ async function parseRequest(body) {
   const roles = selectedRoles(body);
   const sellerIds = (await getSellers()).map((s) => s.id);
   const parsed = parsePersonForm(body, { isClient: roles.includes('cliente'), sellerIds });
-  return { ...parsed, roles };
+  if (parsed.error) return { ...parsed, roles, positionIds: [] };
+  const employee = await parseEmployee(body, roles);
+  return { ...parsed, roles, positionIds: employee.positionIds || [], error: employee.error || null };
 }
 
 router.get('/', requirePermission('personas', 'consultar'), asyncHandler(async (req, res) => {
   const search = req.query.q?.trim() || '';
+  const withoutPosition = req.query.sin_cargo === '1';
   const people = await db.prepare(`
-    SELECT * FROM people
-    WHERE name ILIKE ? OR commercial_name ILIKE ? OR ruc ILIKE ? OR cedula ILIKE ? OR passport ILIKE ?
-    ORDER BY name
-  `).all(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
+    SELECT * FROM people p
+    WHERE (p.name ILIKE ? OR p.commercial_name ILIKE ? OR p.ruc ILIKE ? OR p.cedula ILIKE ? OR p.passport ILIKE ?)
+      AND (NOT ?::boolean OR (
+        EXISTS (SELECT 1 FROM person_roles r WHERE r.person_id = p.id AND r.role = 'empleado')
+        AND NOT EXISTS (SELECT 1 FROM person_job_positions pj WHERE pj.person_id = p.id)))
+    ORDER BY p.name
+  `).all(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, withoutPosition);
+  const { n: employeesWithoutPosition } = await db.prepare(`
+    SELECT COUNT(*)::int AS n FROM person_roles r
+    WHERE r.role = 'empleado' AND NOT EXISTS (SELECT 1 FROM person_job_positions pj WHERE pj.person_id = r.person_id)
+  `).get();
+  const positions = await positionsByPerson(db);
 
   const roleRows = await db.prepare('SELECT person_id, role FROM person_roles').all();
   const rolesByPerson = {};
@@ -139,7 +170,7 @@ router.get('/', requirePermission('personas', 'consultar'), asyncHandler(async (
     rolesByPerson[r.person_id].push(ROLE_LABELS[r.role]);
   });
 
-  res.render('people/list', { people, search, rolesByPerson, PERSON_TYPE_LABELS });
+  res.render('people/list', { people, search, rolesByPerson, positions, withoutPosition, employeesWithoutPosition, PERSON_TYPE_LABELS });
 }));
 
 // --- Carga masiva de clientes -------------------------------------------------
@@ -219,11 +250,11 @@ router.get('/new', requirePermission('personas', 'agregar'), asyncHandler(async 
 
 router.post('/', requirePermission('personas', 'agregar'), asyncHandler(async (req, res) => {
   const modal = req.body.modal === '1';
-  const { general, client, branches, roles, error } = await parseRequest(req.body);
+  const { general, client, branches, roles, positionIds, error } = await parseRequest(req.body);
   if (error) {
     return renderForm(res, {
       person: personFromBody(req.body), roles: selectedRoles(req.body), branches: branchesFromBody(req.body),
-      modal, formError: error, status: 400
+      positions: parsePositionIds(req.body.job_positions), modal, formError: error, status: 400
     });
   }
 
@@ -233,6 +264,7 @@ router.post('/', requirePermission('personas', 'agregar'), asyncHandler(async (r
     personId = await insertPerson(tx, general);
     if (client) await saveClientData(tx, personId, client, branches);
     await saveRoles(tx, personId, roles);
+    await savePositions(tx, personId, positionIds);
     await tx.commit();
   } catch (err) {
     await tx.rollback();
@@ -253,10 +285,12 @@ router.get('/:id/edit', requirePermission('personas', 'modificar'), asyncHandler
 
   const branches = await db.prepare('SELECT * FROM person_branches WHERE person_id = ? ORDER BY position').all(person.id);
   person.branch_count = branches.length || '';
+  const current = (await positionsByPerson(db, [person.id]))[person.id] || [];
   await renderForm(res, {
     person,
     roles: await getRolesByPerson(person.id),
     branches,
+    positions: current.map((p) => p.id),
     formError: req.query.error || null
   });
 }));
@@ -265,11 +299,11 @@ router.post('/:id', requirePermission('personas', 'modificar'), asyncHandler(asy
   const existing = await db.prepare('SELECT id FROM people WHERE id = ?').get(req.params.id);
   if (!existing) return res.redirect('/personas');
 
-  const { general, client, branches, roles, error } = await parseRequest(req.body);
+  const { general, client, branches, roles, positionIds, error } = await parseRequest(req.body);
   if (error) {
     return renderForm(res, {
       person: personFromBody(req.body, existing.id), roles: selectedRoles(req.body), branches: branchesFromBody(req.body),
-      formError: error, status: 400
+      positions: parsePositionIds(req.body.job_positions), formError: error, status: 400
     });
   }
 
@@ -287,6 +321,7 @@ router.post('/:id', requirePermission('personas', 'modificar'), asyncHandler(asy
     // Si deja de ser cliente, sus datos comerciales y de entrega se conservan por si vuelve a serlo.
     if (client) await saveClientData(tx, existing.id, client, branches);
     await saveRoles(tx, existing.id, roles);
+    await savePositions(tx, existing.id, positionIds);
     await tx.commit();
   } catch (err) {
     await tx.rollback();

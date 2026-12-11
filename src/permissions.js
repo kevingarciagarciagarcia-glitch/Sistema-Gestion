@@ -78,10 +78,11 @@ export const MODULES = [
     key: 'personas',
     label: 'Personas',
     icon: '👤',
-    description: 'Registro de clientes, proveedores, empleados, accionistas y transportes.',
+    description: 'Registro de clientes, proveedores, empleados (con departamentos y cargos), accionistas y transportes.',
     homeUrl: '/personas',
     windows: [
       { key: 'personas', label: 'Personas', url: '/personas', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
+      { key: 'departamentos_cargos', label: 'Departamentos y cargos', url: '/personas/departamentos', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'transportes', label: 'Transporte', url: '/personas/transportes', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] }
     ]
   },

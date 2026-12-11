@@ -6,9 +6,20 @@
   <div class="alert error"><%= query.error %></div>
 <% } %>
 
+<% if (employeesWithoutPosition > 0 && !withoutPosition) { %>
+  <div class="alert error">
+    Hay <strong><%= employeesWithoutPosition %></strong> empleado(s) sin cargo. No aparecen como operadores en Producción hasta que se les asigne un cargo con área de producción.
+    <a href="/personas?sin_cargo=1">Ver empleados sin cargo</a>
+  </div>
+<% } %>
+<% if (withoutPosition) { %>
+  <div class="alert">Mostrando solo empleados sin cargo. Edita cada uno para asignarle su departamento y cargo. <a href="/personas">Ver todas las personas</a></div>
+<% } %>
+
 <div class="toolbar">
   <form class="search-box" method="get" action="/personas">
     <input type="text" name="q" placeholder="Buscar por nombre, RUC o cédula..." value="<%= search %>">
+    <% if (withoutPosition) { %><input type="hidden" name="sin_cargo" value="1"><% } %>
   </form>
   <div style="display: flex; gap: 0.5rem;">
     <% if (hasPermission('personas', 'agregar')) { %>
@@ -27,7 +38,7 @@
       <thead>
         <tr>
           <th>Tipo</th><th>RUC/Cédula</th><th>Nombre</th><th>Nombre comercial</th>
-          <th>Teléfono</th><th>Correo</th><th>Provincia</th><th>Ciudad</th><th>Roles</th><th></th>
+          <th>Teléfono</th><th>Correo</th><th>Provincia</th><th>Ciudad</th><th>Roles</th><th>Cargos</th><th></th>
         </tr>
       </thead>
       <tbody>
@@ -42,6 +53,14 @@
             <td><%= p.province || '—' %></td>
             <td><%= p.city || '—' %></td>
             <td><%= (rolesByPerson[p.id] || []).join(', ') || '—' %></td>
+            <td>
+              <% const personPositions = positions[p.id] || []; %>
+              <% if (personPositions.length) { %>
+                <% personPositions.forEach((pos) => { %><div style="white-space: nowrap;"><span class="muted"><%= pos.department %> ·</span> <%= pos.name %></div><% }) %>
+              <% } else if ((rolesByPerson[p.id] || []).includes('Empleado')) { %>
+                <span class="badge low">Sin cargo</span>
+              <% } else { %>—<% } %>
+            </td>
             <td class="actions-cell">
               <a class="btn secondary" href="/personas/<%= p.id %>/edit">Editar</a>
               <form class="inline" method="post" action="/personas/<%= p.id %>/delete" data-confirm="¿Eliminar esta persona?">

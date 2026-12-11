@@ -253,9 +253,13 @@
       return list.map((t) => `<option value="${t.id}" data-kg="${t.kg}" ${t.id === pick ? 'selected' : ''}>${esc(t.name)} · ${kg(t.kg)} kg</option>`).join('');
     }
 
-    function operatorOptions(current) {
-      return `<option value="">${current ? 'Operador del turno' : '— Sin operador —'}</option>` +
-        EMPLOYEES.map((p) => `<option value="${p.id}" ${current && current.id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+    // Solo empleados con un cargo del área de la máquina (el operador del turno siempre se muestra).
+    function operatorOptions(current, machineType) {
+      const list = EMPLOYEES.filter((p) => (p.areas || []).includes(machineType) || (current && current.id === p.id));
+      if (current && !list.some((p) => p.id === current.id)) list.unshift({ id: current.id, name: current.name });
+      const blank = current ? 'Operador del turno' : (list.length ? '— Sin operador —' : '— Sin operadores con cargo de esta área —');
+      return `<option value="">${blank}</option>` +
+        list.map((p) => `<option value="${p.id}" ${current && current.id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
     }
 
     function piecesTable(o) {
@@ -359,7 +363,7 @@
             <select id="rg-tare" ${hasTares ? '' : 'disabled'}>${tareOptions(areaKey, chosenTare)}</select>
           </div>
           ${areaKey === 'sellado' ? `<div class="field"><label for="rg-units">Fundas del bulto</label><input id="rg-units" type="number" min="1" step="1" value="${o.perBundle || ''}"></div>` : ''}
-          ${opts.noOperator ? '' : `<div class="field"><label for="rg-operator">Operador</label><select id="rg-operator">${operatorOptions(detail.shift && detail.shift.operator)}</select></div>`}
+          ${opts.noOperator ? '' : `<div class="field"><label for="rg-operator">Operador</label><select id="rg-operator">${operatorOptions(detail.shift && detail.shift.operator, (detail.machine && detail.machine.type) || (areaOf(areaKey) || {}).machineType)}</select></div>`}
         </div>
         ${areaKey === 'sellado' && o.sealSourceProcess && !opts.noTwo ? '<label class="rg-check" style="margin-top:0.5rem"><input type="checkbox" id="rg-two"> Bulto con 2 rollos (final del anterior + inicio del actual)</label>' : ''}`;
     }

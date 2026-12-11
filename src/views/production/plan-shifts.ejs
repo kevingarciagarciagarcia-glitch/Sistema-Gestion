@@ -622,18 +622,24 @@
     // Operador (obligatorio) y ayudante (opcional).
     function openCrew(m, col, cell) {
       openModal(m, `Personal del turno · ${m.code}`, where(m, col));
-      if (!EMPLOYEES.length) {
-        mBody.innerHTML = '<p>No hay personas con el rol <strong>Empleado</strong>. Agrégalas en Personas para asignarlas a los turnos.</p>';
+      // Operador y ayudante: solo empleados con un cargo del área de esta máquina (los ya asignados siempre se muestran).
+      const ofArea = (current) => EMPLOYEES.filter((p) => (p.areas || []).includes(m.type) || p.id === current);
+      const operators = ofArea(cell.operator?.id);
+      const helpers = ofArea(cell.helper?.id);
+      if (!EMPLOYEES.length || !operators.length) {
+        mBody.innerHTML = !EMPLOYEES.length
+          ? '<p>No hay personas con el rol <strong>Empleado</strong>. Agrégalas en Personas para asignarlas a los turnos.</p>'
+          : `<p>Ningún empleado tiene un cargo del área de <strong>${esc(m.code)}</strong>. Crea el cargo con su área en Personas › Departamentos y cargos y asígnalo a los operadores.</p>`;
         mFoot.innerHTML = '<span class="ps-total"></span><button type="button" class="btn secondary" data-ps-close>Cerrar</button>';
         return;
       }
-      const options = (selected, blank) => `${blank ? `<option value="">${blank}</option>` : '<option value="">Selecciona…</option>'}${EMPLOYEES.map((p) => `<option value="${p.id}" ${p.id === selected ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}`;
+      const options = (selected, blank, list = EMPLOYEES) => `${blank ? `<option value="">${blank}</option>` : '<option value="">Selecciona…</option>'}${list.map((p) => `<option value="${p.id}" ${p.id === selected ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}`;
       mBody.innerHTML = `
         <div class="form-grid">
-          <div class="field"><label for="ps-operator">Operador <span style="color:#b91c1c">*</span></label><select id="ps-operator" required>${options(cell.operator?.id)}</select></div>
-          <div class="field"><label for="ps-helper">Ayudante (opcional)</label><select id="ps-helper">${options(cell.helper?.id, 'Sin ayudante')}</select></div>
+          <div class="field"><label for="ps-operator">Operador <span style="color:#b91c1c">*</span></label><select id="ps-operator" required>${options(cell.operator?.id, '', operators)}</select></div>
+          <div class="field"><label for="ps-helper">Ayudante (opcional)</label><select id="ps-helper">${options(cell.helper?.id, 'Sin ayudante', helpers)}</select></div>
         </div>
-        <p class="muted" style="margin-bottom:0">Sin operador el turno no se puede iniciar ni cerrar. Una persona no puede estar en dos máquinas en el mismo turno.</p>`;
+        <p class="muted" style="margin-bottom:0">Sin operador el turno no se puede iniciar ni cerrar. Operador y ayudante deben tener un cargo del área de la máquina. Una persona no puede estar en dos máquinas en el mismo turno.</p>`;
       const confirm = footer('', 'Guardar');
       confirm.addEventListener('click', () => {
         const operatorId = Number(mBody.querySelector('#ps-operator').value) || null;

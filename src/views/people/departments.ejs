@@ -1,0 +1,283 @@
+<%- include('../partials/people-header', { currentPage: 'departamentos' }) %>
+<%
+  const canAdd = hasPermission('departamentos_cargos', 'agregar');
+  const canEdit = hasPermission('departamentos_cargos', 'modificar');
+  const canDelete = hasPermission('departamentos_cargos', 'eliminar');
+  const areaOptions = (selected) => '<option value="">— Ninguna —</option>' + areas.map((a) =>
+    `<option value="${a.key}" ${a.key === selected ? 'selected' : ''}>${a.label}</option>`).join('');
+%>
+
+<div class="toolbar">
+  <h1 style="margin: 0;">Departamentos y cargos</h1>
+  <% if (canAdd) { %>
+    <button type="button" class="btn" id="dc-add-dept-btn">+ Agregar departamento</button>
+  <% } %>
+</div>
+
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+
+<p class="muted" style="margin-top: 0;">
+  Crea los departamentos y, dentro de cada uno, sus cargos. Los cargos se asignan a los empleados en
+  <a href="/personas">Personas</a>. El <strong>área de producción</strong> del cargo decide en qué máquinas aparece el empleado
+  como operador o ayudante (Planificar por turno y Registro de producción). Un empleado puede tener varios cargos.
+</p>
+
+<% if (canAdd) { %>
+  <form class="card dc-add-dept" id="dc-add-dept" method="post" action="/personas/departamentos" hidden>
+    <div class="field" style="margin: 0; flex: 1;">
+      <label for="dc-new-dept">Nombre del departamento</label>
+      <input type="text" id="dc-new-dept" name="name" maxlength="80" required placeholder="Ej: PLANTA">
+    </div>
+    <button class="btn" type="submit">Guardar</button>
+    <button class="btn secondary" type="button" data-dc-cancel-dept>Cancelar</button>
+  </form>
+<% } %>
+
+<div class="card" style="padding: 0; overflow-x: auto;">
+  <% if (departments.length === 0) { %>
+    <p class="empty" style="padding: 1.5rem;">Todavía no hay departamentos. <% if (canAdd) { %>Pulsa «Agregar departamento» para crear el primero.<% } %></p>
+  <% } else { %>
+    <table class="dc-table">
+      <thead>
+        <tr>
+          <th style="width: 2.5rem;"></th>
+          <th>Departamentos</th>
+          <th>Cargo</th>
+          <th>Área de producción</th>
+          <th>Código</th>
+          <th style="text-align: center;">Empleados</th>
+          <th style="text-align: right;">Acciones</th>
+        </tr>
+      </thead>
+      <% departments.forEach((d) => { %>
+        <tbody data-dept="<%= d.id %>">
+          <tr class="dc-dept-row">
+            <td><button type="button" class="dc-toggle" data-dc-toggle aria-expanded="true" aria-label="Plegar o desplegar">⌃</button></td>
+            <td colspan="3">
+              <strong data-dc-dept-name><%= d.name %></strong>
+              <% if (canEdit) { %>
+                <form class="dc-rename" method="post" action="/personas/departamentos/<%= d.id %>" hidden>
+                  <input type="text" name="name" value="<%= d.name %>" maxlength="80" required aria-label="Nombre del departamento">
+                  <button class="btn" type="submit">Guardar</button>
+                  <button class="btn secondary" type="button" data-dc-cancel-rename>Cancelar</button>
+                </form>
+              <% } %>
+              <span class="muted dc-count"><%= d.positions.length %> cargo(s)</span>
+            </td>
+            <td><strong><%= d.code %></strong></td>
+            <td></td>
+            <td class="dc-actions">
+              <% if (canEdit || canDelete) { %>
+                <details class="dc-menu">
+                  <summary class="btn secondary" aria-label="Más acciones">⋮</summary>
+                  <div class="dc-menu-list">
+                    <% if (canEdit) { %><button type="button" data-dc-rename>✎ Editar nombre</button><% } %>
+                    <% if (canDelete) { %>
+                      <form method="post" action="/personas/departamentos/<%= d.id %>/delete"
+                        data-confirm="¿Eliminar el departamento «<%= d.name %>»? Solo se puede eliminar si no tiene cargos."
+                        data-confirm-tone="danger" data-confirm-icon="trash" data-confirm-ok="Sí, eliminar">
+                        <button type="submit" class="danger-text">🗑 Eliminar departamento</button>
+                      </form>
+                    <% } %>
+                  </div>
+                </details>
+              <% } %>
+              <% if (canAdd) { %>
+                <button type="button" class="btn dc-plus" data-dc-add-position title="Agregar cargo" aria-label="Agregar cargo">+</button>
+              <% } %>
+            </td>
+          </tr>
+
+          <% d.positions.forEach((p) => { %>
+            <tr class="dc-position-row" data-dc-child>
+              <td></td>
+              <td></td>
+              <td>
+                <form id="pos-<%= p.id %>" class="dc-autosave" method="post" action="/personas/departamentos/cargos/<%= p.id %>" data-autosave>
+                  <input type="text" name="name" value="<%= p.name %>" maxlength="80" required aria-label="Nombre del cargo" <%= canEdit ? '' : 'readonly' %>>
+                </form>
+              </td>
+              <td>
+                <select name="machine_type" form="pos-<%= p.id %>" aria-label="Área de producción" <%= canEdit ? '' : 'disabled' %>><%- areaOptions(p.machine_type) %></select>
+              </td>
+              <td><%= p.code %> <span class="dc-saved" data-dc-status></span></td>
+              <td style="text-align: center;"><%= p.employee_count %></td>
+              <td class="dc-actions">
+                <% if (canDelete) { %>
+                  <form class="inline" method="post" action="/personas/departamentos/cargos/<%= p.id %>/delete"
+                    data-confirm="¿Eliminar el cargo «<%= p.name %>»? Solo se puede eliminar si ningún empleado lo tiene."
+                    data-confirm-tone="danger" data-confirm-icon="trash" data-confirm-ok="Sí, eliminar">
+                    <button type="submit" class="btn secondary dc-trash" title="Eliminar cargo" aria-label="Eliminar cargo">🗑</button>
+                  </form>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+
+          <% if (canAdd) { %>
+            <tr class="dc-new-row" data-dc-new hidden>
+              <td></td>
+              <td class="muted">Nuevo cargo</td>
+              <td>
+                <form id="new-pos-<%= d.id %>" method="post" action="/personas/departamentos/<%= d.id %>/cargos">
+                  <input type="text" name="name" maxlength="80" required placeholder="Ej: OPERADOR DE MÁQUINA (EXTRUSIÓN)" aria-label="Nombre del nuevo cargo">
+                </form>
+              </td>
+              <td><select name="machine_type" form="new-pos-<%= d.id %>" aria-label="Área de producción"><%- areaOptions(null) %></select></td>
+              <td colspan="3" class="dc-actions">
+                <button class="btn" type="submit" form="new-pos-<%= d.id %>">Guardar</button>
+                <button class="btn secondary" type="button" data-dc-cancel-new>Cancelar</button>
+              </td>
+            </tr>
+          <% } %>
+
+          <% if (d.positions.length === 0) { %>
+            <tr data-dc-child><td></td><td></td><td colspan="5" class="muted">Sin cargos todavía.</td></tr>
+          <% } %>
+        </tbody>
+      <% }) %>
+    </table>
+  <% } %>
+</div>
+
+<style>
+  .dc-add-dept { display: flex; gap: 0.5rem; align-items: flex-end; margin-bottom: 1rem; }
+  .dc-add-dept[hidden] { display: none; }
+  .dc-table { width: 100%; border-collapse: collapse; }
+  .dc-table th { white-space: nowrap; }
+  .dc-dept-row td { background: #f1f5f9; border-top: 1px solid var(--border); font-size: 0.92rem; }
+  .dc-position-row td, .dc-new-row td { border-top: 1px solid var(--border); }
+  .dc-table input[type="text"], .dc-table select { width: 100%; min-width: 180px; }
+  .dc-toggle { border: 0; background: none; color: var(--primary); font-size: 1.1rem; cursor: pointer; transition: transform 0.15s; padding: 0.2rem 0.4rem; }
+  .dc-toggle[aria-expanded="false"] { transform: rotate(180deg); }
+  .dc-count { margin-left: 0.6rem; font-size: 0.8rem; font-weight: normal; }
+  .dc-rename { display: inline-flex; gap: 0.4rem; align-items: center; }
+  .dc-rename[hidden] { display: none; }
+  .dc-rename input { min-width: 220px; }
+  .dc-actions { text-align: right; white-space: nowrap; }
+  .dc-actions > * { vertical-align: middle; }
+  .dc-plus { padding: 0.3rem 0.7rem; font-weight: 700; }
+  .dc-trash { padding: 0.3rem 0.55rem; }
+  .dc-menu { display: inline-block; position: relative; }
+  .dc-menu summary { list-style: none; padding: 0.3rem 0.65rem; cursor: pointer; }
+  .dc-menu summary::-webkit-details-marker { display: none; }
+  .dc-menu-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; background: var(--card); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12); min-width: 210px; padding: 0.3rem; text-align: left; }
+  .dc-menu-list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 0.5rem 0.7rem; border-radius: 6px; cursor: pointer; font: inherit; }
+  .dc-menu-list button:hover { background: #f1f5f9; }
+  .dc-menu-list form { margin: 0; }
+  .danger-text { color: var(--danger); }
+  .dc-saved { font-size: 0.8rem; margin-left: 0.35rem; }
+  .dc-saved.ok { color: var(--success); }
+  .dc-saved.err { color: var(--danger); }
+  .dc-saved.busy { color: var(--muted); }
+</style>
+
+<script>
+  (function () {
+    const alertBox = (message) => (window.appAlert ? window.appAlert({ title: 'No se pudo guardar', message, tone: 'error' }) : window.alert(message));
+
+    // ---- Agregar departamento
+    const addForm = document.getElementById('dc-add-dept');
+    const addBtn = document.getElementById('dc-add-dept-btn');
+    if (addForm && addBtn) {
+      addBtn.addEventListener('click', () => { addForm.hidden = false; addForm.querySelector('input').focus(); });
+      addForm.querySelector('[data-dc-cancel-dept]').addEventListener('click', () => { addForm.reset(); addForm.hidden = true; });
+    }
+
+    document.querySelectorAll('tbody[data-dept]').forEach((group) => {
+      // ---- Plegar / desplegar
+      const toggle = group.querySelector('[data-dc-toggle]');
+      toggle.addEventListener('click', () => {
+        const open = toggle.getAttribute('aria-expanded') !== 'true';
+        toggle.setAttribute('aria-expanded', String(open));
+        group.querySelectorAll('[data-dc-child]').forEach((row) => { row.style.display = open ? '' : 'none'; });
+        if (!open) { const n = group.querySelector('[data-dc-new]'); if (n) n.hidden = true; }
+      });
+
+      // ---- Menú ⋮: editar nombre
+      const menu = group.querySelector('.dc-menu');
+      const rename = group.querySelector('.dc-rename');
+      const nameLabel = group.querySelector('[data-dc-dept-name]');
+      const renameBtn = group.querySelector('[data-dc-rename]');
+      if (renameBtn && rename) {
+        renameBtn.addEventListener('click', () => {
+          menu.open = false;
+          nameLabel.hidden = true;
+          rename.hidden = false;
+          rename.querySelector('input').focus();
+        });
+        rename.querySelector('[data-dc-cancel-rename]').addEventListener('click', () => {
+          rename.reset();
+          rename.hidden = true;
+          nameLabel.hidden = false;
+        });
+      }
+
+      // ---- «+»: nuevo cargo
+      const plus = group.querySelector('[data-dc-add-position]');
+      const newRow = group.querySelector('[data-dc-new]');
+      if (plus && newRow) {
+        plus.addEventListener('click', () => {
+          if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+          newRow.hidden = false;
+          newRow.querySelector('input').focus();
+        });
+        newRow.querySelector('[data-dc-cancel-new]').addEventListener('click', () => {
+          newRow.querySelector('form').reset();
+          newRow.querySelector('select').value = '';
+          newRow.hidden = true;
+        });
+      }
+    });
+
+    // Cierra el menú ⋮ al hacer clic fuera.
+    document.addEventListener('click', (e) => {
+      document.querySelectorAll('.dc-menu[open]').forEach((m) => { if (!m.contains(e.target)) m.open = false; });
+    });
+
+    // ---- Cargos: se guardan solos al salir del campo o al cambiar el área
+    document.querySelectorAll('form[data-autosave]').forEach((form) => {
+      const fields = Array.from(form.elements).filter((el) => el.name);
+      const status = form.closest('tr').querySelector('[data-dc-status]');
+      fields.forEach((el) => { el.dataset.saved = el.value; });
+      let busy = false;
+
+      async function save() {
+        if (busy) return;
+        const name = form.elements.name;
+        if (fields.every((el) => el.value === el.dataset.saved)) return;
+        if (!name.value.trim()) { name.value = name.dataset.saved; return; }
+        busy = true;
+        status.className = 'dc-saved busy';
+        status.textContent = 'Guardando…';
+        try {
+          const response = await fetch(form.action, {
+            method: 'POST',
+            headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams(new FormData(form)).toString()
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || 'No se pudo guardar el cargo.');
+          name.value = data.name || name.value;
+          fields.forEach((el) => { el.dataset.saved = el.value; });
+          status.className = 'dc-saved ok';
+          status.textContent = '✓ Guardado';
+          setTimeout(() => { if (status.textContent === '✓ Guardado') status.textContent = ''; }, 2500);
+        } catch (error) {
+          fields.forEach((el) => { el.value = el.dataset.saved; });
+          status.className = 'dc-saved err';
+          status.textContent = '✕';
+          alertBox(error.message);
+        } finally {
+          busy = false;
+        }
+      }
+
+      fields.forEach((el) => el.addEventListener('change', save));
+      form.addEventListener('submit', (e) => { e.preventDefault(); save(); });
+    });
+  })();
+</script>
+
+<%- include('../partials/footer') %>

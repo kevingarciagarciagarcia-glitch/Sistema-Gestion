@@ -2,6 +2,7 @@
 // Bloqueos en el mismo orden que el resto de Planificar producción: máquina → turno → orden.
 
 import { machineCode } from './machineSpecs.js';
+import { AREA_LABELS, worksInArea } from '../jobPositions.js';
 import { DispatchError, completeActive, lockMachine } from './dispatchStore.js';
 import { autoStartSlots, dateText, getShifts } from './shiftStore.js';
 import { currentOccurrence, slotShortLabel } from './shiftPlan.js';
@@ -226,11 +227,16 @@ async function resolveTare(tx, process, input) {
   return { apply: true, tare: { ...tare, kg: Number(tare.kg) } };
 }
 
-async function resolveOperator(tx, operatorId, slot) {
+// El operador elegido debe ser empleado con un cargo del área de la máquina (el del turno se respeta tal cual).
+async function resolveOperator(tx, operatorId, slot, machineType) {
   const id = Number(operatorId) || null;
   if (id) {
+    if (id === Number(slot?.operator_id)) return id;
     const ok = await tx.prepare(`SELECT 1 FROM person_roles WHERE person_id = ? AND role = 'empleado'`).get(id);
     if (!ok) fail('El operador elegido no tiene el rol «Empleado».');
+    if (machineType && !(await worksInArea(tx, id, machineType))) {
+      fail(`El operador elegido no tiene un cargo del área ${AREA_LABELS[machineType] || machineType}. Asígnaselo en Personas.`);
+    }
     return id;
   }
   return slot?.operator_id || null;
@@ -289,7 +295,7 @@ async function createRecord(tx, { info, machine, input, userId, additional = fal
   }
 
   const slot = await currentSlot(tx, machine.id, nowMs);
-  const operatorId = await resolveOperator(tx, input.operator_id, slot);
+  const operatorId = await resolveOperator(tx, input.operator_id, slot, machine.type);
   const { next } = await tx.prepare('SELECT COALESCE(MAX(sequence), 0) + 1 AS next FROM production_records WHERE production_order_id = ?').get(info.id);
   const sequence = Number(next);
   const code = pieceCode(info.process, info.number, sequence);

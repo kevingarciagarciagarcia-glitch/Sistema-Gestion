@@ -7,6 +7,7 @@
 //   - Secuencias 1..n seguidas en cada turno; un turno cerrado no cambia.
 
 import { machineCode } from './machineSpecs.js';
+import { AREA_LABELS, worksInArea } from '../jobPositions.js';
 import { PROCESS_BY_MACHINE_TYPE, canAdvance, machineAcceptsProcess } from './dispatch.js';
 import {
   DispatchError, compactSlots, completeActive, lockMachine, promoteIfFree, removeOrder, reassignOrder, reorderQueue, scheduleOrders
@@ -380,6 +381,14 @@ export async function setCrew(tx, { machineId, shiftId, date, operatorId, helper
   if (helper && !people.some((p) => p.id === helper)) fail('El ayudante debe ser una persona con rol Empleado');
   const slot = await ensureSlot(tx, machine.id, shift.id, date);
   if (slot.status === 'cerrado') fail('El turno está cerrado');
+  // Operador y ayudante deben tener un cargo del área de la máquina (si ya estaban asignados se respetan).
+  if (op !== Number(slot.operator_id) && !(await worksInArea(tx, op, machine.type))) {
+    fail(`El operador debe tener un cargo del área ${AREA_LABELS[machine.type] || machine.type}. Asígnaselo en Personas.`);
+  }
+  // El ayudante también debe ser del área (si ya estaba asignado se respeta).
+  if (helper && helper !== Number(slot.helper_id) && !(await worksInArea(tx, helper, machine.type))) {
+    fail(`El ayudante debe tener un cargo del área ${AREA_LABELS[machine.type] || machine.type}. Asígnaselo en Personas.`);
+  }
   const busy = await tx.prepare(`
     SELECT ss.machine_id, m.type, m.number, p.name FROM shift_slots ss
     JOIN machines m ON m.id = ss.machine_id

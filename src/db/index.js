@@ -310,6 +310,35 @@ async function initSchema() {
       UNIQUE (person_id, role)
     );
 
+    -- Personas › Departamentos y cargos (.claude/Operadores.md). Códigos automáticos y consecutivos.
+    CREATE SEQUENCE IF NOT EXISTS department_code_seq;
+    CREATE SEQUENCE IF NOT EXISTS job_position_code_seq;
+
+    CREATE TABLE IF NOT EXISTS departments (
+      id SERIAL PRIMARY KEY,
+      code INTEGER NOT NULL UNIQUE DEFAULT nextval('department_code_seq'),
+      name TEXT NOT NULL UNIQUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+
+    -- machine_type: área de producción del cargo (extrusora, impresora…); NULL si no es de producción.
+    CREATE TABLE IF NOT EXISTS job_positions (
+      id SERIAL PRIMARY KEY,
+      department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE RESTRICT,
+      code INTEGER NOT NULL UNIQUE DEFAULT nextval('job_position_code_seq'),
+      name TEXT NOT NULL,
+      machine_type TEXT CHECK (machine_type IN ('extrusora', 'impresora', 'selladora', 'troquel', 'sliter')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (department_id, name)
+    );
+
+    -- Un empleado puede tener varios cargos (por ejemplo, extrusor y sellador).
+    CREATE TABLE IF NOT EXISTS person_job_positions (
+      person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+      job_position_id INTEGER NOT NULL REFERENCES job_positions(id) ON DELETE RESTRICT,
+      PRIMARY KEY (person_id, job_position_id)
+    );
+
     CREATE TABLE IF NOT EXISTS activity_log (
       id SERIAL PRIMARY KEY,
       user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,

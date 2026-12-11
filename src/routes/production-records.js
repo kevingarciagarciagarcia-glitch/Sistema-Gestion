@@ -4,6 +4,7 @@ import db from '../db/index.js';
 import { hasPermission, requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
+import { employeesWithAreas } from '../jobPositions.js';
 import { MACHINE_TYPES, machineCode } from '../production/machineSpecs.js';
 import { STATUS_LABELS } from '../production/dispatch.js';
 import { DispatchError, machineHeader } from '../production/dispatchStore.js';
@@ -35,10 +36,9 @@ function canSeeLabels(req, res, next) {
   next();
 }
 
+// Empleados con las áreas de producción de sus cargos (para filtrar operadores por tipo de máquina).
 async function employees() {
-  return db.prepare(`
-    SELECT p.id, p.name FROM people p JOIN person_roles r ON r.person_id = p.id AND r.role = 'empleado' ORDER BY p.name
-  `).all();
+  return employeesWithAreas(db);
 }
 
 async function machinesOfArea(areaKey) {

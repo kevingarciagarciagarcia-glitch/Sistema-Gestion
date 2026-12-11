@@ -93,11 +93,11 @@
     </div>
 
     <h2>Roles</h2>
-    <p class="muted" style="margin: -0.25rem 0 1rem;">Selecciona uno o más roles. Al marcar <strong>Cliente</strong> se piden los datos comerciales y de entrega.</p>
+    <p class="muted" style="margin: -0.25rem 0 1rem;">Selecciona uno o más roles. Al marcar <strong>Cliente</strong> se piden los datos comerciales y de entrega; al marcar <strong>Empleado</strong>, el departamento y el cargo.</p>
     <div class="form-grid" style="margin-bottom: 1.5rem;">
       <% ROLES.forEach(role => { %>
         <label style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0;">
-          <input type="checkbox" name="roles" value="<%= role %>" style="width: auto;" <%= roles.includes(role) ? 'checked' : '' %> <%= role === 'cliente' ? 'id=role-cliente' : '' %>>
+          <input type="checkbox" name="roles" value="<%= role %>" style="width: auto;" <%= roles.includes(role) ? 'checked' : '' %> <%= role === 'cliente' ? 'id=role-cliente' : '' %> <%= role === 'empleado' ? 'id=role-empleado' : '' %>>
           <%= ROLE_LABELS[role] %>
         </label>
       <% }) %>
@@ -194,6 +194,24 @@
       </fieldset>
     </fieldset>
 
+    <fieldset id="employee-section" class="person-section">
+      <h2>Datos de empleado</h2>
+      <% if (catalog.every((d) => d.positions.length === 0)) { %>
+        <div class="alert error">
+          Todavía no hay cargos creados.
+          <% if (hasPermission('departamentos_cargos', 'agregar')) { %>
+            Créalos en <a href="/personas/departamentos" target="_blank" rel="noopener">Departamentos y cargos</a> y vuelve a abrir este formulario.
+          <% } else { %>
+            Pide a un administrador que los cree en «Departamentos y cargos».
+          <% } %>
+        </div>
+      <% } else { %>
+        <p class="muted" style="margin: -0.25rem 0 1rem;">Elige el departamento y el cargo. Un empleado puede tener <strong>varios cargos</strong>, por ejemplo extrusor y sellador. El área de producción del cargo decide en qué máquinas aparece como operador.</p>
+      <% } %>
+      <div id="position-rows"></div>
+      <button type="button" class="btn secondary" id="add-position" style="margin-bottom: 1.5rem;">+ Agregar otro cargo</button>
+    </fieldset>
+
     <button class="btn" type="submit">Guardar</button>
     <% if (isModal) { %>
       <button type="button" class="btn secondary" id="cancel-modal-btn">Cancelar</button>
@@ -210,6 +228,10 @@
   .weekday-options input { width: auto; }
   .branch-row { border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 0.75rem; }
   .branch-row h3 { margin: 0 0 0.5rem; font-size: 0.95rem; }
+  .position-row { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 0.75rem; align-items: end; margin-bottom: 0.75rem; }
+  .position-row .field { margin: 0; }
+  .position-area { font-size: 0.78rem; color: var(--muted); margin-top: 0.2rem; min-height: 1em; }
+  @media (max-width: 640px) { .position-row { grid-template-columns: 1fr; } }
 </style>
 
 <script>
@@ -222,6 +244,8 @@
   (function () {
     const CITIES = <%- JSON.stringify(CITIES_BY_PROVINCE).replace(/</g, '\\u003c') %>;
     const INITIAL_BRANCHES = <%- JSON.stringify(branches || []).replace(/</g, '\\u003c') %>;
+    const CATALOG = <%- JSON.stringify(catalog.map((d) => ({ id: d.id, name: d.name, positions: d.positions.map((p) => ({ id: p.id, name: p.name, area: p.area_label })) }))).replace(/</g, '\\u003c') %>;
+    const INITIAL_POSITIONS = <%- JSON.stringify(positions || []) %>;
     const MAX_BRANCHES = <%= MAX_BRANCHES %>;
 
     // ---- Tipo: identificación según el tipo de persona
@@ -279,14 +303,14 @@
     const clientSection = document.getElementById('client-section');
     const hasBranches = document.getElementById('has_branches');
     const branchesSection = document.getElementById('branches-section');
-    function updateSections() {
+    let updateSections = function () {
       clientSection.disabled = !clientRole.checked;
       clientSection.style.display = clientRole.checked ? '' : 'none';
       branchesSection.disabled = !clientRole.checked || !hasBranches.checked;
       branchesSection.style.display = clientRole.checked && hasBranches.checked ? '' : 'none';
-    }
-    clientRole.addEventListener('change', updateSections);
-    hasBranches.addEventListener('change', updateSections);
+    };
+    clientRole.addEventListener('change', () => updateSections());
+    hasBranches.addEventListener('change', () => updateSections());
 
     // ---- Sucursales: una fila por sucursal según la cantidad
     const countInput = document.getElementById('branch_count');
@@ -320,10 +344,76 @@
     }
     countInput.addEventListener('input', renderBranches);
     renderBranches();
+
+    // ---- Datos de empleado: filas Departamento → Cargo (puede tener varios cargos)
+    const employeeRole = document.getElementById('role-empleado');
+    const employeeSection = document.getElementById('employee-section');
+    const positionRows = document.getElementById('position-rows');
+    const addPosition = document.getElementById('add-position');
+    const escapeHtml = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const departmentOf = (positionId) => CATALOG.find((d) => d.positions.some((p) => p.id === positionId));
+    const withPositions = CATALOG.filter((d) => d.positions.length > 0);
+
+    function fillPositions(row, departmentId, selectedId) {
+      const select = row.querySelector('[data-position]');
+      const department = CATALOG.find((d) => d.id === departmentId);
+      select.innerHTML = `<option value="">${department ? 'Selecciona el cargo…' : 'Elige primero el departamento'}</option>` +
+        (department ? department.positions.map((p) => `<option value="${p.id}" data-area="${escapeHtml(p.area || '')}" ${p.id === selectedId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('') : '');
+      updateArea(row);
+    }
+    function updateArea(row) {
+      const option = row.querySelector('[data-position]').selectedOptions[0];
+      const area = option && option.dataset.area;
+      row.querySelector('.position-area').textContent = area ? `Área de producción: ${area}` : (option && option.value ? 'Sin área de producción' : '');
+    }
+    function updateRemoveButtons() {
+      const rows = positionRows.querySelectorAll('.position-row');
+      rows.forEach((row) => { row.querySelector('[data-remove-position]').style.visibility = rows.length === 1 ? 'hidden' : 'visible'; });
+    }
+    function addPositionRow(selectedId = null) {
+      const department = selectedId ? departmentOf(selectedId) : null;
+      const row = document.createElement('div');
+      row.className = 'position-row';
+      row.innerHTML = `
+        <div class="field"><label>Departamento</label>
+          <select data-department required>
+            <option value="">Selecciona el departamento…</option>
+            ${withPositions.map((d) => `<option value="${d.id}" ${department && department.id === d.id ? 'selected' : ''}>${escapeHtml(d.name)}</option>`).join('')}
+          </select></div>
+        <div class="field"><label>Cargo</label>
+          <select name="job_positions" data-position required></select>
+          <div class="position-area"></div></div>
+        <button type="button" class="btn secondary" data-remove-position title="Quitar este cargo" aria-label="Quitar este cargo">✕</button>`;
+      positionRows.appendChild(row);
+      fillPositions(row, department ? department.id : null, selectedId);
+      row.querySelector('[data-department]').addEventListener('change', (e) => fillPositions(row, Number(e.target.value) || null, null));
+      row.querySelector('[data-position]').addEventListener('change', () => updateArea(row));
+      row.querySelector('[data-remove-position]').addEventListener('click', () => { row.remove(); updateRemoveButtons(); });
+      updateRemoveButtons();
+    }
+    addPosition.addEventListener('click', () => addPositionRow());
+    if (withPositions.length === 0) addPosition.style.display = 'none';
+    if (withPositions.length) {
+      if (INITIAL_POSITIONS.length) INITIAL_POSITIONS.forEach((id) => addPositionRow(id));
+      else addPositionRow();
+    }
+
+    const baseUpdateSections = updateSections;
+    updateSections = function () {
+      baseUpdateSections();
+      employeeSection.disabled = !employeeRole.checked;
+      employeeSection.style.display = employeeRole.checked ? '' : 'none';
+    };
+    employeeRole.addEventListener('change', updateSections);
     updateSections();
 
     // ---- Validaciones que el navegador no hace solo
     document.getElementById('person-form').addEventListener('submit', (event) => {
+      if (employeeRole.checked && !positionRows.querySelector('.position-row')) {
+        event.preventDefault();
+        alert('Datos de empleado: todavía no hay cargos creados. Créalos en «Departamentos y cargos».');
+        return;
+      }
       if (!clientRole.checked) return;
       const days = document.querySelectorAll('input[name="delivery_days"]:checked').length;
       if (days === 0) {

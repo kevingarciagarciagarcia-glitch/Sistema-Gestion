@@ -28,6 +28,7 @@ import logisticsRouter from './routes/logistics.js';
 import transportsRouter from './routes/transports.js';
 import sellersRouter from './routes/sellers.js';
 import peopleRouter from './routes/people.js';
+import departmentsRouter from './routes/departments.js';
 import productionRouter from './routes/production.js';
 import machinesRouter from './routes/machines.js';
 import planBoardRouter from './routes/plan-board.js';
@@ -95,6 +96,7 @@ app.use('/logistica/transportes', (req, res) => {
 });
 app.use('/logistica', requireAuth, logisticsRouter);
 app.use('/personas/transportes', requireAuth, transportsRouter);
+app.use('/personas/departamentos', requireAuth, departmentsRouter);
 app.use('/personas', requireAuth, peopleRouter);
 
 app.use((err, req, res, next) => {
