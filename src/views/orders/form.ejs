@@ -106,6 +106,7 @@
           <th style="min-width: 260px;">Producto</th>
           <th style="width: 130px;" title="Producir: pasa a Producción · Stock: se despacha de la bodega">Producir / Stock</th>
           <th style="width: 90px;">Cantidad</th>
+          <th style="width: 90px;">Unidad</th>
           <th style="width: 100px;">Fundas x Bulto</th>
           <th style="width: 100px;">Fundas x Paquete</th>
           <th style="width: 90px;">Total Kg</th>
@@ -161,7 +162,7 @@
 <div id="custom-item-modal-overlay" class="item-modal-overlay">
   <div class="item-modal">
     <div class="item-modal-header">
-      <strong>Producto personalizado</strong>
+      <strong id="custom-modal-title">Producto personalizado</strong>
       <button type="button" class="btn secondary" id="close-custom-modal" style="padding: 0.3rem 0.6rem;">✕</button>
     </div>
     <div class="item-modal-body">
@@ -314,7 +315,7 @@
       <div id="cm_label_picker_box">
         <%- include('../partials/label-picker', { idPrefix: 'cm', labels, createUrl: '/pedidos/etiquetas', checked: false, selectedId: null }) %>
       </div>
-      <p class="muted" style="margin: 0;">Al guardar, el producto se crea en <strong>Inventario › Producto Terminado</strong> con el código de su categoría y queda en esta línea.</p>
+      <p class="muted" style="margin: 0;" id="custom-modal-note">Al guardar, el producto se crea en <strong>Inventario › Producto Terminado</strong> con el código de su categoría y queda en esta línea.</p>
     </div>
     <div class="item-modal-footer">
       <button type="button" class="btn secondary" id="cancel-custom-modal">Cancelar</button>
@@ -597,7 +598,7 @@
       printingImageId: it.printing_image_id, printingImageName: it.printing_image_name,
       quantity: it.quantity, qtyPerBundle: it.qty_per_bundle, qtyPerPackage: it.qty_per_package,
       totalKg: it.total_kg, unitPrice: it.unit_price, observation: it.observation,
-      labelId: it.label_id, labelName: it.label_name, fulfillment: it.fulfillment,
+      labelId: it.label_id, labelName: it.label_name, fulfillment: it.fulfillment, unitName: it.unit_name,
       detail: it.characteristicsDetail
     }))
   ) %>;
@@ -643,6 +644,7 @@
             <div class="product-picked-name"></div>
             <div class="product-picked-detail"></div>
             <button type="button" class="btn secondary btn-change-product">Cambiar</button>
+            <button type="button" class="btn secondary btn-change-product btn-edit-product" style="display: none;" title="Modificar los datos de este producto personalizado">✏ Editar producto</button>
           </div>
 
           <input type="text" class="item-search" placeholder="Buscar por SKU o nombre..." autocomplete="off" style="display: none;">
@@ -655,6 +657,7 @@
           </select>
         </td>
         <td><input type="number" step="any" class="qty-input" name="items[${index}][quantity]" style="width: 80px;"></td>
+        <td class="unit-cell muted" title="Unidad de medida del producto">—</td>
         <td><input type="number" step="any" class="bundle-input" name="items[${index}][qty_per_bundle]" style="width: 80px;"></td>
         <td><input type="number" step="any" class="package-input" name="items[${index}][qty_per_package]" style="width: 80px;"></td>
         <td><input type="number" step="any" class="kg-input" name="items[${index}][total_kg]" readonly tabindex="-1" title="Se calcula automáticamente" style="width: 80px; background: var(--bg); cursor: not-allowed;"></td>
@@ -728,6 +731,10 @@
     row.querySelector('.source-type-input').value = sourceType;
     row.querySelector('.type-input').value = fields.product_type || '';
     row.querySelector('.label-id-input').value = fields.label_id || '';
+    row.querySelector('.unit-cell').textContent = fields.unit_name || '—';
+    // Los personalizados creados desde la orden de pedido se pueden modificar desde la línea.
+    const inventoryItem = productId ? INVENTORY_ITEMS.find((it) => String(it.id) === String(productId)) : null;
+    row.querySelector('.btn-edit-product').style.display = inventoryItem && inventoryItem.fields.editable ? '' : 'none';
     // Producir / Stock: lo recién creado o sin inventario se produce; lo elegido del inventario sale de stock (se puede cambiar).
     const fulfillment = row.querySelector('.fulfillment-select');
     const inInventory = sourceType === 'inventario' && Boolean(productId);
@@ -777,6 +784,8 @@
      '.has-printing-input', '.printing-type-input', '.printing-side-input', '.printing-colors-input', '.printing-colors-text-input', '.printing-reference-input']
       .forEach((sel) => { row.querySelector(sel).value = ''; });
 
+    row.querySelector('.unit-cell').textContent = '—';
+    row.querySelector('.btn-edit-product').style.display = 'none';
     const fulfillmentSelect = row.querySelector('.fulfillment-select');
     fulfillmentSelect.value = 'producir';
     fulfillmentSelect.disabled = true;
@@ -1033,7 +1042,54 @@
     return names;
   }
 
+  // Producto del inventario que se está modificando (null = crear uno nuevo).
+  let editingProduct = null;
+  const customModalTitle = document.getElementById('custom-modal-title');
+  const customModalNote = document.getElementById('custom-modal-note');
+  const CREATE_NOTE = customModalNote.innerHTML;
+
+  function setCustomModalMode(product) {
+    editingProduct = product;
+    cmCategory.disabled = Boolean(product);
+    customModalTitle.textContent = product ? `Editar producto · ${product.sku}` : 'Producto personalizado';
+    customModalNote.innerHTML = product
+      ? 'Los cambios se guardan en el producto de <strong>Inventario › Producto Terminado</strong> y en esta línea. El código y la categoría no cambian; las órdenes ya guardadas conservan sus datos.'
+      : CREATE_NOTE;
+    saveCustomBtn.textContent = product ? 'Guardar cambios' : 'Guardar y agregar a la línea';
+  }
+
+  // Abre la ventana con los datos del producto creado desde la orden para modificarlos.
+  function openProductEditModal(row, item) {
+    customModalRow = row;
+    resetCustomModal();
+    setCustomModalMode(item);
+    const f = item.fields;
+    cmProduct.value = item.name;
+    cmCategory.value = f.category_id ? String(f.category_id) : '';
+    cmCode.value = item.sku;
+    cmProductType.value = f.product_type || '';
+    cmUnit.value = f.unit_id ? String(f.unit_id) : '';
+    cmUnit.dataset.touched = '1';
+    if (window.setLabelPicker) window.setLabelPicker(cmLabelPicker, f.label_id || null);
+    cmWidth.value = f.width ?? ''; cmLength.value = f.length ?? ''; cmThickness.value = f.thickness ?? '';
+    if (cmColorPicker && f.color) {
+      const radio = [...cmColorPicker.querySelectorAll('input[type="radio"]')].find((r) => r.value.toLowerCase() === String(f.color).toLowerCase());
+      if (radio) radio.checked = true;
+    }
+    cmHasFuelle.checked = Boolean(f.has_fuelle);
+    cmFuelleType.value = f.fuelle_type || ''; cmFuelleMeasure1.value = f.fuelle_measure_1 ?? ''; cmFuelleMeasure2.value = f.fuelle_measure_2 ?? '';
+    cmHasPrinting.checked = Boolean(f.has_printing);
+    cmPrintingType.value = f.printing_type || ''; cmPrintingSide.value = f.printing_side || '';
+    cmPrintingColors.value = f.printing_colors ?? ''; cmPrintingReference.value = f.printing_reference || '';
+    setCmImage(f.has_printing && f.printing_image_id ? f.printing_image_id : null, f.printing_image_name || 'Imagen adjunta');
+    toggleCmFuelle(); toggleCmFuelleMeasure2(); toggleCmPrinting();
+    renderCmPrintingColorSlots(String(f.printing_colors_text || '').split('/').map((c) => c.trim()).filter(Boolean));
+    customModalOverlay.style.display = 'flex';
+    cmProduct.focus();
+  }
+
   function resetCustomModal() {
+    if (editingProduct) setCustomModalMode(null);
     cmProduct.value = '';
     cmCategory.value = '';
     cmCode.value = '';
@@ -1095,6 +1151,7 @@
   function closeCustomModal() {
     customModalOverlay.style.display = 'none';
     customModalRow = null;
+    if (editingProduct) setCustomModalMode(null);
   }
 
   document.getElementById('close-custom-modal').addEventListener('click', closeCustomModal);
@@ -1176,8 +1233,8 @@
     };
 
     // Validaciones antes de guardar en Inventario › Producto Terminado
-    if (!cmCategory.value) { alert('Selecciona la categoría del producto'); cmCategory.focus(); return; }
-    if (!cmCode.value) { alert('Esta categoría todavía no tiene productos con código para continuar la numeración. Crea el primero en Inventario › Producto Terminado.'); cmCategory.focus(); return; }
+    if (!editingProduct && !cmCategory.value) { alert('Selecciona la categoría del producto'); cmCategory.focus(); return; }
+    if (!editingProduct && !cmCode.value) { alert('Esta categoría todavía no tiene productos con código para continuar la numeración. Crea el primero en Inventario › Producto Terminado.'); cmCategory.focus(); return; }
     if (!cmProductType.value) { alert('Selecciona el tipo de producto (Funda, Rollo o Lámina)'); cmProductType.focus(); return; }
     if (!cmUnit.value) { alert('Selecciona la unidad de medida'); cmUnit.focus(); return; }
     if (fields.has_fuelle && !fields.fuelle_type) { alert('Selecciona el tipo de fuelle'); cmFuelleType.focus(); return; }
@@ -1197,7 +1254,8 @@
     saveCustomBtn.disabled = true;
     saveCustomBtn.textContent = 'Guardando…';
     try {
-      const response = await fetch('/pedidos/productos', {
+      const editing = editingProduct;
+      const response = await fetch(editing ? `/pedidos/productos/${editing.id}` : '/pedidos/productos', {
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString()
@@ -1205,6 +1263,15 @@
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.item) throw new Error(data.error || 'No se pudo guardar el producto en el inventario');
       const it = data.item;
+      if (editing) {
+        // Se actualiza el producto en la lista del buscador y en esta línea (conserva Producir / Stock).
+        const index = INVENTORY_ITEMS.findIndex((x) => x.id === it.id);
+        if (index >= 0) INVENTORY_ITEMS[index] = it; else INVENTORY_ITEMS.push(it);
+        const fulfillmentNow = row.querySelector('.fulfillment-select').value;
+        setRowPicked(row, { sourceType: 'inventario', productId: it.id, name: `${it.sku} — ${it.name}`, detail: it.detail, fields: { ...it.fields, fulfillment: fulfillmentNow } });
+        closeCustomModal();
+        return;
+      }
       INVENTORY_ITEMS.push(it);
       // El próximo personalizado de la categoría continúa desde el código recién usado.
       if (data.nextCode) { NEXT_CODE_BY_CATEGORY[categoryId] = data.nextCode; usedCodeCounts[categoryId] = 0; }
@@ -1214,7 +1281,7 @@
       alert(e.message);
     } finally {
       saveCustomBtn.disabled = false;
-      saveCustomBtn.textContent = 'Guardar y agregar a la línea';
+      saveCustomBtn.textContent = editingProduct ? 'Guardar cambios' : 'Guardar y agregar a la línea';
     }
   });
 
@@ -1234,7 +1301,13 @@
       openCustomModal(row, false);
     });
 
-    row.querySelector('.btn-change-product').addEventListener('click', () => {
+    row.querySelector('.btn-edit-product').addEventListener('click', () => {
+      const productId = row.querySelector('.product-id-input').value;
+      const item = INVENTORY_ITEMS.find((it) => String(it.id) === String(productId));
+      if (item) openProductEditModal(row, item);
+    });
+
+    row.querySelector('.btn-change-product:not(.btn-edit-product)').addEventListener('click', () => {
       if (row.querySelector('.source-type-input').value === 'personalizado') {
         openCustomModal(row, true);
       } else {
@@ -1409,7 +1482,7 @@
           name: line.product,
           detail: line.detail,
           fields: {
-            product_code: line.productCode, product_type: line.type, fulfillment: line.fulfillment,
+            product_code: line.productCode, product_type: line.type, fulfillment: line.fulfillment, unit_name: line.unitName,
             label_id: line.labelId, label_name: line.labelName,
             color: line.color, width: line.width, length: line.length, thickness: line.thickness,
             has_fuelle: line.hasFuelle, fuelle_type: line.fuelleType,

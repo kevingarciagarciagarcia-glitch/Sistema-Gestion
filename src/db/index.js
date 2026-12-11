@@ -718,6 +718,8 @@ async function initSchema() {
     UPDATE sales_order_items SET fulfillment = CASE WHEN source_type = 'inventario' THEN 'stock' ELSE 'producir' END WHERE fulfillment IS NULL;
     ALTER TABLE sales_order_items ALTER COLUMN fulfillment SET DEFAULT 'producir';
     ALTER TABLE sales_order_items ALTER COLUMN fulfillment SET NOT NULL;
+    -- Productos creados desde la orden de pedido (personalizados): se pueden modificar desde la orden.
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS created_from_order BOOLEAN NOT NULL DEFAULT false;
   `);
 
   // Producción › Conf. de Máquinas: cada máquina con su tipo, número correlativo por tipo y su configuración.

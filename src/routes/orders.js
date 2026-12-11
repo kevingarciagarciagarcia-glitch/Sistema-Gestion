@@ -106,8 +106,9 @@ function nextCodeForExistingSkus(skus) {
 }
 
 const INVENTORY_PRODUCT_SELECT = `
-    SELECT p.*, ppc.printing_colors_text, img.filename AS printing_image_name, lbl.name AS label_name
+    SELECT p.*, ppc.printing_colors_text, img.filename AS printing_image_name, lbl.name AS label_name, un.name AS unit_name
     FROM products p
+    LEFT JOIN units un ON un.id = p.unit_id
     LEFT JOIN sales_item_images img ON img.id = p.printing_image_id
     LEFT JOIN product_labels lbl ON lbl.id = p.label_id
     JOIN categories c ON c.id = p.category_id
@@ -125,7 +126,10 @@ function inventoryItemFromProduct(p, colorHexByName) {
   const fields = {
     product_code: p.sku,
     product_type: p.product_type || 'funda',
-    label_id: p.label_id || null, label_name: p.label_name || '',
+    label_id: p.label_id || null, label_name: p.label_name || '', unit_name: p.unit_name || '',
+  unit_id: p.unit_id || null, category_id: p.category_id || null,
+  // Los personalizados creados desde la orden de pedido se pueden modificar desde ella.
+  editable: Boolean(p.created_from_order),
     color: p.color, width: p.width, length: p.length, thickness: p.thickness,
     has_fuelle: p.has_fuelle, fuelle_type: p.fuelle_type, fuelle_measure_1: p.fuelle_measure_1, fuelle_measure_2: p.fuelle_measure_2,
     has_printing: p.has_printing, printing_type: p.printing_type, printing_side: p.printing_side,
@@ -258,10 +262,12 @@ async function getOrderOr404(id) {
   if (!order) return null;
 
   order.items = await db.prepare(`
-    SELECT soi.*, img.filename AS printing_image_name, lbl.name AS label_name
+    SELECT soi.*, img.filename AS printing_image_name, lbl.name AS label_name, un.name AS unit_name
     FROM sales_order_items soi
     LEFT JOIN sales_item_images img ON img.id = soi.printing_image_id
     LEFT JOIN product_labels lbl ON lbl.id = soi.label_id
+    LEFT JOIN products prod ON prod.id = soi.product_id
+    LEFT JOIN units un ON un.id = prod.unit_id
     WHERE soi.order_id = ? ORDER BY soi.item_number
   `).all(id);
   order.subtotal = order.items.reduce((sum, it) => sum + it.line_total, 0);
@@ -402,7 +408,11 @@ router.get('/', requirePermission('ordenes', 'consultar'), asyncHandler(async (r
   const orderIds = orders.map((o) => o.id);
   const items = orderIds.length > 0
     ? await db.prepare(`
-      SELECT soi.*, lbl.name AS label_name FROM sales_order_items soi LEFT JOIN product_labels lbl ON lbl.id = soi.label_id
+      SELECT soi.*, lbl.name AS label_name, un.name AS unit_name
+      FROM sales_order_items soi
+      LEFT JOIN product_labels lbl ON lbl.id = soi.label_id
+      LEFT JOIN products prod ON prod.id = soi.product_id
+      LEFT JOIN units un ON un.id = prod.unit_id
       WHERE soi.order_id = ANY(?) ORDER BY soi.order_id, soi.item_number
     `).all(orderIds)
     : [];
@@ -536,8 +546,8 @@ router.post('/productos', asyncHandler(async (req, res) => {
       INSERT INTO products (
         sku, name, category_id, unit_id, quantity, min_stock, width, length, thickness, color,
         has_printing, printing_type, printing_side, printing_reference, printing_colors,
-        has_fuelle, fuelle_type, fuelle_measure_1, fuelle_measure_2, printing_image_id, product_type, label_id
-      ) VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+        has_fuelle, fuelle_type, fuelle_measure_1, fuelle_measure_2, printing_image_id, product_type, label_id, created_from_order
+      ) VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, true) RETURNING id
     `).run(
       sku, p.name, category.id, p.unit_id, p.width, p.length, p.thickness, p.color,
       p.has_printing, p.printing_type, p.printing_side, p.printing_reference, p.printing_colors,
@@ -557,6 +567,47 @@ router.post('/productos', asyncHandler(async (req, res) => {
   await logActivity(req, `Creó el producto "${sku} — ${p.name}" (${PRODUCT_TYPE_LABELS[p.product_type]}) desde la orden de pedido`);
   const saved = await db.prepare(`${INVENTORY_PRODUCT_SELECT} AND p.id = ?`).get(id);
   res.json({ item: inventoryItemFromProduct(saved, await getColorHexMap()), nextCode: bumpCode(sku) });
+}));
+
+// Modifica un personalizado creado desde la orden de pedido. El código y la categoría no cambian.
+// Las órdenes ya guardadas conservan los datos que tenían sus líneas.
+router.post('/productos/:id(\\d+)', asyncHandler(async (req, res) => {
+  if (!canEditOrders(req)) return res.status(403).json({ error: 'No tienes permiso para modificar productos desde la orden de pedido' });
+  const current = await db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
+  if (!current) return res.status(404).json({ error: 'El producto ya no existe en el inventario' });
+  if (!current.created_from_order) return res.status(400).json({ error: 'Este producto no se creó desde una orden de pedido; modifícalo en Inventario' });
+  const { product: p, error } = parseCustomProduct({ ...req.body, category_id: current.category_id });
+  if (error) return res.status(400).json({ error });
+  if (!(await db.prepare('SELECT 1 FROM units WHERE id = ?').get(p.unit_id))) return res.status(400).json({ error: 'La unidad de medida elegida ya no existe' });
+  if (p.label_id && !(await labelExists(db, p.label_id))) return res.status(400).json({ error: 'La etiqueta elegida ya no existe' });
+  if (p.printing_image_id && !(await db.prepare('SELECT 1 FROM sales_item_images WHERE id = ?').get(p.printing_image_id))) p.printing_image_id = null;
+
+  const tx = await db.beginTransaction();
+  try {
+    await tx.prepare(`
+      UPDATE products SET name = ?, unit_id = ?, width = ?, length = ?, thickness = ?, color = ?,
+        has_printing = ?, printing_type = ?, printing_side = ?, printing_reference = ?, printing_colors = ?,
+        has_fuelle = ?, fuelle_type = ?, fuelle_measure_1 = ?, fuelle_measure_2 = ?, printing_image_id = ?, product_type = ?, label_id = ?
+      WHERE id = ?
+    `).run(
+      p.name, p.unit_id, p.width, p.length, p.thickness, p.color,
+      p.has_printing, p.printing_type, p.printing_side, p.printing_reference, p.printing_colors,
+      p.has_fuelle, p.fuelle_type, p.fuelle_measure_1, p.fuelle_measure_2, p.printing_image_id, p.product_type, p.label_id,
+      current.id
+    );
+    await tx.prepare('DELETE FROM product_printing_colors WHERE product_id = ?').run(current.id);
+    for (let i = 0; i < p.printingColorNames.length; i++) {
+      await tx.prepare('INSERT INTO product_printing_colors (product_id, position, color_name) VALUES (?, ?, ?)').run(current.id, i + 1, p.printingColorNames[i]);
+    }
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback();
+    throw err;
+  }
+
+  await logActivity(req, `Modificó el producto "${current.sku} — ${p.name}" desde la orden de pedido`);
+  const saved = await db.prepare(`${INVENTORY_PRODUCT_SELECT} AND p.id = ?`).get(current.id);
+  res.json({ item: inventoryItemFromProduct(saved, await getColorHexMap()) });
 }));
 
 router.post('/etiquetas', asyncHandler(async (req, res) => {

@@ -60,7 +60,7 @@
                   <thead>
                     <tr>
                       <th>N°</th><th>Tipo</th><th>Entrega</th><th>Producto</th><th>Características</th>
-                      <th>Cantidad</th><th>Fundas x Bulto</th><th>Fundas x Paquete</th><th>Total Kg</th>
+                      <th>Cantidad</th><th>Unidad</th><th>Fundas x Bulto</th><th>Fundas x Paquete</th><th>Total Kg</th>
                       <th>Precio U</th><th>Precio Total</th><th>Observación</th>
                     </tr>
                   </thead>
@@ -73,6 +73,7 @@
                         <td><%= it.product %></td>
                         <td><%- it.characteristicsDetail || '—' %></td>
                         <td><%= it.quantity %></td>
+                        <td><%= it.unit_name || '—' %></td>
                         <td><%= it.qty_per_bundle ?? '—' %></td>
                         <td><%= it.qty_per_package ?? '—' %></td>
                         <td><%= it.total_kg ?? '—' %></td>
