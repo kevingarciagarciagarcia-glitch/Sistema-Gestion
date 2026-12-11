@@ -7,7 +7,13 @@ const custom = { source_type: 'personalizado' };
 test('inventory items never go through production', () => {
   assert.ok(isInventoryItem({ source_type: 'inventario' }));
   assert.equal(isInventoryItem(custom), false);
-  assert.deepEqual(itemProgress({ source_type: 'inventario' }, [{ status: 'terminada' }]), { state: 'inventario', percent: null, label: 'Inventario' });
+  assert.deepEqual(itemProgress({ source_type: 'inventario' }, [{ status: 'terminada' }]), { state: 'inventario', percent: null, label: 'Stock' });
+});
+
+test('Producir / Stock decides over the origin of the product', () => {
+  assert.equal(isInventoryItem({ source_type: 'inventario', fulfillment: 'producir' }), false);
+  assert.ok(isInventoryItem({ source_type: 'inventario', fulfillment: 'stock' }));
+  assert.equal(itemProgress({ source_type: 'inventario', fulfillment: 'producir' }, []).state, 'sin_planificar');
 });
 
 test('custom item progress follows the status of its processes', () => {

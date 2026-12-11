@@ -699,6 +699,27 @@ async function initSchema() {
     ALTER TABLE products ADD COLUMN IF NOT EXISTS printing_image_id INTEGER REFERENCES sales_item_images(id) ON DELETE SET NULL;
   `);
 
+  // Etiquetas guardadas y tipo de producto (Funda, Rollo, Lámina) del producto terminado.
+  await exec(`
+    CREATE TABLE IF NOT EXISTS product_labels (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS product_type TEXT CHECK (product_type IN ('funda', 'rollo', 'lamina'));
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS label_id INTEGER REFERENCES product_labels(id) ON DELETE SET NULL;
+    ALTER TABLE sales_order_items ADD COLUMN IF NOT EXISTS label_id INTEGER REFERENCES product_labels(id) ON DELETE SET NULL;
+  `);
+
+  // Cada línea del pedido decide si se fabrica (pasa a Producción) o se despacha del stock,
+  // aparte de si el producto está en el catálogo. Las líneas antiguas se completan según su origen.
+  await exec(`
+    ALTER TABLE sales_order_items ADD COLUMN IF NOT EXISTS fulfillment TEXT CHECK (fulfillment IN ('producir', 'stock'));
+    UPDATE sales_order_items SET fulfillment = CASE WHEN source_type = 'inventario' THEN 'stock' ELSE 'producir' END WHERE fulfillment IS NULL;
+    ALTER TABLE sales_order_items ALTER COLUMN fulfillment SET DEFAULT 'producir';
+    ALTER TABLE sales_order_items ALTER COLUMN fulfillment SET NOT NULL;
+  `);
+
   // Producción › Conf. de Máquinas: cada máquina con su tipo, número correlativo por tipo y su configuración.
   await exec(`
     CREATE TABLE IF NOT EXISTS machines (

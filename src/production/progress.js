@@ -3,17 +3,18 @@
 // Cuánto aporta cada estado de una orden de producción al avance del ítem.
 export const STATUS_WEIGHT = { pendiente: 0, planificado: 0, en_proceso: 0.5, terminada: 1 };
 
-export const INVENTORY_MESSAGE = 'Producto de inventario';
+export const INVENTORY_MESSAGE = 'Se despacha de stock';
 
-export const isInventoryItem = (item) => item?.source_type === 'inventario';
+// La línea se despacha de stock (no pasa por producción). Las líneas sin la marca usan su origen.
+export const isInventoryItem = (item) => (item?.fulfillment ? item.fulfillment === 'stock' : item?.source_type === 'inventario');
 
 // processes: órdenes de producción del ítem ({ process, status }).
 // Devuelve { state, percent, label }:
-//   inventario  → no lleva avance de producción
+//   inventario  → se despacha de stock, no lleva avance de producción
 //   sin_planificar → 0 %
 //   en_produccion / terminado → promedio ponderado de sus procesos
 export function itemProgress(item, processes = []) {
-  if (isInventoryItem(item)) return { state: 'inventario', percent: null, label: 'Inventario' };
+  if (isInventoryItem(item)) return { state: 'inventario', percent: null, label: 'Stock' };
   if (processes.length === 0) return { state: 'sin_planificar', percent: 0, label: 'Sin planificar' };
 
   const total = processes.reduce((sum, p) => sum + (STATUS_WEIGHT[p.status] ?? 0), 0);

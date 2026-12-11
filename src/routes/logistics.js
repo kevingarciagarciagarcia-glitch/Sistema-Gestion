@@ -160,6 +160,8 @@ router.get('/:id', requirePermission('logistica', 'consultar'), asyncHandler(asy
   const stockByProduct = Object.fromEntries(stockRows.map((row) => [row.product_id, row.quantity]));
 
   order.items.forEach((it) => {
+    // Solo las líneas «Stock» enlazadas a un producto descuentan de la bodega.
+    it.fromStock = Boolean(it.product_id) && it.fulfillment !== 'producir';
     it.pendingBalance = round(Math.max(0, it.quantity - it.dispatched));
     it.unitOptions = it.product_id ? (unitOptions[it.product_id] || []) : [];
     it.warehouseStock = it.product_id ? (stockByProduct[it.product_id] ?? 0) : null;
@@ -205,11 +207,11 @@ router.post('/:id/despachar', requirePermission('logistica', 'agregar'), asyncHa
       return back('Uno de los ítems no pertenece a esta orden de pedido');
     }
 
-    // Egreso: solo los ítems enlazados a un producto del inventario.
+    // Egreso: solo las líneas «Stock» enlazadas a un producto del inventario (las «Producir» se despachan sin egreso).
     const egressByProduct = new Map();
     for (const line of lines) {
       const item = itemsById.get(line.orderItemId);
-      if (!item.product_id) {
+      if (!item.product_id || item.fulfillment === 'producir') {
         skipped.push(`ítem ${item.item_number} (${item.product})`);
         line.unitId = null;
         continue;
@@ -296,7 +298,7 @@ router.post('/:id/despachar', requirePermission('logistica', 'agregar'), asyncHa
   await logActivity(req, `Registró el despacho #${dispatchId} para la orden de pedido #${order.id} ("${order.client}")${batchId ? ` con la hoja de salida #${batchId}` : ''}`);
   const notice = [
     batchId ? `Despacho registrado. Se generó la hoja de salida #${batchId} en Movimientos.` : 'Despacho registrado.',
-    skipped.length ? `Sin egreso (no están enlazados a inventario): ${skipped.join(', ')}.` : ''
+    skipped.length ? `Sin egreso (se producen o no están en inventario): ${skipped.join(', ')}.` : ''
   ].filter(Boolean).join(' ');
   res.redirect(`/logistica/${order.id}?ok=${encodeURIComponent(notice)}`);
 }));

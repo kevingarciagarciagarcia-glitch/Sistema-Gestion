@@ -1,0 +1,118 @@
+<%#
+  «Lleva etiqueta»: casilla + lista de etiquetas guardadas + botón para crear una nueva.
+  Parámetros: idPrefix, labels, createUrl, checked, selectedId, toggleName, selectName (los nombres son opcionales).
+%>
+<% const lpId = idPrefix; %>
+<div class="label-picker" data-label-picker data-create-url="<%= createUrl %>">
+  <label class="label-picker-check">
+    <input type="checkbox" id="<%= lpId %>_has_label" <%= locals.toggleName ? `name=${toggleName}` : '' %> data-lp-toggle <%= checked ? 'checked' : '' %>> Lleva etiqueta
+  </label>
+  <div class="label-picker-row" data-lp-fields <%= checked ? '' : 'hidden' %>>
+    <select id="<%= lpId %>_label_id" <%= locals.selectName ? `name=${selectName}` : '' %> data-lp-select aria-label="Etiqueta">
+      <option value=""><%= labels.length ? 'Selecciona la etiqueta…' : 'No hay etiquetas: crea una con ＋' %></option>
+      <% labels.forEach((l) => { %>
+        <option value="<%= l.id %>" <%= Number(selectedId) === l.id ? 'selected' : '' %>><%= l.name %></option>
+      <% }) %>
+    </select>
+    <button type="button" class="btn secondary label-picker-new" data-lp-new title="Crear nueva etiqueta" aria-label="Crear nueva etiqueta">＋ 🏷</button>
+  </div>
+  <div class="label-picker-row" data-lp-create hidden>
+    <input type="text" data-lp-name maxlength="80" placeholder="Nombre de la nueva etiqueta" aria-label="Nombre de la nueva etiqueta">
+    <button type="button" class="btn" data-lp-save>Guardar</button>
+    <button type="button" class="btn secondary" data-lp-cancel>Cancelar</button>
+  </div>
+  <div class="label-picker-error" data-lp-error role="alert"></div>
+</div>
+<% if (!locals.labelPickerScriptDone) { locals.labelPickerScriptDone = true; %>
+<style>
+  .label-picker { margin-bottom: 1rem; }
+  .label-picker-check { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
+  .label-picker-check input { width: auto; }
+  .label-picker-row { display: flex; gap: 0.5rem; align-items: center; max-width: 520px; margin-bottom: 0.4rem; }
+  .label-picker-row[hidden] { display: none; }
+  .label-picker-row select, .label-picker-row input { flex: 1; margin: 0; }
+  .label-picker-new { white-space: nowrap; padding: 0.4rem 0.7rem; }
+  .label-picker-error { color: #b91c1c; font-size: 0.85rem; min-height: 0; }
+</style>
+<script>
+  (function () {
+    // Una nueva etiqueta se agrega a todas las listas de la página.
+    function addOption(label) {
+      document.querySelectorAll('[data-lp-select]').forEach((select) => {
+        if (!select.querySelector(`option[value="${label.id}"]`)) {
+          const option = document.createElement('option');
+          option.value = label.id;
+          option.textContent = label.name;
+          const after = [...select.options].slice(1).find((o) => o.textContent.localeCompare(label.name, 'es') > 0);
+          select.insertBefore(option, after || null);
+        }
+        if (select.options[0] && !select.options[0].value) select.options[0].textContent = 'Selecciona la etiqueta…';
+      });
+    }
+
+    window.initLabelPicker = function (root) {
+      if (root.dataset.lpReady) return;
+      root.dataset.lpReady = '1';
+      const toggle = root.querySelector('[data-lp-toggle]');
+      const fields = root.querySelector('[data-lp-fields]');
+      const select = root.querySelector('[data-lp-select]');
+      const create = root.querySelector('[data-lp-create]');
+      const nameInput = root.querySelector('[data-lp-name]');
+      const saveBtn = root.querySelector('[data-lp-save]');
+      const error = root.querySelector('[data-lp-error]');
+      const showCreate = (on) => { create.hidden = !on; fields.hidden = on || !toggle.checked; error.textContent = ''; if (on) { nameInput.value = ''; nameInput.focus(); } };
+      const sync = () => { fields.hidden = !toggle.checked || !create.hidden; if (!toggle.checked) { create.hidden = true; error.textContent = ''; } };
+
+      toggle.addEventListener('change', sync);
+      root.querySelector('[data-lp-new]').addEventListener('click', () => showCreate(true));
+      root.querySelector('[data-lp-cancel]').addEventListener('click', () => showCreate(false));
+      async function save() {
+        const name = nameInput.value.trim();
+        if (!name) { error.textContent = 'Escribe el nombre de la etiqueta'; nameInput.focus(); return; }
+        saveBtn.disabled = true;
+        try {
+          const response = await fetch(root.dataset.createUrl, {
+            method: 'POST',
+            headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ name }).toString()
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || !data.label) throw new Error(data.error || 'No se pudo crear la etiqueta');
+          addOption(data.label);
+          select.value = String(data.label.id);
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          showCreate(false);
+        } catch (e) {
+          error.textContent = e.message;
+        } finally {
+          saveBtn.disabled = false;
+        }
+      }
+      saveBtn.addEventListener('click', save);
+      nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') showCreate(false); });
+      sync();
+    };
+
+    // Devuelve { hasLabel, labelId, labelName } o null si falta elegir la etiqueta.
+    window.readLabelPicker = function (root) {
+      const toggle = root.querySelector('[data-lp-toggle]');
+      const select = root.querySelector('[data-lp-select]');
+      if (!toggle.checked) return { hasLabel: false, labelId: null, labelName: '' };
+      if (!select.value) return null;
+      return { hasLabel: true, labelId: Number(select.value), labelName: select.selectedOptions[0].textContent };
+    };
+
+    window.setLabelPicker = function (root, labelId) {
+      const toggle = root.querySelector('[data-lp-toggle]');
+      toggle.checked = Boolean(labelId);
+      root.querySelector('[data-lp-select]').value = labelId ? String(labelId) : '';
+      root.querySelector('[data-lp-create]').hidden = true;
+      root.querySelector('[data-lp-error]').textContent = '';
+      toggle.dispatchEvent(new Event('change'));
+    };
+
+    const start = () => document.querySelectorAll('[data-label-picker]').forEach((el) => window.initLabelPicker(el));
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  })();
+</script>
+<% } %>

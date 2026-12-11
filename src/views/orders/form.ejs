@@ -103,8 +103,8 @@
       <thead>
         <tr>
           <th style="width: 2rem;">N°</th>
-          <th style="width: 110px;">Tipo</th>
           <th style="min-width: 260px;">Producto</th>
+          <th style="width: 130px;" title="Producir: pasa a Producción · Stock: se despacha de la bodega">Producir / Stock</th>
           <th style="width: 90px;">Cantidad</th>
           <th style="width: 100px;">Fundas x Bulto</th>
           <th style="width: 100px;">Fundas x Paquete</th>
@@ -171,7 +171,7 @@
           <input type="text" id="cm_product" placeholder="Nombre del producto">
         </div>
         <div class="field">
-          <label for="cm_category">Categoría</label>
+          <label for="cm_category">Categoría <span style="color:#b91c1c">*</span></label>
           <select id="cm_category">
             <option value="">Selecciona...</option>
             <% categories.forEach(c => { %>
@@ -183,8 +183,17 @@
           <label for="cm_code">Código</label>
           <input type="text" id="cm_code" readonly placeholder="Selecciona una categoría" style="background: var(--bg); cursor: not-allowed;">
         </div>
-        <div class="field" id="cm_unit_field" style="display: none;">
-          <label for="cm_unit">Unidad de medida</label>
+        <div class="field">
+          <label for="cm_product_type">Tipo de producto <span style="color:#b91c1c">*</span></label>
+          <select id="cm_product_type">
+            <option value="">Selecciona...</option>
+            <% productTypes.forEach((t) => { %>
+              <option value="<%= t.key %>"><%= t.label %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="field" id="cm_unit_field">
+          <label for="cm_unit">Unidad de medida <span style="color:#b91c1c">*</span></label>
           <select id="cm_unit">
             <option value="">Selecciona...</option>
             <% units.forEach(u => { %>
@@ -302,28 +311,18 @@
         </div>
       </div>
 
-      <div class="field" style="margin-bottom: 0;">
-        <label style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0;">
-          <input type="checkbox" id="cm_save_to_inventory" style="width: auto;"> Guardar este producto en mi inventario (Producto Terminado)
-        </label>
+      <div id="cm_label_picker_box">
+        <%- include('../partials/label-picker', { idPrefix: 'cm', labels, createUrl: '/pedidos/etiquetas', checked: false, selectedId: null }) %>
       </div>
+      <p class="muted" style="margin: 0;">Al guardar, el producto se crea en <strong>Inventario › Producto Terminado</strong> con el código de su categoría y queda en esta línea.</p>
     </div>
     <div class="item-modal-footer">
       <button type="button" class="btn secondary" id="cancel-custom-modal">Cancelar</button>
-      <button type="button" class="btn" id="save-custom-modal">Agregar a la línea</button>
+      <button type="button" class="btn" id="save-custom-modal">Guardar y agregar a la línea</button>
     </div>
   </div>
 </div>
 
-<div id="product-modal-overlay" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); z-index: 110; align-items: center; justify-content: center;">
-  <div style="background: var(--card); border-radius: 10px; width: min(900px, 94vw); max-height: 92vh; display: flex; flex-direction: column; overflow: hidden;">
-    <div style="display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border);">
-      <strong>Crear producto en inventario</strong>
-      <button type="button" id="close-product-modal" class="btn secondary" style="padding: 0.3rem 0.6rem;">✕</button>
-    </div>
-    <iframe id="product-modal-iframe" src="about:blank" title="Nuevo producto" style="border: 0; flex: 1; min-height: 640px;"></iframe>
-  </div>
-</div>
 
 <style>
   .item-modal-overlay {
@@ -583,34 +582,6 @@
         });
     } else if (data.type === 'person-modal-cancel') {
       closeClientModal();
-    } else if (data.type === 'product-created') {
-      if (customModalRow) {
-        const fields = {
-          product_code: data.sku,
-          color: data.color, width: data.width, length: data.length, thickness: data.thickness,
-          has_fuelle: data.has_fuelle, fuelle_type: data.fuelle_type,
-          fuelle_measure_1: data.fuelle_measure_1, fuelle_measure_2: data.fuelle_measure_2,
-          has_printing: data.has_printing, printing_type: data.printing_type, printing_side: data.printing_side,
-          printing_colors: data.printing_colors, printing_colors_text: data.printing_colors_text,
-          printing_reference: data.printing_reference,
-          // La imagen queda guardada en la ficha del producto; si no llegó, se usa la subida en la ventana.
-          printing_image_id: data.has_printing ? (data.printing_image_id || cmPrintingImageId) : null,
-          printing_image_name: data.has_printing ? (data.printing_image_name || (cmPrintingImageId ? cmImageName.textContent : '')) : ''
-        };
-        setRowPicked(customModalRow, {
-          sourceType: 'inventario', productId: data.id, name: `${data.sku} — ${data.name}`,
-          detail: buildCustomDetail(fields), fields
-        });
-        INVENTORY_ITEMS.push({
-          id: data.id, sku: data.sku, name: data.name,
-          searchText: [data.sku, data.name, data.color].filter(Boolean).join(' ').toLowerCase(),
-          detail: buildCustomDetail(fields), searchDetail: buildCustomDetail(fields), fields
-        });
-      }
-      closeProductModal();
-      closeCustomModal();
-    } else if (data.type === 'product-modal-cancel') {
-      closeProductModal();
     }
   });
 
@@ -626,6 +597,7 @@
       printingImageId: it.printing_image_id, printingImageName: it.printing_image_name,
       quantity: it.quantity, qtyPerBundle: it.qty_per_bundle, qtyPerPackage: it.qty_per_package,
       totalKg: it.total_kg, unitPrice: it.unit_price, observation: it.observation,
+      labelId: it.label_id, labelName: it.label_name, fulfillment: it.fulfillment,
       detail: it.characteristicsDetail
     }))
   ) %>;
@@ -639,15 +611,9 @@
     return `
       <tr class="item-row">
         <td class="item-number"></td>
-        <td>
-          <select class="type-select" name="items[${index}][type]">
-            <option value="">Selecciona...</option>
-            <option value="rollo">Rollo</option>
-            <option value="funda">Funda</option>
-            <option value="lamina">Lámina</option>
-          </select>
-        </td>
         <td class="product-cell" style="position: relative;">
+          <input type="hidden" class="type-input" name="items[${index}][type]" value="">
+          <input type="hidden" class="label-id-input" name="items[${index}][label_id]" value="">
           <input type="hidden" class="source-type-input" name="items[${index}][source_type]" value="">
           <input type="hidden" class="product-id-input" name="items[${index}][product_id]" value="">
           <input type="hidden" class="product-code-input" name="items[${index}][product_code]" value="">
@@ -681,6 +647,12 @@
 
           <input type="text" class="item-search" placeholder="Buscar por SKU o nombre..." autocomplete="off" style="display: none;">
           <div class="suggestions-list item-suggestions"></div>
+        </td>
+        <td>
+          <select class="fulfillment-select" name="items[${index}][fulfillment]" style="width: 120px;" disabled title="Elige primero el producto">
+            <option value="producir">🏭 Producir</option>
+            <option value="stock">📦 Stock</option>
+          </select>
         </td>
         <td><input type="number" step="any" class="qty-input" name="items[${index}][quantity]" style="width: 80px;"></td>
         <td><input type="number" step="any" class="bundle-input" name="items[${index}][qty_per_bundle]" style="width: 80px;"></td>
@@ -732,7 +704,11 @@
       else if (type === 'fondo') fondo = m1;
       else if (type === 'superior_fondo') { superior = m1; fondo = m2; }
     }
-    const kg = (((width + (lateral * 2)) * (length + fondo + superior) * thickness) / 33) * qty;
+    // Funda: fórmula completa · Rollo: la cantidad ya está en kg · Lámina: fórmula de la funda / 2
+    const type = row.querySelector('.type-input').value;
+    let kg = (((width + (lateral * 2)) * (length + fondo + superior) * thickness) / 33) * qty;
+    if (type === 'rollo') kg = qty;
+    else if (type === 'lamina') kg /= 2;
     row.querySelector('.kg-input').value = kg ? Math.round(kg * 100) / 100 : '';
   }
 
@@ -750,6 +726,15 @@
 
   function setRowPicked(row, { sourceType, productId, name, detail, fields }) {
     row.querySelector('.source-type-input').value = sourceType;
+    row.querySelector('.type-input').value = fields.product_type || '';
+    row.querySelector('.label-id-input').value = fields.label_id || '';
+    // Producir / Stock: lo recién creado o sin inventario se produce; lo elegido del inventario sale de stock (se puede cambiar).
+    const fulfillment = row.querySelector('.fulfillment-select');
+    const inInventory = sourceType === 'inventario' && Boolean(productId);
+    fulfillment.disabled = false;
+    fulfillment.querySelector('option[value="stock"]').disabled = !inInventory;
+    fulfillment.title = inInventory ? 'Producir: pasa a Producción · Stock: se despacha de la bodega' : 'No está en el inventario: se produce';
+    fulfillment.value = fields.fulfillment && (inInventory || fields.fulfillment === 'producir') ? fields.fulfillment : (fields.is_new || !inInventory ? 'producir' : 'stock');
     row.querySelector('.product-id-input').value = productId || '';
     row.querySelector('.product-code-input').value = fields.product_code || '';
     row.querySelector('.product-name-input').value = name;
@@ -787,11 +772,15 @@
   }
 
   function resetRowProduct(row) {
-    ['.source-type-input', '.product-id-input', '.product-code-input', '.product-name-input', '.color-input', '.width-input', '.length-input',
+    ['.source-type-input', '.type-input', '.label-id-input', '.product-id-input', '.product-code-input', '.product-name-input', '.color-input', '.width-input', '.length-input',
      '.thickness-input', '.has-fuelle-input', '.fuelle-type-input', '.fuelle-measure-1-input', '.fuelle-measure-2-input',
      '.has-printing-input', '.printing-type-input', '.printing-side-input', '.printing-colors-input', '.printing-colors-text-input', '.printing-reference-input']
       .forEach((sel) => { row.querySelector(sel).value = ''; });
 
+    const fulfillmentSelect = row.querySelector('.fulfillment-select');
+    fulfillmentSelect.value = 'producir';
+    fulfillmentSelect.disabled = true;
+    fulfillmentSelect.title = 'Elige primero el producto';
     row.querySelector('.product-picked').style.display = 'none';
     row.querySelector('.item-search').style.display = 'none';
     row.querySelector('.item-search').value = '';
@@ -862,7 +851,9 @@
   const cmPrintingColors = document.getElementById('cm_printing_colors');
   const cmPrintingReference = document.getElementById('cm_printing_reference');
   const cmPrintingColorSlots = document.getElementById('cm_printing_color_slots');
-  const cmSaveToInventory = document.getElementById('cm_save_to_inventory');
+  const cmProductType = document.getElementById('cm_product_type');
+  const cmLabelPicker = document.querySelector('#cm_label_picker_box [data-label-picker]');
+  const saveCustomBtn = document.getElementById('save-custom-modal');
   const cmImageField = document.getElementById('cm_printing_image_field');
   const cmImageInput = document.getElementById('cm_printing_image');
   const cmImagePreview = document.getElementById('cm_printing_image_preview');
@@ -927,25 +918,8 @@
   ['dragenter', 'dragover'].forEach((ev) => cmImageDrop.addEventListener(ev, (e) => { e.preventDefault(); cmImageDrop.classList.add('dragging'); }));
   ['dragleave', 'drop'].forEach((ev) => cmImageDrop.addEventListener(ev, () => cmImageDrop.classList.remove('dragging')));
   cmImageDrop.addEventListener('drop', (e) => { e.preventDefault(); uploadCmImage(e.dataTransfer.files[0]); });
-  const cmUnitField = document.getElementById('cm_unit_field');
   const cmUnit = document.getElementById('cm_unit');
 
-  const productModalOverlay = document.getElementById('product-modal-overlay');
-  const productModalIframe = document.getElementById('product-modal-iframe');
-  const closeProductModalBtn = document.getElementById('close-product-modal');
-
-  function openProductModal(params) {
-    const qs = new URLSearchParams({ ...params, modal: '1' }).toString();
-    productModalIframe.src = `/inventario/productos/new?${qs}`;
-    productModalOverlay.style.display = 'flex';
-  }
-
-  function closeProductModal() {
-    productModalOverlay.style.display = 'none';
-    productModalIframe.src = 'about:blank';
-  }
-
-  closeProductModalBtn.addEventListener('click', closeProductModal);
 
   const COLORS = <%- JSON.stringify(colors) %>;
   const NEXT_CODE_BY_CATEGORY = <%- JSON.stringify(nextCodeByCategory) %>;
@@ -980,9 +954,13 @@
   }
 
   cmCategory.addEventListener('change', updateCmCode);
-  cmSaveToInventory.addEventListener('change', () => {
-    cmUnitField.style.display = cmSaveToInventory.checked ? '' : 'none';
+  // Unidad sugerida según el tipo: Funda y Lámina en Millar, Rollo en Kilogramo (se puede cambiar).
+  cmProductType.addEventListener('change', () => {
+    const wanted = cmProductType.value === 'rollo' ? 'kilogramo' : (cmProductType.value ? 'millar' : '');
+    const option = [...cmUnit.options].find((o) => o.textContent.trim().toLowerCase() === wanted);
+    if (option && !cmUnit.dataset.touched) cmUnit.value = option.value;
   });
+  cmUnit.addEventListener('change', () => { cmUnit.dataset.touched = '1'; });
   cmHasFuelle.addEventListener('change', toggleCmFuelle);
   cmFuelleType.addEventListener('change', toggleCmFuelleMeasure2);
   cmHasPrinting.addEventListener('change', toggleCmPrinting);
@@ -1060,9 +1038,10 @@
     cmCategory.value = '';
     cmCode.value = '';
     cmCode.placeholder = 'Selecciona una categoría';
-    cmSaveToInventory.checked = false;
-    cmUnitField.style.display = 'none';
+    cmProductType.value = '';
     cmUnit.value = '';
+    delete cmUnit.dataset.touched;
+    if (window.setLabelPicker) window.setLabelPicker(cmLabelPicker, null);
     cmWidth.value = ''; cmLength.value = ''; cmThickness.value = '';
     if (cmColorPicker) cmColorPicker.querySelectorAll('input[type="radio"]').forEach((r) => { r.checked = false; });
     cmHasFuelle.checked = false;
@@ -1077,9 +1056,10 @@
     cmProduct.value = row.querySelector('.product-name-input').value;
     cmCategory.value = '';
     cmCode.value = row.querySelector('.product-code-input').value || '';
-    cmSaveToInventory.checked = false;
-    cmUnitField.style.display = 'none';
+    cmProductType.value = row.querySelector('.type-input').value || '';
     cmUnit.value = '';
+    delete cmUnit.dataset.touched;
+    if (window.setLabelPicker) window.setLabelPicker(cmLabelPicker, Number(row.querySelector('.label-id-input').value) || null);
     cmWidth.value = row.querySelector('.width-input').value;
     cmLength.value = row.querySelector('.length-input').value;
     cmThickness.value = row.querySelector('.thickness-input').value;
@@ -1134,8 +1114,11 @@
     return `<span class="color-swatch" style="width:11px;height:11px;margin-right:2px;vertical-align:middle;background:${hex};" title="${escapeHtml(name)}"></span>`;
   }
 
+  const PRODUCT_TYPE_LABELS = <%- JSON.stringify(Object.fromEntries(productTypes.map((t) => [t.key, t.label]))) %>;
+
   function buildCustomDetail(fields) {
     const parts = [];
+    if (fields.product_type) parts.push(`Tipo: ${escapeHtml(PRODUCT_TYPE_LABELS[fields.product_type] || fields.product_type)}`);
     if (fields.color) parts.push(`Color: ${swatchHtml(fields.color)}`);
     if (fields.width != null || fields.length != null) parts.push(`A: ${fields.width ?? '—'} · L: ${fields.length ?? '—'}`);
     if (fields.thickness != null && fields.thickness !== '') parts.push(`E: ${fields.thickness}`);
@@ -1157,13 +1140,14 @@
       }
     }
     if (fields.printing_reference) parts.push(`Ref: ${escapeHtml(fields.printing_reference)}`);
+    if (fields.label_name) parts.push(`Etiqueta: ${escapeHtml(fields.label_name)}`);
     if (fields.has_printing && fields.printing_image_id) {
       parts.push(`<a href="/pedidos/imagenes/${Number(fields.printing_image_id)}" target="_blank" rel="noopener" class="printing-image-link" data-filename="${escapeHtml(fields.printing_image_name || '')}">🖼 Imagen de impresión</a>`);
     }
     return parts.join(' · ');
   }
 
-  document.getElementById('save-custom-modal').addEventListener('click', () => {
+  saveCustomBtn.addEventListener('click', async () => {
     if (!customModalRow) return;
     if (cmImageUploading) { alert('Espera a que termine de subir la imagen'); return; }
     const name = cmProduct.value.trim();
@@ -1191,34 +1175,47 @@
       printing_image_name: cmHasPrinting.checked && cmPrintingImageId ? cmImageName.textContent : ''
     };
 
-    if (cmSaveToInventory.checked) {
-      if (!cmCategory.value) { alert('Selecciona una categoría para guardar el producto en inventario'); cmCategory.focus(); return; }
-      if (!cmCode.value) { alert('No se pudo generar un código automático para esta categoría'); return; }
-      if (!cmUnit.value) { alert('Selecciona la unidad de medida'); cmUnit.focus(); return; }
+    // Validaciones antes de guardar en Inventario › Producto Terminado
+    if (!cmCategory.value) { alert('Selecciona la categoría del producto'); cmCategory.focus(); return; }
+    if (!cmCode.value) { alert('Esta categoría todavía no tiene productos con código para continuar la numeración. Crea el primero en Inventario › Producto Terminado.'); cmCategory.focus(); return; }
+    if (!cmProductType.value) { alert('Selecciona el tipo de producto (Funda, Rollo o Lámina)'); cmProductType.focus(); return; }
+    if (!cmUnit.value) { alert('Selecciona la unidad de medida'); cmUnit.focus(); return; }
+    if (fields.has_fuelle && !fields.fuelle_type) { alert('Selecciona el tipo de fuelle'); cmFuelleType.focus(); return; }
+    const label = window.readLabelPicker(cmLabelPicker);
+    if (!label) { alert('Elige la etiqueta o crea una nueva'); cmLabelPicker.querySelector('[data-lp-select]').focus(); return; }
 
-      openProductModal({
-        category_id: cmCategory.value, sku: cmCode.value, name, unit_id: cmUnit.value,
-        color: fields.color || '', width: fields.width ?? '', length: fields.length ?? '', thickness: fields.thickness ?? '',
-        has_fuelle: fields.has_fuelle ? '1' : '0',
-        fuelle_type: fields.fuelle_type || '', fuelle_measure_1: fields.fuelle_measure_1 ?? '', fuelle_measure_2: fields.fuelle_measure_2 ?? '',
-        has_printing: fields.has_printing ? '1' : '0',
-        printing_type: fields.printing_type || '', printing_side: fields.printing_side || '',
-        printing_reference: fields.printing_reference || '', printing_colors: fields.printing_colors ?? '',
-        printing_colors_prefill: printingColorNames.join(','),
-        printing_image_id: fields.printing_image_id || ''
+    const body = new URLSearchParams();
+    const add = (k, v) => body.append(k, v === null || v === undefined ? '' : String(v));
+    add('name', name); add('category_id', cmCategory.value); add('unit_id', cmUnit.value); add('product_type', cmProductType.value);
+    add('has_label', label.hasLabel ? '1' : ''); add('label_id', label.labelId || '');
+    ['color', 'width', 'length', 'thickness', 'has_fuelle', 'fuelle_type', 'fuelle_measure_1', 'fuelle_measure_2', 'has_printing',
+     'printing_type', 'printing_side', 'printing_colors', 'printing_colors_text', 'printing_reference', 'printing_image_id']
+      .forEach((k) => add(k, fields[k]));
+
+    const row = customModalRow;
+    const categoryId = cmCategory.value;
+    saveCustomBtn.disabled = true;
+    saveCustomBtn.textContent = 'Guardando…';
+    try {
+      const response = await fetch('/pedidos/productos', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString()
       });
-      return;
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.item) throw new Error(data.error || 'No se pudo guardar el producto en el inventario');
+      const it = data.item;
+      INVENTORY_ITEMS.push(it);
+      // El próximo personalizado de la categoría continúa desde el código recién usado.
+      if (data.nextCode) { NEXT_CODE_BY_CATEGORY[categoryId] = data.nextCode; usedCodeCounts[categoryId] = 0; }
+      setRowPicked(row, { sourceType: 'inventario', productId: it.id, name: `${it.sku} — ${it.name}`, detail: it.detail, fields: { ...it.fields, is_new: true } });
+      closeCustomModal();
+    } catch (e) {
+      alert(e.message);
+    } finally {
+      saveCustomBtn.disabled = false;
+      saveCustomBtn.textContent = 'Guardar y agregar a la línea';
     }
-
-    if (cmCategory.value && cmCode.value) {
-      usedCodeCounts[cmCategory.value] = (usedCodeCounts[cmCategory.value] || 0) + 1;
-    }
-
-    setRowPicked(customModalRow, {
-      sourceType: 'personalizado', productId: '', name,
-      detail: buildCustomDetail(fields), fields
-    });
-    closeCustomModal();
   });
 
   function searchableInventory() {
@@ -1257,7 +1254,6 @@
 
     const qtyInput = row.querySelector('.qty-input');
     const priceInput = row.querySelector('.price-input');
-    const typeSelect = row.querySelector('.type-select');
 
     qtyInput.addEventListener('input', () => {
       updateRowTotal(row);
@@ -1267,9 +1263,6 @@
     priceInput.addEventListener('input', () => {
       updateRowTotal(row);
       if (priceInput.value && Number(priceInput.value) >= 0) priceInput.classList.remove('field-error');
-    });
-    typeSelect.addEventListener('change', () => {
-      if (typeSelect.value) typeSelect.classList.remove('field-error');
     });
 
     row.querySelector('.remove-row').addEventListener('click', () => {
@@ -1322,10 +1315,9 @@
 
   function isRowEmpty(row) {
     const hasProduct = !!row.querySelector('.product-name-input').value.trim();
-    const hasType = !!row.querySelector('.type-select').value;
     const hasQty = !!row.querySelector('.qty-input').value;
     const hasPrice = !!row.querySelector('.price-input').value;
-    return !hasProduct && !hasType && !hasQty && !hasPrice;
+    return !hasProduct && !hasQty && !hasPrice;
   }
 
   function clearRowErrors(row) {
@@ -1348,7 +1340,6 @@
     if (isRowEmpty(row)) return null;
 
     let firstInvalid = null;
-    const typeSelect = row.querySelector('.type-select');
     const productNameInput = row.querySelector('.product-name-input');
     const productCell = row.querySelector('.product-cell');
     const qtyInput = row.querySelector('.qty-input');
@@ -1357,10 +1348,6 @@
     if (!productNameInput.value.trim()) {
       markFieldError(productCell, 'Selecciona o crea un producto');
       firstInvalid = firstInvalid || productCell;
-    }
-    if (!typeSelect.value) {
-      markFieldError(typeSelect);
-      firstInvalid = firstInvalid || typeSelect;
     }
     if (!qtyInput.value || Number(qtyInput.value) <= 0) {
       markFieldError(qtyInput);
@@ -1408,7 +1395,6 @@
   if (EXISTING_LINES.length > 0) {
     EXISTING_LINES.forEach((line) => {
       const row = addRow();
-      row.querySelector('.type-select').value = line.type || '';
       row.querySelector('.qty-input').value = line.quantity ?? '';
       row.querySelector('.bundle-input').value = line.qtyPerBundle ?? '';
       row.querySelector('.package-input').value = line.qtyPerPackage ?? '';
@@ -1423,7 +1409,8 @@
           name: line.product,
           detail: line.detail,
           fields: {
-            product_code: line.productCode,
+            product_code: line.productCode, product_type: line.type, fulfillment: line.fulfillment,
+            label_id: line.labelId, label_name: line.labelName,
             color: line.color, width: line.width, length: line.length, thickness: line.thickness,
             has_fuelle: line.hasFuelle, fuelle_type: line.fuelleType,
             fuelle_measure_1: line.fuelleMeasure1, fuelle_measure_2: line.fuelleMeasure2,

@@ -30,7 +30,7 @@
 
 <div class="card">
   <% if (orders.length === 0) { %>
-    <p class="empty">No hay órdenes de pedido disponibles.</p>
+    <p class="empty">No hay órdenes de pedido con productos para producir.</p>
   <% } else { %>
     <div style="overflow-x: auto;">
       <table class="plan-orders">
@@ -51,22 +51,15 @@
               <td><%= show(order.delivery_date) %></td>
               <td>
                 <%= order.item_count %>
-                <% if (order.inventory_items > 0) { %><br><span class="muted" style="font-size: 0.78rem;"><%= order.inventory_items %> de inventario</span><% } %>
               </td>
               <td><%= order.available_items %></td>
               <td>
-                <% if (order.progress === null) { %>
-                  <span class="muted" style="font-size: 0.85rem;">Solo inventario</span>
-                <% } else { %>
-                  <%- include('../partials/progress-bar', { progress: order.progress }) %>
-                <% } %>
+                <%- include('../partials/progress-bar', { progress: order.progress }) %>
               </td>
               <td style="white-space: nowrap;">
                 <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: nowrap;">
                 <% if (hasPermission('ordenes_produccion', 'agregar') && order.available_items > 0) { %>
                   <a class="btn secondary define-process-btn" href="/produccion/pedidos/<%= order.id %>" title="Definir procesos" aria-label="Definir procesos" data-define><%- include('../partials/define-process-icon', { size: 30 }) %></a>
-                <% } else if (order.available_items === 0 && order.progress === null) { %>
-                  <%- include('../partials/no-production-icon', { size: 38 }) %>
                 <% } else if (order.available_items === 0) { %>
                   <%- include('../partials/plan-complete-icon', { size: 38 }) %>
                 <% } else { %>
@@ -82,18 +75,15 @@
               <td></td>
               <td colspan="9" style="background: var(--bg, #f8fafc);">
                 <table style="margin: 0.25rem 0;">
-                  <thead><tr><th>Ítem</th><th>Origen</th><th>Producto</th><th>Medidas (A × L × E)</th><th>Kg pedido</th><th>Procesos</th><th>Estado</th><th>Avance</th><% if (canReverse) { %><th></th><% } %></tr></thead>
+                  <thead><tr><th>Ítem</th><th>Producto</th><th>Medidas (A × L × E)</th><th>Kg pedido</th><th>Procesos</th><th>Estado</th><th>Avance</th><% if (canReverse) { %><th></th><% } %></tr></thead>
                   <tbody>
                     <% order.items.forEach((item) => { %>
                       <tr data-item="<%= item.id %>">
                         <td><strong><%= item.item_number %></strong></td>
-                        <td><%= item.source_type === 'inventario' ? 'Inventario' : 'Personalizado' %></td>
                         <td><%= item.product %><% if (item.product_code) { %><br><span class="muted" style="font-size: 0.78rem;"><%= item.product_code %></span><% } %></td>
                         <td><%= [item.width, item.length, item.thickness].map(show).join(' × ') %></td>
                         <td><%= show(item.total_kg) %></td>
-                        <% if (item.progress.state === 'inventario') { %>
-                          <td colspan="2"><span class="muted" style="font-size: 0.85rem;"><%= inventoryMessage %></span></td>
-                        <% } else if (item.processes.length === 0) { %>
+                        <% if (item.processes.length === 0) { %>
                           <td><span class="muted">Sin procesos definidos</span></td>
                           <td><span class="muted">—</span></td>
                         <% } else { %>

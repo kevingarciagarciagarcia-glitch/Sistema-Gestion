@@ -38,11 +38,11 @@
 
 <div class="card">
   <h2 style="margin-top: 0;">Registrar despacho</h2>
-  <% const hasInventoryItems = order.items.some((it) => it.product_id); %>
+  <% const hasInventoryItems = order.items.some((it) => it.fromStock); %>
   <% if (dispatchWarehouse) { %>
     <p class="muted" style="margin-top: 0;">
-      Los productos del inventario se descuentan automáticamente de la bodega <strong><%= dispatchWarehouse.name %></strong>
-      con una hoja de salida en Movimientos. Los ítems personalizados se despachan sin egreso.
+      Las líneas marcadas «Stock» se descuentan automáticamente de la bodega <strong><%= dispatchWarehouse.name %></strong>
+      con una hoja de salida en Movimientos. Las líneas «Producir» y los ítems sin inventario se despachan sin egreso.
     </p>
   <% } else if (hasInventoryItems) { %>
     <div class="alert error">
@@ -90,20 +90,22 @@
               <input type="number" step="any" min="0" class="dispatch-qty-input" name="items[<%= idx %>][quantity]" style="width: 100px;">
             </td>
             <td>
-              <% if (it.product_id && it.unitOptions.length) { %>
+              <% if (it.fromStock && it.unitOptions.length) { %>
                 <select name="items[<%= idx %>][unit_id]" style="min-width: 110px;">
                   <% it.unitOptions.forEach((u) => { %>
                     <option value="<%= u.id %>"><%= u.name %><%= u.base ? ' (base)' : '' %></option>
                   <% }) %>
                 </select>
-              <% } else if (it.product_id) { %>
+              <% } else if (it.fromStock) { %>
                 <span class="muted">—</span>
+              <% } else if (it.product_id) { %>
+                <span class="muted" title="Línea «Producir»: se despacha lo producido, sin egreso de la bodega">Se produce</span>
               <% } else { %>
                 <span class="muted" title="Ítem personalizado: no está enlazado a un producto del inventario">Sin inventario</span>
               <% } %>
             </td>
             <td>
-              <% if (it.product_id && dispatchWarehouse) { %>
+              <% if (it.fromStock && dispatchWarehouse) { %>
                 <%= it.warehouseStock %> <span class="muted"><%= it.unitOptions[0]?.name || '' %></span>
               <% } else { %>
                 <span class="muted">—</span>
@@ -149,7 +151,7 @@
           </thead>
           <tbody>
             <% d.items.forEach(di => { %>
-              <tr><td><%= di.product %></td><td><%= di.quantity %> <%= di.unit_name || '' %><%= di.product_id ? '' : ' (sin egreso)' %></td></tr>
+              <tr><td><%= di.product %></td><td><%= di.quantity %> <%= di.unit_name || '' %><%= di.input_unit_id ? '' : ' (sin egreso)' %></td></tr>
             <% }) %>
           </tbody>
         </table>

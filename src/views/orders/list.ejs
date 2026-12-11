@@ -59,7 +59,7 @@
                 <table class="batch-detail-table">
                   <thead>
                     <tr>
-                      <th>N°</th><th>Tipo</th><th>Producto</th><th>Características</th>
+                      <th>N°</th><th>Tipo</th><th>Entrega</th><th>Producto</th><th>Características</th>
                       <th>Cantidad</th><th>Fundas x Bulto</th><th>Fundas x Paquete</th><th>Total Kg</th>
                       <th>Precio U</th><th>Precio Total</th><th>Observación</th>
                     </tr>
@@ -69,6 +69,7 @@
                       <tr>
                         <td><%= it.item_number %></td>
                         <td><%= typeLabels[it.type] || it.type %></td>
+                        <td><%= it.fulfillment === 'stock' ? 'Stock' : 'Producir' %></td>
                         <td><%= it.product %></td>
                         <td><%- it.characteristicsDetail || '—' %></td>
                         <td><%= it.quantity %></td>

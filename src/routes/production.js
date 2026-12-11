@@ -261,7 +261,7 @@ router.get('/:process(extrusion|impresion|sellado)', requirePermission('ordenes_
 async function itemsWithProgress(orderIds) {
   if (orderIds.length === 0) return [];
   const items = await db.prepare(`
-    SELECT soi.id, soi.order_id, soi.item_number, soi.source_type, soi.product_code, soi.product, soi.type,
+    SELECT soi.id, soi.order_id, soi.item_number, soi.source_type, soi.fulfillment, soi.product_code, soi.product, soi.type,
       soi.color, soi.width, soi.length, soi.thickness, soi.quantity, soi.total_kg, plan.id AS plan_id
     FROM sales_order_items soi
     LEFT JOIN production_item_plans plan ON plan.sales_order_item_id = soi.id
@@ -298,17 +298,17 @@ router.get('/pedidos', requirePermission('ordenes_produccion', 'consultar'), asy
     FROM sales_orders so
     ORDER BY so.id DESC
   `).all();
-  const items = await itemsWithProgress(orders.map((o) => o.id));
+  // Solo las líneas «Producir»: las de stock no se muestran, y los pedidos sin nada que producir tampoco.
+  const items = (await itemsWithProgress(orders.map((o) => o.id))).filter((item) => !isInventoryItem(item));
 
   orders.forEach((order) => {
     order.items = items.filter((item) => item.order_id === order.id);
     order.item_count = order.items.length;
-    order.inventory_items = order.items.filter(isInventoryItem).length;
-    order.available_items = order.items.filter((item) => !isInventoryItem(item) && !item.plan_id).length;
+    order.available_items = order.items.filter((item) => !item.plan_id).length;
     order.planned_items = order.items.filter((item) => item.plan_id).length;
     order.progress = orderProgress(order.items.map((item) => item.progress));
   });
-  res.render('production/orders', { orders, inventoryMessage: INVENTORY_MESSAGE });
+  res.render('production/orders', { orders: orders.filter((order) => order.item_count > 0), inventoryMessage: INVENTORY_MESSAGE });
 }));
 
 // Reversa la planificación de un ítem: borra sus órdenes de producción y lo deja libre
@@ -451,7 +451,7 @@ router.get('/pedidos/:orderId/detalle', requirePermission('detalle_planificacion
 
   res.render('production/plan-detail', {
     order,
-    items,
+    items: items.filter((item) => !item.is_inventory),
     inventoryMessage: INVENTORY_MESSAGE,
     processLabels: PROCESS_LABELS,
     statusLabels: STATUS_LABELS
@@ -494,7 +494,7 @@ router.get('/pedidos/:orderId', requirePermission('ordenes_produccion', 'agregar
   const artCodes = await db.prepare('SELECT * FROM art_codes ORDER BY code').all();
 
   res.render('production/select-items', {
-    order, items, artCodes, materials: MATERIALS, sackTypes: await getSackTypes(db), inventoryMessage: INVENTORY_MESSAGE
+    order, items: items.filter((item) => !item.is_inventory), artCodes, materials: MATERIALS, sackTypes: await getSackTypes(db), inventoryMessage: INVENTORY_MESSAGE
   });
 }));
 
@@ -505,8 +505,8 @@ router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produc
   const rawProcesses = req.body.processes || [];
   const processes = [...new Set((Array.isArray(rawProcesses) ? rawProcesses : [rawProcesses]).filter(Boolean))];
 
-  // Los productos de inventario no pasan por producción: se avisa antes de revisar las ventanas.
-  const target = await db.prepare('SELECT item_number, source_type FROM sales_order_items WHERE id = ? AND order_id = ?').get(itemId, orderId);
+  // Las líneas que se despachan de stock no pasan por producción: se avisa antes de revisar las ventanas.
+  const target = await db.prepare('SELECT item_number, source_type, fulfillment FROM sales_order_items WHERE id = ? AND order_id = ?').get(itemId, orderId);
   if (target && isInventoryItem(target)) {
     return errorRedirect(res, back, `Ítem ${target.item_number}: ${INVENTORY_MESSAGE}, no pasa por producción.`);
   }

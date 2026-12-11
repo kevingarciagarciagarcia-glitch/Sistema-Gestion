@@ -7,6 +7,7 @@ import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { getColorHexMap } from '../colorPalette.js';
 import { imageIdOrNull } from '../orderImages.js';
+import { PRODUCT_TYPES, createLabel, getLabels, labelExists, parseLabelChoice, parseProductType } from '../productLabels.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
@@ -242,6 +243,18 @@ async function getWindowKeyForCategory(categoryId) {
   return top ? FIXED_CATEGORY_WINDOW_KEYS[top.name] || null : null;
 }
 
+// Tipo de producto y etiqueta: solo para Producto Terminado (el tipo es obligatorio ahí).
+async function parseTerminadoData(body) {
+  const windowKey = await getWindowKeyForCategory(body.category_id);
+  if (windowKey !== 'terminado') return { data: { product_type: null, label_id: null } };
+  const productType = parseProductType(body.product_type);
+  if (!productType) return { error: 'Selecciona el tipo de producto (Funda, Rollo o Lámina)' };
+  const { labelId, error } = parseLabelChoice(body);
+  if (error) return { error };
+  if (labelId && !(await labelExists(db, labelId))) return { error: 'La etiqueta elegida ya no existe' };
+  return { data: { product_type: productType, label_id: labelId } };
+}
+
 function requireProductPermission(action) {
   return asyncHandler(async (req, res, next) => {
     let categoryId = req.body?.category_id || req.query?.category_id;
@@ -405,6 +418,8 @@ router.get('/new', requireProductPermission('agregar'), asyncHandler(async (req,
       printing_side: q.printing_side || null,
       printing_reference: q.printing_reference || '',
       printing_colors: q.printing_colors || null,
+      product_type: parseProductType(q.product_type),
+      label_id: Number(q.label_id) || null,
       printing_image_id: q.has_printing === '1' ? await existingImageId(imageIdOrNull(q.printing_image_id)) : null
     };
     if (product.printing_image_id) {
@@ -426,7 +441,9 @@ router.get('/new', requireProductPermission('agregar'), asyncHandler(async (req,
     cancelUrl: await getProductListUrl(preselectCategoryId),
     modal,
     savedNotice: modal ? null : await getSavedNotice(req.query),
-    colorHexByName: await getColorHexMap()
+    colorHexByName: await getColorHexMap(),
+    labels: await getLabels(db),
+    productTypes: PRODUCT_TYPES
   });
 }));
 
@@ -445,6 +462,10 @@ router.post('/', requireProductPermission('agregar'), asyncHandler(async (req, r
   if (error) {
     return res.redirect(`/inventario/productos/new?error=${encodeURIComponent(error)}${categoryParam}${modalParam}`);
   }
+  const terminado = await parseTerminadoData(req.body);
+  if (terminado.error) {
+    return res.redirect(`/inventario/productos/new?error=${encodeURIComponent(terminado.error)}${categoryParam}${modalParam}`);
+  }
 
   let productId;
   try {
@@ -454,9 +475,9 @@ router.post('/', requireProductPermission('agregar'), asyncHandler(async (req, r
         width, length, thickness, color,
         has_printing, printing_type, printing_side, printing_reference, printing_colors,
         has_fuelle, fuelle_type, fuelle_measure_1, fuelle_measure_2,
-        spec_code, spec_brand, spec_family, spec_presentation, printing_image_id
+        spec_code, spec_brand, spec_family, spec_presentation, printing_image_id, product_type, label_id
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING id
     `).run(
       sku.trim(),
@@ -483,7 +504,9 @@ router.post('/', requireProductPermission('agregar'), asyncHandler(async (req, r
       extras.spec_brand,
       extras.spec_family,
       extras.spec_presentation,
-      await existingImageId(extras.printing_image_id)
+      await existingImageId(extras.printing_image_id),
+      terminado.data.product_type,
+      terminado.data.label_id
     );
     productId = info.lastInsertRowid;
   } catch (err) {
@@ -504,6 +527,14 @@ router.post('/', requireProductPermission('agregar'), asyncHandler(async (req, r
   // Se queda en "Nuevo producto" (misma categoría) y muestra el cuadro de guardado exitoso.
   const keepCategory = category_id ? `category_id=${encodeURIComponent(category_id)}&` : '';
   res.redirect(`/inventario/productos/new?${keepCategory}saved=${productId}&saved_action=created`);
+}));
+
+// Crea una etiqueta desde el formulario de producto (responde JSON).
+router.post('/etiquetas', requireProductPermission('agregar'), asyncHandler(async (req, res) => {
+  const { label, existed, error } = await createLabel(db, req.body.name);
+  if (error) return res.status(400).json({ error });
+  if (!existed) await logActivity(req, `Creó la etiqueta "${label.name}"`);
+  res.json({ label, existed });
 }));
 
 router.post('/bulk-delete', requireProductPermission('eliminar'), asyncHandler(async (req, res) => {
@@ -612,7 +643,9 @@ router.get('/:id/edit', requireProductPermission('modificar'), asyncHandler(asyn
     preselectCategoryId: null,
     cancelUrl: await getProductListUrl(product.category_id),
     savedNotice: await getSavedNotice(req.query),
-    colorHexByName: await getColorHexMap()
+    colorHexByName: await getColorHexMap(),
+    labels: await getLabels(db),
+    productTypes: PRODUCT_TYPES
   });
 }));
 
@@ -627,6 +660,10 @@ router.post('/:id', requireProductPermission('modificar'), asyncHandler(async (r
   if (error) {
     return res.redirect(`/inventario/productos/${req.params.id}/edit?error=${encodeURIComponent(error)}`);
   }
+  const terminado = await parseTerminadoData(req.body);
+  if (terminado.error) {
+    return res.redirect(`/inventario/productos/${req.params.id}/edit?error=${encodeURIComponent(terminado.error)}`);
+  }
 
   try {
     await db.prepare(`
@@ -635,7 +672,8 @@ router.post('/:id', requireProductPermission('modificar'), asyncHandler(async (r
           width = ?, length = ?, thickness = ?, color = ?,
           has_printing = ?, printing_type = ?, printing_side = ?, printing_reference = ?, printing_colors = ?,
           has_fuelle = ?, fuelle_type = ?, fuelle_measure_1 = ?, fuelle_measure_2 = ?,
-          spec_code = ?, spec_brand = ?, spec_family = ?, spec_presentation = ?, printing_image_id = ?
+          spec_code = ?, spec_brand = ?, spec_family = ?, spec_presentation = ?, printing_image_id = ?,
+          product_type = ?, label_id = ?
       WHERE id = ?
     `).run(
       sku.trim(),
@@ -662,6 +700,8 @@ router.post('/:id', requireProductPermission('modificar'), asyncHandler(async (r
       extras.spec_family,
       extras.spec_presentation,
       await existingImageId(extras.printing_image_id),
+      terminado.data.product_type,
+      terminado.data.label_id,
       req.params.id
     );
   } catch (err) {

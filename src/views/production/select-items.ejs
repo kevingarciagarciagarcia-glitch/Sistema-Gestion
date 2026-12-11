@@ -26,14 +26,14 @@
 </div>
 
 <% if (items.length === 0) { %>
-  <div class="card"><p class="empty">Esta orden no tiene ítems.</p></div>
+  <div class="card"><p class="empty">Esta orden no tiene productos para producir (todas sus líneas se despachan de stock).</p></div>
 <% } else { %>
   <div class="card">
     <p class="muted">
       Marca los procesos de cada ítem y pulsa <strong>Definir procesos</strong>. Se abrirá una ventana por proceso, en orden
       (Extrusión → Impresión → Sellado). Las órdenes se crean todas juntas al confirmar la última ventana y, desde ese momento,
       los procesos del ítem quedan bloqueados. Impresión y Sellado requieren Extrusión.
-      Solo los productos <strong>personalizados</strong> pasan por producción; los de <strong>inventario</strong> quedan bloqueados.
+      Solo se muestran las líneas marcadas <strong>Producir</strong> en la orden de pedido; las de <strong>Stock</strong> no pasan por producción.
     </p>
     <div style="overflow-x: auto;">
       <table>
@@ -44,7 +44,7 @@
               <td><strong><%= item.item_number %></strong></td>
               <td>
                 <%= item.product %>
-                <br><span class="muted" style="font-size: 0.78rem;"><%= item.is_inventory ? 'Inventario' : 'Personalizado' %><%= item.product_code ? ` · ${item.product_code}` : '' %></span>
+                <br><span class="muted" style="font-size: 0.78rem;"><%= item.product_code || '' %></span>
               </td>
               <td><%= show(item.color) %></td>
               <td><%= [item.width, item.length, item.thickness].map(show).join(' × ') %></td>

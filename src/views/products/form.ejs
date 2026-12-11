@@ -147,6 +147,47 @@
       })();
     </script>
 
+    <div id="terminado-fields" style="margin-bottom: 1rem;">
+      <h2 style="margin-top: 0.5rem;">Producto terminado</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="product_type">Tipo de producto</label>
+          <select id="product_type" name="product_type">
+            <option value="">Selecciona...</option>
+            <% productTypes.forEach((t) => { %>
+              <option value="<%= t.key %>" <%= product?.product_type === t.key ? 'selected' : '' %>><%= t.label %></option>
+            <% }) %>
+          </select>
+        </div>
+      </div>
+      <%- include('../partials/label-picker', { idPrefix: 'product', labels, createUrl: '/inventario/productos/etiquetas', checked: Boolean(product?.label_id), selectedId: product?.label_id, toggleName: 'has_label', selectName: 'label_id' }) %>
+    </div>
+    <script>
+      // Tipo de producto y etiqueta: solo para Producto Terminado; el tipo es obligatorio ahí.
+      (function () {
+        const category = document.getElementById('category_id');
+        const box = document.getElementById('terminado-fields');
+        const type = document.getElementById('product_type');
+        function sync() {
+          const on = category.options[category.selectedIndex]?.dataset.terminado === '1';
+          box.style.display = on ? '' : 'none';
+          type.required = on;
+          box.querySelectorAll('input, select, button').forEach((el) => { el.disabled = !on; });
+        }
+        category.addEventListener('change', sync);
+        sync();
+        type.form.addEventListener('submit', (e) => {
+          const picker = box.querySelector('[data-label-picker]');
+          if (!type.required || !window.readLabelPicker) return;
+          if (!window.readLabelPicker(picker)) {
+            e.preventDefault();
+            picker.querySelector('[data-lp-error]').textContent = 'Elige la etiqueta o crea una nueva';
+            picker.querySelector('[data-lp-select]').focus();
+          }
+        });
+      })();
+    </script>
+
     <h2 style="margin-top: 0.5rem;">Dimensiones</h2>
     <div class="form-grid" style="margin-bottom: 1.5rem;">
       <div class="field">

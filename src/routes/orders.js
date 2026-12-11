@@ -5,12 +5,13 @@ import { hasPermission, requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { getColorHexMap } from '../colorPalette.js';
-import { orderItemTotalKg } from '../unitDisplay.js';
+import { orderItemTotalKg } from '../orderKg.js';
 import {
   DELIVERY_METHODS, TRANSPORT_PAYMENTS, branchOptions, deliveryMethodLabel, parseOrderDetails,
   todayInEcuador, transportPaymentLabel
 } from '../orderDetails.js';
 import { MAX_IMAGE_BYTES, imageIdOrNull, parseImageUpload } from '../orderImages.js';
+import { PRODUCT_TYPES, PRODUCT_TYPE_LABELS, createLabel, getLabels, labelExists, parseCustomProduct } from '../productLabels.js';
 
 const router = Router();
 // defParamCharset utf8: conserva tildes y «ñ» en el nombre de la imagen.
@@ -19,6 +20,8 @@ const imageUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize
 const ORPHAN_IMAGE_HOURS = 48;
 const ITEM_TYPES = ['rollo', 'funda', 'lamina'];
 const SOURCE_TYPES = ['inventario', 'personalizado'];
+// Producir: la línea pasa a Producción · Stock: se despacha de la bodega.
+const FULFILLMENTS = ['producir', 'stock'];
 
 const PRINTING_TYPE_LABELS = { serigrafia: 'Serigrafía', flexografia: 'Flexografía' };
 const PRINTING_SIDE_LABELS = { anverso: 'Anverso', reverso: 'Reverso', anverso_reverso: 'Anverso y Reverso' };
@@ -39,6 +42,8 @@ function printingColorsHtml(text, colorHexByName) {
 
 function buildCharacteristicsDetail(f, colorHexByName) {
   const parts = [];
+  // Solo los productos del inventario traen product_type (las líneas guardadas muestran el tipo en su propia columna).
+  if (f.product_type) parts.push(`Tipo: ${escapeHtml(PRODUCT_TYPE_LABELS[f.product_type] || f.product_type)}`);
   if (f.color) parts.push(`Color: ${swatchHtml(f.color, colorHexByName)}`);
   if (f.width != null || f.length != null) parts.push(`A: ${f.width ?? '—'} · L: ${f.length ?? '—'}`);
   if (f.thickness != null) parts.push(`E: ${f.thickness}`);
@@ -57,6 +62,7 @@ function buildCharacteristicsDetail(f, colorHexByName) {
     else if (f.printing_colors) parts.push(`${f.printing_colors} color${Number(f.printing_colors) === 1 ? '' : 'es'}`);
   }
   if (f.printing_reference) parts.push(`Ref: ${escapeHtml(f.printing_reference)}`);
+  if (f.label_name) parts.push(`Etiqueta: ${escapeHtml(f.label_name)}`);
   if (f.has_printing && f.printing_image_id) {
     parts.push(`<a href="/pedidos/imagenes/${Number(f.printing_image_id)}" target="_blank" rel="noopener" class="printing-image-link" data-filename="${escapeHtml(f.printing_image_name || '')}">🖼 Imagen de impresión</a>`);
   }
@@ -99,11 +105,11 @@ function nextCodeForExistingSkus(skus) {
   return `${best}${String(next).padStart(groups[best].width, '0')}`;
 }
 
-async function getInventoryItemsFormData() {
-  const products = await db.prepare(`
-    SELECT p.*, ppc.printing_colors_text, img.filename AS printing_image_name
+const INVENTORY_PRODUCT_SELECT = `
+    SELECT p.*, ppc.printing_colors_text, img.filename AS printing_image_name, lbl.name AS label_name
     FROM products p
     LEFT JOIN sales_item_images img ON img.id = p.printing_image_id
+    LEFT JOIN product_labels lbl ON lbl.id = p.label_id
     JOIN categories c ON c.id = p.category_id
     JOIN categories top ON top.id = COALESCE(c.parent_id, c.id)
     LEFT JOIN (
@@ -111,31 +117,36 @@ async function getInventoryItemsFormData() {
       FROM product_printing_colors
       GROUP BY product_id
     ) ppc ON ppc.product_id = p.id
-    WHERE top.name = 'Producto Terminado'
-    ORDER BY p.name
-  `).all();
+    WHERE top.name = 'Producto Terminado'`;
 
+// Un producto terminado tal como lo usa el buscador de la orden de pedido.
+// Los productos antiguos sin tipo se tratan como Funda (la fórmula de kg de siempre).
+function inventoryItemFromProduct(p, colorHexByName) {
+  const fields = {
+    product_code: p.sku,
+    product_type: p.product_type || 'funda',
+    label_id: p.label_id || null, label_name: p.label_name || '',
+    color: p.color, width: p.width, length: p.length, thickness: p.thickness,
+    has_fuelle: p.has_fuelle, fuelle_type: p.fuelle_type, fuelle_measure_1: p.fuelle_measure_1, fuelle_measure_2: p.fuelle_measure_2,
+    has_printing: p.has_printing, printing_type: p.printing_type, printing_side: p.printing_side,
+    printing_colors: p.printing_colors, printing_colors_text: p.printing_colors_text, printing_reference: p.printing_reference,
+    printing_image_id: p.printing_image_id, printing_image_name: p.printing_image_name
+  };
+  const medida = (p.width != null || p.length != null) ? `${p.width ?? ''}x${p.length ?? ''}` : '';
+  return {
+    id: p.id, sku: p.sku, name: p.name,
+    searchText: [p.sku, p.name, p.color, medida].filter(Boolean).join(' ').toLowerCase(),
+    detail: buildCharacteristicsDetail(fields, colorHexByName),
+    searchDetail: buildSearchDetail(fields, colorHexByName),
+    fields
+  };
+}
+
+async function getInventoryItemsFormData() {
+  const products = await db.prepare(`${INVENTORY_PRODUCT_SELECT} ORDER BY p.name`).all();
   const colorHexByName = await getColorHexMap();
   const colors = await db.prepare('SELECT * FROM colors ORDER BY name').all();
-
-  const items = products.map((p) => {
-    const fields = {
-      product_code: p.sku,
-      color: p.color, width: p.width, length: p.length, thickness: p.thickness,
-      has_fuelle: p.has_fuelle, fuelle_type: p.fuelle_type, fuelle_measure_1: p.fuelle_measure_1, fuelle_measure_2: p.fuelle_measure_2,
-      has_printing: p.has_printing, printing_type: p.printing_type, printing_side: p.printing_side,
-      printing_colors: p.printing_colors, printing_colors_text: p.printing_colors_text, printing_reference: p.printing_reference,
-      printing_image_id: p.printing_image_id, printing_image_name: p.printing_image_name
-    };
-    const medida = (p.width != null || p.length != null) ? `${p.width ?? ''}x${p.length ?? ''}` : '';
-    return {
-      id: p.id, sku: p.sku, name: p.name,
-      searchText: [p.sku, p.name, p.color, medida].filter(Boolean).join(' ').toLowerCase(),
-      detail: buildCharacteristicsDetail(fields, colorHexByName),
-      searchDetail: buildSearchDetail(fields, colorHexByName),
-      fields
-    };
-  });
+  const items = products.map((p) => inventoryItemFromProduct(p, colorHexByName));
 
   const categories = await db.prepare(`
     SELECT c.id, c.name
@@ -153,7 +164,7 @@ async function getInventoryItemsFormData() {
 
   const units = await db.prepare('SELECT * FROM units ORDER BY name').all();
 
-  return { items, colors, categories, nextCodeByCategory, units };
+  return { items, colors, categories, nextCodeByCategory, units, labels: await getLabels(db), productTypes: PRODUCT_TYPES };
 }
 
 function getSellers() {
@@ -247,9 +258,10 @@ async function getOrderOr404(id) {
   if (!order) return null;
 
   order.items = await db.prepare(`
-    SELECT soi.*, img.filename AS printing_image_name
+    SELECT soi.*, img.filename AS printing_image_name, lbl.name AS label_name
     FROM sales_order_items soi
     LEFT JOIN sales_item_images img ON img.id = soi.printing_image_id
+    LEFT JOIN product_labels lbl ON lbl.id = soi.label_id
     WHERE soi.order_id = ? ORDER BY soi.item_number
   `).all(id);
   order.subtotal = order.items.reduce((sum, it) => sum + it.line_total, 0);
@@ -280,10 +292,18 @@ function parseOrderItems(body) {
     if (!product) continue;
 
     if (!ITEM_TYPES.includes(raw.type)) {
-      return { error: `Selecciona el tipo (Rollo, Funda o Lámina) para "${product}"` };
+      return { error: `Falta el tipo de producto (Funda, Rollo o Lámina) de "${product}"` };
     }
 
     const sourceType = SOURCE_TYPES.includes(raw.source_type) ? raw.source_type : 'personalizado';
+    if (raw.fulfillment && !FULFILLMENTS.includes(raw.fulfillment)) {
+      return { error: `Elige si «${product}» se produce o se despacha de stock` };
+    }
+    // Sin elegir: un producto del inventario se despacha de stock; uno sin inventario, se produce.
+    const fulfillment = raw.fulfillment || (sourceType === 'inventario' && raw.product_id ? 'stock' : 'producir');
+    if (fulfillment === 'stock' && !(sourceType === 'inventario' && raw.product_id)) {
+      return { error: `«${product}» no está en el inventario: solo puede marcarse «Producir»` };
+    }
     const hasFuelle = raw.has_fuelle === '1' || raw.has_fuelle === 'true';
     const hasPrinting = raw.has_printing === '1' || raw.has_printing === 'true';
     const quantity = Number(raw.quantity) || 0;
@@ -317,7 +337,9 @@ function parseOrderItems(body) {
       total_kg: null,
       unit_price: unitPrice,
       line_total: round(quantity * unitPrice),
-      observation: raw.observation?.trim() || null
+      observation: raw.observation?.trim() || null,
+      label_id: Number(raw.label_id) > 0 ? Number(raw.label_id) : null,
+      fulfillment
     });
     items[items.length - 1].total_kg = orderItemTotalKg(items[items.length - 1]);
   }
@@ -336,6 +358,11 @@ async function saveOrderItems(orderId, items) {
     ? new Set((await db.prepare('SELECT id FROM sales_item_images WHERE id = ANY(?)').all(imageIds)).map((r) => r.id))
     : new Set();
   items.forEach((it) => { if (it.printing_image_id && !existing.has(it.printing_image_id)) it.printing_image_id = null; });
+  const labelIds = [...new Set(items.map((it) => it.label_id).filter(Boolean))];
+  const labels = labelIds.length
+    ? new Set((await db.prepare('SELECT id FROM product_labels WHERE id = ANY(?)').all(labelIds)).map((r) => r.id))
+    : new Set();
+  items.forEach((it) => { if (it.label_id && !labels.has(it.label_id)) it.label_id = null; });
 
   await db.prepare('DELETE FROM sales_order_items WHERE order_id = ?').run(orderId);
 
@@ -345,15 +372,15 @@ async function saveOrderItems(orderId, items) {
         order_id, item_number, source_type, product_id, product_code, type, product, color, width, length, thickness,
         has_fuelle, fuelle_type, fuelle_measure_1, fuelle_measure_2,
         has_printing, printing_type, printing_side, printing_colors, printing_colors_text, printing_reference,
-        quantity, qty_per_bundle, qty_per_package, total_kg, unit_price, line_total, observation, printing_image_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        quantity, qty_per_bundle, qty_per_package, total_kg, unit_price, line_total, observation, printing_image_id, label_id, fulfillment
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       orderId, it.item_number, it.source_type, it.product_id, it.product_code, it.type, it.product, it.color,
       it.width, it.length, it.thickness,
       it.has_fuelle, it.fuelle_type, it.fuelle_measure_1, it.fuelle_measure_2,
       it.has_printing, it.printing_type, it.printing_side, it.printing_colors, it.printing_colors_text, it.printing_reference,
       it.quantity, it.qty_per_bundle, it.qty_per_package, it.total_kg, it.unit_price, it.line_total, it.observation,
-      it.printing_image_id
+      it.printing_image_id, it.label_id, it.fulfillment
     );
   }
 }
@@ -374,7 +401,10 @@ router.get('/', requirePermission('ordenes', 'consultar'), asyncHandler(async (r
 
   const orderIds = orders.map((o) => o.id);
   const items = orderIds.length > 0
-    ? await db.prepare('SELECT * FROM sales_order_items WHERE order_id = ANY(?) ORDER BY order_id, item_number').all(orderIds)
+    ? await db.prepare(`
+      SELECT soi.*, lbl.name AS label_name FROM sales_order_items soi LEFT JOIN product_labels lbl ON lbl.id = soi.label_id
+      WHERE soi.order_id = ANY(?) ORDER BY soi.order_id, soi.item_number
+    `).all(orderIds)
     : [];
 
   const colorHexByName = await getColorHexMap();
@@ -391,10 +421,10 @@ router.get('/', requirePermission('ordenes', 'consultar'), asyncHandler(async (r
 }));
 
 router.get('/new', requirePermission('ordenes', 'agregar'), asyncHandler(async (req, res) => {
-  const { items: inventoryItems, colors, categories, nextCodeByCategory, units } = await getInventoryItemsFormData();
+  const { items: inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes } = await getInventoryItemsFormData();
   res.render('orders/form', {
     order: null, ...(await formOptions()),
-    inventoryItems, colors, categories, nextCodeByCategory, units, colorHexByName: await getColorHexMap()
+    inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, colorHexByName: await getColorHexMap()
   });
 }));
 
@@ -463,6 +493,80 @@ router.post('/imagenes', (req, res, next) => {
   res.json({ id, url: `/pedidos/imagenes/${id}`, filename: image.filename });
 }));
 
+// ---- Producto personalizado: se guarda directamente en Inventario › Producto Terminado ----
+
+function bumpCode(code) {
+  const m = /^(.*?)(\d+)$/.exec(code);
+  return m ? `${m[1]}${String(Number(m[2]) + 1).padStart(m[2].length, '0')}` : null;
+}
+
+router.post('/productos', asyncHandler(async (req, res) => {
+  if (!canEditOrders(req)) return res.status(403).json({ error: 'No tienes permiso para crear productos desde la orden de pedido' });
+  const { product: p, error } = parseCustomProduct(req.body);
+  if (error) return res.status(400).json({ error });
+
+  const category = await db.prepare(`
+    SELECT c.id, c.name FROM categories c JOIN categories top ON top.id = c.parent_id
+    WHERE c.id = ? AND top.name = 'Producto Terminado'
+  `).get(p.category_id);
+  if (!category) return res.status(400).json({ error: 'La categoría elegida no es de Producto Terminado' });
+  if (!(await db.prepare('SELECT 1 FROM units WHERE id = ?').get(p.unit_id))) return res.status(400).json({ error: 'La unidad de medida elegida ya no existe' });
+  if (p.label_id && !(await labelExists(db, p.label_id))) return res.status(400).json({ error: 'La etiqueta elegida ya no existe' });
+  if (p.printing_image_id && !(await db.prepare('SELECT 1 FROM sales_item_images WHERE id = ?').get(p.printing_image_id))) p.printing_image_id = null;
+
+  // El código sigue la numeración de la categoría; se calcula aquí para no repetir uno ya usado.
+  const skus = (await db.prepare('SELECT sku FROM products WHERE category_id = ?').all(category.id)).map((r) => r.sku);
+  let sku = nextCodeForExistingSkus(skus);
+  if (!sku) {
+    return res.status(400).json({ error: `«${category.name}» todavía no tiene productos con código para continuar la numeración. Crea el primero en Inventario › Producto Terminado.` });
+  }
+
+  const tx = await db.beginTransaction();
+  let id;
+  try {
+    for (let attempt = 0; ; attempt++) {
+      if (await tx.prepare('SELECT 1 FROM products WHERE sku = ?').get(sku)) {
+        if (attempt >= 50) throw new Error('No se encontró un código libre');
+        sku = bumpCode(sku);
+        continue;
+      }
+      break;
+    }
+    const info = await tx.prepare(`
+      INSERT INTO products (
+        sku, name, category_id, unit_id, quantity, min_stock, width, length, thickness, color,
+        has_printing, printing_type, printing_side, printing_reference, printing_colors,
+        has_fuelle, fuelle_type, fuelle_measure_1, fuelle_measure_2, printing_image_id, product_type, label_id
+      ) VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+    `).run(
+      sku, p.name, category.id, p.unit_id, p.width, p.length, p.thickness, p.color,
+      p.has_printing, p.printing_type, p.printing_side, p.printing_reference, p.printing_colors,
+      p.has_fuelle, p.fuelle_type, p.fuelle_measure_1, p.fuelle_measure_2, p.printing_image_id, p.product_type, p.label_id
+    );
+    id = info.lastInsertRowid;
+    for (let i = 0; i < p.printingColorNames.length; i++) {
+      await tx.prepare('INSERT INTO product_printing_colors (product_id, position, color_name) VALUES (?, ?, ?)').run(id, i + 1, p.printingColorNames[i]);
+    }
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback();
+    if (err.code === '23505') return res.status(409).json({ error: 'Otro usuario acaba de usar ese código. Vuelve a intentarlo.' });
+    throw err;
+  }
+
+  await logActivity(req, `Creó el producto "${sku} — ${p.name}" (${PRODUCT_TYPE_LABELS[p.product_type]}) desde la orden de pedido`);
+  const saved = await db.prepare(`${INVENTORY_PRODUCT_SELECT} AND p.id = ?`).get(id);
+  res.json({ item: inventoryItemFromProduct(saved, await getColorHexMap()), nextCode: bumpCode(sku) });
+}));
+
+router.post('/etiquetas', asyncHandler(async (req, res) => {
+  if (!canEditOrders(req)) return res.status(403).json({ error: 'No tienes permiso para crear etiquetas' });
+  const { label, existed, error } = await createLabel(db, req.body.name);
+  if (error) return res.status(400).json({ error });
+  if (!existed) await logActivity(req, `Creó la etiqueta "${label.name}"`);
+  res.json({ label, existed });
+}));
+
 router.get('/imagenes/:id', asyncHandler(async (req, res) => {
   if (!canSeeImages(req)) return res.status(403).send('No tienes permiso para ver esta imagen');
   const id = imageIdOrNull(req.params.id);
@@ -492,13 +596,13 @@ router.get('/:id/edit', requirePermission('ordenes', 'modificar'), asyncHandler(
   const order = await getOrderOr404(req.params.id);
   if (!order) return res.redirect('/pedidos');
 
-  const { items: inventoryItems, colors, categories, nextCodeByCategory, units } = await getInventoryItemsFormData();
+  const { items: inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes } = await getInventoryItemsFormData();
   const colorHexByName = await getColorHexMap();
   order.items.forEach((it) => { it.characteristicsDetail = buildCharacteristicsDetail(it, colorHexByName); });
 
   res.render('orders/form', {
     order, ...(await formOptions()),
-    inventoryItems, colors, categories, nextCodeByCategory, units, colorHexByName
+    inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, colorHexByName
   });
 }));
 

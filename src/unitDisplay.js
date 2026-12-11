@@ -1,4 +1,7 @@
 import db from './db/index.js';
+import { fuelleMeasures } from './orderKg.js';
+
+export { fuelleMeasures, orderItemTotalKg } from './orderKg.js';
 
 // Producto Terminado se maneja en Millar y además se muestra su equivalente en Kg.
 // El factor sale de la conversión del producto a Kilogramo (normalmente la línea 1):
@@ -6,18 +9,6 @@ import db from './db/index.js';
 export const KG_UNIT_NAME = 'Kilogramo';
 export const MILLAR_UNIT_NAME = 'Millar';
 export const DUAL_UNIT_LABEL = 'Millar / Kg';
-
-// Medidas de fuelle según el tipo guardado en el producto (sin fuelle = 0).
-export function fuelleMeasures(product) {
-  const m1 = Number(product.fuelle_measure_1) || 0;
-  const m2 = Number(product.fuelle_measure_2) || 0;
-  const res = { lateral: 0, superior: 0, fondo: 0 };
-  if (!product.has_fuelle) return res;
-  if (product.fuelle_type === 'lateral') res.lateral = m1;
-  else if (product.fuelle_type === 'fondo') res.fondo = m1;
-  else if (product.fuelle_type === 'superior_fondo') { res.superior = m1; res.fondo = m2; }
-  return res;
-}
 
 export function kgPerMillarFormula(product) {
   const w = Number(product.width);
@@ -102,13 +93,3 @@ export function kgMinimo(product) {
   return round2(kg);
 }
 
-// Total Kg de un ítem de pedido:
-// (((ancho + (fuelle lateral * 2)) * (largo + fuelle fondo + fuelle superior) * espesor) / 33) * cantidad
-export function orderItemTotalKg(item) {
-  const f = fuelleMeasures(item);
-  const w = Number(item.width) || 0;
-  const l = Number(item.length) || 0;
-  const t = Number(item.thickness) || 0;
-  const kg = (((w + (f.lateral * 2)) * (l + f.fondo + f.superior) * t) / 33) * (Number(item.quantity) || 0);
-  return kg ? round2(kg) : null;
-}
