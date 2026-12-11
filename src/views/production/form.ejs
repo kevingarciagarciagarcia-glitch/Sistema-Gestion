@@ -68,6 +68,55 @@
       </div>
     <% } %>
 
+    <% if (canSeeRecords && (orderRecords.length || ['en_proceso', 'terminada'].includes(order.status))) { const validRecords = orderRecords.filter((r) => r.status === 'valido'); %>
+      <h2 id="registros">Registros</h2>
+      <div class="rec-summary">
+        <span><strong><%= recordProgressLabel %></strong><% if (recordProgress && recordProgress.pct !== null) { %> · <%= Math.round(recordProgress.pct) %> % de la meta<% } %></span>
+        <% if (order.process === 'sellado' && recordProgress) { %><span><%= recordProgress.units.toLocaleString('es-EC') %> fundas</span><% } %>
+        <% if (canAdditional && order.status === 'terminada') { %><a class="btn secondary" href="/produccion/registro?adicional=<%= order.production_id %>">➕ Rollo adicional</a><% } %>
+      </div>
+      <% if (orderRecords.length) { %>
+        <div style="overflow-x: auto; margin-bottom: 1rem;">
+          <table class="rec-table">
+            <thead><tr><th>Código</th><th>Fecha y hora</th><th>Máquina</th><th>Turno</th><th>Operador</th><th>Bruto</th><th>Tara</th><th>Neto (kg)</th><% if (order.process === 'sellado') { %><th>Fundas</th><% } %><th>Origen</th><th></th></tr></thead>
+            <tbody>
+              <% orderRecords.forEach((r) => { %>
+                <tr class="<%= r.status === 'anulado' ? 'rec-void' : '' %>">
+                  <td><strong><%= pieceLabels[r.piece_type] %> <%= r.sequence %></strong><br><span class="muted"><%= r.code %></span>
+                    <% if (r.is_additional) { %><span class="rec-tag">ADICIONAL</span><% } %>
+                    <% if (r.status === 'anulado') { %><span class="rec-tag void" title="<%= r.void_reason || '' %>">ANULADO</span><% } %></td>
+                  <td><%= new Date(r.created_at).toLocaleString('es-EC', { timeZone: 'America/Guayaquil', dateStyle: 'short', timeStyle: 'short' }) %></td>
+                  <td><%= r.machine || '—' %></td>
+                  <td><%= r.shift || '—' %></td>
+                  <td><%= r.operator || '—' %></td>
+                  <td><%= r.gross_kg.toFixed(2) %></td>
+                  <td><%= r.tare_applied ? r.tare_kg.toFixed(2) : '—' %></td>
+                  <td><strong><%= r.net_kg.toFixed(2) %></strong></td>
+                  <% if (order.process === 'sellado') { %><td><%= r.units ?? '—' %></td><% } %>
+                  <td style="font-size: 0.82rem;"><%= r.source_code || r.bundle_sources || '—' %><br><span class="muted"><%= sourceLabels[r.source] || r.source %><%= r.edit_reason ? ' · corregido' : '' %></span></td>
+                  <td style="white-space: nowrap;">
+                    <% if (r.status === 'valido') { %><a class="btn secondary" href="/produccion/registro/etiqueta/<%= r.id %>" target="_blank" rel="noopener" title="Reimprimir etiqueta">🖨</a><% } %>
+                    <% if (canTrace) { %><a class="btn secondary" href="/produccion/registro/realizada?pieza=<%= encodeURIComponent(r.code) %>" title="Trazabilidad">🔗</a><% } %>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+            <tfoot><tr><td colspan="7"><strong>Total válido (<%= validRecords.length %>)</strong></td><td><strong><%= validRecords.reduce((s, r) => s + r.net_kg, 0).toFixed(2) %></strong></td><% if (order.process === 'sellado') { %><td><strong><%= validRecords.reduce((s, r) => s + (r.units || 0), 0) %></strong></td><% } %><td colspan="2"></td></tr></tfoot>
+          </table>
+        </div>
+      <% } else { %>
+        <p class="muted">Todavía no hay piezas registradas.</p>
+      <% } %>
+      <style>
+        .rec-summary { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; margin-bottom: 0.6rem; }
+        .rec-table td { vertical-align: top; }
+        .rec-void td { color: #94a3b8; text-decoration: line-through; }
+        .rec-void td:last-child, .rec-void .rec-tag { text-decoration: none; }
+        .rec-tag { display: inline-block; font-size: 0.7rem; font-weight: 800; padding: 0.05rem 0.4rem; border-radius: 999px; background: #fef3c7; color: #92400e; margin-left: 0.2rem; }
+        .rec-tag.void { background: #fee2e2; color: #b91c1c; }
+      </style>
+    <% } %>
+
     <% if (order.process === 'extrusion') { %>
       <h2>Datos de Extrusión</h2>
       <div class="form-grid">

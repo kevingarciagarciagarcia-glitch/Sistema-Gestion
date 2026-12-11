@@ -39,6 +39,9 @@
         <% if (hasPermission('planificar_produccion', 'consultar') || hasPermission('planificar_turnos', 'consultar')) { %>
           <a href="<%= hasPermission('planificar_produccion', 'consultar') ? '/produccion/planificar' : '/produccion/planificar/turnos' %>" class="<%= ['plan-board', 'plan-shifts'].includes(currentPage) ? 'active' : '' %>">Planificar producción</a>
         <% } %>
+        <% if (hasPermission('registrar_produccion', 'consultar') || hasPermission('produccion_realizada', 'consultar')) { %>
+          <a href="<%= hasPermission('registrar_produccion', 'consultar') ? '/produccion/registro' : '/produccion/registro/realizada' %>" class="<%= ['records', 'records-done'].includes(currentPage) ? 'active' : '' %>">Registro de producción</a>
+        <% } %>
         <% if (hasPermission('maquinas', 'consultar')) { %>
           <a href="/produccion/maquinas" class="<%= currentPage === 'machines' ? 'active' : '' %>">Conf. de Máquinas</a>
         <% } %>

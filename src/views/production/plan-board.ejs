@@ -124,6 +124,10 @@
   .pb-machine-actions .btn { flex: 1; justify-content: center; display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.4rem 0.6rem; }
   .pb-complete { background: #16a34a; border-color: #16a34a; }
   .pb-complete:hover { background: #15803d; border-color: #15803d; }
+  a.pb-complete { color: #fff; text-decoration: none; display: inline-block; }
+  .pb-record { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.8rem; font-weight: 700; color: #166534; margin-top: 0.35rem; }
+  .pb-record-bar { height: 6px; border-radius: 99px; background: #dcfce7; overflow: hidden; }
+  .pb-record-bar span { display: block; height: 100%; background: #16a34a; }
 
   /* Conector y cola DEBAJO */
   .pb-connector { align-self: center; width: 4px; height: 26px; background: var(--mc); position: relative; opacity: 0.6; }
@@ -186,7 +190,7 @@
     const ALL = <%- JSON.stringify(machines) %>;
     const OPS = <%- JSON.stringify(operationalStatuses) %>;
     const PROCESS_LABELS = <%- JSON.stringify(processLabels) %>;
-    const CAN = <%- JSON.stringify({ modify: canModify, open: canOpenOrders }) %>;
+    const CAN = <%- JSON.stringify({ modify: canModify, open: canOpenOrders, record: canRecord }) %>;
     const STORAGE_KEY = 'planBoardMachines';
     let pending = <%- JSON.stringify(pending) %>;
     let machines = ALL;
@@ -262,7 +266,8 @@
              <div class="pb-card-line">${esc(m.active_order.order)}${m.active_order.client ? ' · ' + esc(m.active_order.client) : ''}</div>
              <div class="pb-card-line">${esc(m.active_order.product)}</div>
              <div class="pb-card-meta">${meta(m.active_order)}</div>
-             ${CAN.modify ? `<div class="pb-machine-actions"><button type="button" class="btn pb-complete" data-complete="${m.id}">✔ Completar</button></div>` : ''}
+             ${m.active_order.record ? `<div class="pb-record"><div class="pb-record-bar"><span style="width:${Math.min(100, m.active_order.record.pct || 0)}%"></span></div><span>${esc(m.active_order.record.label)}</span></div>` : ''}
+             ${CAN.record ? `<div class="pb-machine-actions"><a class="btn pb-complete" href="/produccion/registro?maquina=${m.id}">⚖ Registrar producción</a></div>` : ''}
            </div>`
         : `<div class="pb-free">Máquina libre${stopped && m.queue.length ? `<span class="pb-waiting">${esc(status.label)}: la cola espera hasta reanudar</span>` : ''}</div>`;
       const n = m.queue.length;
@@ -360,17 +365,6 @@
       const btn = e.target.closest('button');
       if (!btn || btn.disabled) return;
       if (btn.dataset.program) return openProgram(Number(btn.dataset.program));
-      if (btn.dataset.complete) {
-        const m = machines.find((x) => x.id === Number(btn.dataset.complete));
-        const next = m.queue[0];
-        const ok = await window.appConfirm({
-          title: `¿Completar ${m.active_order.code}?`,
-          message: `La orden pasa a «Terminada».${next ? ` ${next.code} entrará a ${m.code}${['en_marcha', 'en_preparacion'].includes(m.operational_status) ? '' : ' cuando la máquina se reanude'} y la cola sube una posición.` : ' La máquina queda libre.'}`,
-          tone: 'success', icon: 'success', confirmText: 'Sí, completar'
-        });
-        if (ok) run(`/produccion/planificar/maquinas/${m.id}/completar`);
-        return;
-      }
       if (btn.dataset.move) {
         const poId = Number(btn.dataset.move);
         const { machine } = find(poId);

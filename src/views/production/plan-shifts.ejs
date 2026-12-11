@@ -208,7 +208,7 @@
     const REASONS = <%- JSON.stringify(downtimeReasons) %>;
     const SLOT_STATUSES = <%- JSON.stringify(slotStatuses) %>;
     const UNITS = <%- JSON.stringify(unitLabels) %>;
-    const CAN = <%- JSON.stringify({ modify: canModify, open: canOpenOrders }) %>;
+    const CAN = <%- JSON.stringify({ modify: canModify, open: canOpenOrders, record: canRecord }) %>;
     const TODAY = <%- JSON.stringify(today) %>;
     const STORAGE_KEY = 'planBoardMachines';
     const VIEW_KEY = 'planShiftsView';
@@ -295,7 +295,8 @@
     function cardHtml(m, col, cell, a, i, n) {
       const editable = CAN.modify && cell.status !== 'cerrado' && !col.past;
       const produced = a.produced !== null && a.produced !== undefined
-        ? `<span class="${a.produced >= a.qty ? 'ps-done' : 'ps-short'}">✔ ${qtyText(a.produced, a.unit)}</span>` : '';
+        ? `<span class="${a.produced >= a.qty ? 'ps-done' : 'ps-short'}">✔ ${qtyText(a.produced, a.unit)}</span>`
+        : (a.recorded !== null && a.recorded !== undefined ? `<span class="ps-short" title="Registrado en Registro de producción (${a.recorded_pieces} piezas)">⚖ ${qtyText(a.recorded, a.unit)}</span>` : '');
       return `
         <li class="ps-card" data-alloc="${a.id}" ${editable ? 'draggable="true"' : ''}>
           <div class="ps-card-top"><span class="ps-seq">${a.sequence}</span> ${codeLink(a)}
@@ -342,6 +343,7 @@
         canStart ? '<button type="button" class="ps-act start" data-start>▶ Iniciar</button>' : '',
         canClose ? `<button type="button" class="ps-act close" data-close ${cell.operator ? '' : 'disabled title="Asigna el operador antes de cerrar"'}>■ Cerrar turno</button>` : '',
         CAN.modify && closed ? '<button type="button" class="ps-act" data-reopen>↺ Reabrir</button>' : '',
+        CAN.record && col.current && !closed && cell.allocations.length ? `<a class="ps-act" href="/produccion/registro?maquina=${m.id}">⚖ Registrar</a>` : '',
         cell.id && cell.allocations.length ? `<a class="ps-act" href="${BASE}/slot/${cell.id}/hoja" target="_blank" rel="noopener">🖨 Hoja</a>` : ''
       ].join('');
       const classes = ['ps-cell', col.past ? 'past' : '', closed ? 'closed' : '', m.stopped && !col.past && !closed ? 'stopped' : ''].join(' ');
@@ -668,13 +670,14 @@
       openModal(m, `Cerrar turno ${col.name} · ${m.code}`, `${where(m, col)} · Operador: ${cell.operator ? cell.operator.name : '—'}${cell.helper ? ` · Ayudante: ${cell.helper.name}` : ''}`);
       mBody.innerHTML = `
         ${cell.allocations.length ? `<table class="ps-table">
-          <thead><tr><th>#</th><th>Orden</th><th>Planificado</th><th>Producido</th><th>OP terminada</th></tr></thead>
+          <thead><tr><th>#</th><th>Orden</th><th>Planificado</th><th>Registrado</th><th>Producido</th><th>OP terminada</th></tr></thead>
           <tbody>${cell.allocations.map((a) => `
             <tr data-close-row="${a.id}" data-po="${a.production_order_id}">
               <td>${a.sequence}</td>
               <td><strong>${esc(a.code)}</strong><br><span class="muted">${esc(a.product || '')}</span></td>
               <td>${qtyText(a.qty, a.unit)}</td>
-              <td><input type="number" min="0" step="any" value="${a.produced ?? a.qty}" data-produced aria-label="Producido de ${esc(a.code)}"> <span class="muted">${esc(UNITS[a.unit] || a.unit)}</span></td>
+              <td>${a.recorded !== null && a.recorded !== undefined ? `${qtyText(a.recorded, a.unit)}<br><span class="muted">${a.recorded_pieces} piezas</span>` : '—'}</td>
+              <td><input type="number" min="0" step="any" value="${a.produced ?? a.recorded ?? a.qty}" data-produced aria-label="Producido de ${esc(a.code)}"> <span class="muted">${esc(UNITS[a.unit] || a.unit)}</span></td>
               <td><input type="checkbox" data-finished ${a.status === 'terminada' ? 'checked disabled' : ''} aria-label="${esc(a.code)} terminada"></td>
             </tr>`).join('')}</tbody></table>` : '<p class="muted">Este turno no tiene órdenes asignadas.</p>'}
         <div class="form-grid" style="margin-top:0.8rem">

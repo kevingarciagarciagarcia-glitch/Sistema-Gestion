@@ -1,0 +1,641 @@
+<%- include('../partials/production-header', { currentPage: 'records' }) %>
+<%- include('../partials/record-tabs', { active: 'register' }) %>
+
+<div class="rg-head">
+  <div>
+    <h1 style="margin-bottom: 0.2rem;">Registro de producción</h1>
+    <p class="muted" style="margin: 0;">Pesa cada rollo o bulto de la orden en marcha. Al cumplir la meta, la orden termina sola y entra la siguiente de la cola.</p>
+  </div>
+  <div class="rg-areas" role="tablist" aria-label="Área">
+    <% areas.forEach((a) => { %>
+      <button type="button" class="rg-area" data-area="<%= a.key %>" role="tab"><%= a.label %></button>
+    <% }) %>
+  </div>
+</div>
+
+<div class="rg-scale" data-scale>
+  <span class="rg-scale-dot"></span>
+  <span><strong>Balanza:</strong> conexión directa pendiente (fase 4). Usa el modo teclado: la balanza escribe el peso en el campo «Peso bruto» y Enter registra.</span>
+</div>
+
+<div class="rg-layout">
+  <aside class="card rg-machines">
+    <div class="rg-machines-head"><strong>Máquinas del área</strong><button type="button" class="btn secondary rg-mini" data-refresh title="Actualizar">↻</button></div>
+    <ul data-machines><li class="muted">Cargando…</li></ul>
+  </aside>
+  <section class="card rg-detail" data-detail>
+    <p class="muted">Elige una máquina de la lista.</p>
+  </section>
+</div>
+
+<div class="rg-toast" data-toast role="status" hidden></div>
+<iframe class="rg-print" data-print title="Etiqueta" tabindex="-1" aria-hidden="true"></iframe>
+
+<div class="rg-modal" data-modal hidden>
+  <div class="rg-dialog" role="dialog" aria-modal="true" aria-labelledby="rg-modal-title">
+    <div class="rg-dialog-head"><h2 id="rg-modal-title" data-modal-title></h2><button type="button" class="rg-x" data-modal-close aria-label="Cerrar">✕</button></div>
+    <div class="rg-dialog-body" data-modal-body></div>
+    <div class="rg-dialog-foot" data-modal-foot></div>
+  </div>
+</div>
+
+<style>
+  .rg-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.8rem; }
+  .rg-areas { display: inline-flex; background: #f1f5f9; border-radius: 12px; padding: 4px; gap: 4px; }
+  .rg-area { border: 0; background: transparent; padding: 0.5rem 1rem; border-radius: 9px; font-weight: 700; color: #475569; cursor: pointer; font-size: 0.95rem; }
+  .rg-area.active { background: #fff; color: #0f172a; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12); }
+  .rg-scale { display: flex; gap: 0.6rem; align-items: center; background: #fffbeb; border: 1px solid #fde68a; color: #78350f; border-radius: 12px; padding: 0.55rem 0.9rem; margin-bottom: 0.9rem; font-size: 0.88rem; }
+  .rg-scale-dot { width: 10px; height: 10px; border-radius: 50%; background: #f59e0b; flex: none; }
+  .rg-layout { display: grid; grid-template-columns: minmax(230px, 300px) 1fr; gap: 1rem; align-items: start; }
+  @media (max-width: 900px) { .rg-layout { grid-template-columns: 1fr; } }
+  .rg-machines { padding: 0.8rem; position: sticky; top: 0.8rem; }
+  .rg-machines-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+  .rg-mini { padding: 0.2rem 0.55rem; font-size: 0.85rem; }
+  .rg-machines ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+  .rg-mcard { width: 100%; text-align: left; border: 2px solid var(--border, #e2e8f0); border-left: 6px solid var(--mc); background: #fff; border-radius: 12px; padding: 0.55rem 0.7rem; cursor: pointer; display: block; color: inherit; font: inherit; }
+  .rg-mcard:hover { background: var(--ms); }
+  .rg-mcard.active { border-color: var(--mc); background: var(--ms); box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12); }
+  .rg-mcard-top { display: flex; justify-content: space-between; gap: 0.4rem; align-items: baseline; }
+  .rg-mcard-code { font-weight: 900; font-size: 1.05rem; color: var(--mc); }
+  .rg-mcard-count { font-weight: 800; font-size: 0.9rem; }
+  .rg-mcard-line { font-size: 0.82rem; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rg-mbar { height: 5px; background: #e2e8f0; border-radius: 99px; margin-top: 0.35rem; overflow: hidden; }
+  .rg-mbar span { display: block; height: 100%; background: var(--mc); }
+  .rg-free { color: #94a3b8; font-style: italic; }
+
+  .rg-detail { padding: 1rem 1.1rem; min-height: 300px; }
+  .rg-dhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--border, #e2e8f0); padding-bottom: 0.7rem; margin-bottom: 0.8rem; }
+  .rg-big { font-size: 1.6rem; font-weight: 900; color: var(--mc); line-height: 1.1; }
+  .rg-order-code { font-size: 1.3rem; font-weight: 900; }
+  .rg-shift { text-align: right; font-size: 0.88rem; color: #334155; }
+  .rg-shift b { font-size: 1rem; }
+  .rg-progress { background: #f8fafc; border: 1px solid var(--border, #e2e8f0); border-radius: 12px; padding: 0.7rem 0.9rem; margin-bottom: 0.9rem; }
+  .rg-progress-top { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; font-size: 0.95rem; }
+  .rg-bar { height: 12px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin: 0.45rem 0; }
+  .rg-bar span { display: block; height: 100%; background: linear-gradient(90deg, #22c55e, #16a34a); transition: width 0.3s; }
+  .rg-bar.over span { background: linear-gradient(90deg, #16a34a, #0d9488); }
+  .rg-counts { display: flex; gap: 1.2rem; flex-wrap: wrap; font-size: 0.88rem; color: #334155; }
+  .rg-counts b { font-size: 1.05rem; color: #0f172a; }
+  .rg-note { font-size: 0.85rem; padding: 0.5rem 0.7rem; border-radius: 10px; background: #eff6ff; color: #1e3a8a; margin-bottom: 0.7rem; }
+  .rg-note.warn { background: #fff7ed; color: #9a3412; }
+
+  .rg-weigh { border: 2px solid var(--mc); border-radius: 14px; padding: 0.8rem 0.9rem; margin-bottom: 1rem; background: linear-gradient(180deg, var(--ms), #fff 70%); }
+  .rg-weigh-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.6rem 0.8rem; align-items: end; }
+  .rg-weigh .field { margin: 0; }
+  .rg-check { display: inline-flex; gap: 0.35rem; align-items: center; font-weight: 600; font-size: 0.9rem; }
+  .rg-check input { width: auto; }
+  .rg-gross { font-size: 1.6rem !important; font-weight: 800; text-align: right; padding: 0.4rem 0.6rem !important; }
+  .rg-net { font-size: 0.95rem; margin-top: 0.3rem; }
+  .rg-net b { font-size: 1.3rem; }
+  .rg-weigh-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-top: 0.8rem; }
+  .rg-register { font-size: 1.05rem; padding: 0.65rem 1.3rem; background: #16a34a; border-color: #16a34a; }
+  .rg-manual-on { background: #fef3c7 !important; border-color: #f59e0b !important; color: #92400e !important; }
+  .rg-roll { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; border: 1px dashed #94a3b8; border-radius: 12px; padding: 0.6rem 0.8rem; margin-bottom: 0.8rem; }
+  .rg-roll .field { margin: 0; }
+  .rg-roll-now { font-size: 0.95rem; margin-right: auto; }
+  .rg-roll-now b { font-size: 1.1rem; font-family: ui-monospace, monospace; }
+
+  .rg-table td, .rg-table th { padding: 0.35rem 0.5rem; vertical-align: middle; }
+  .rg-table tr.void td { color: #94a3b8; text-decoration: line-through; }
+  .rg-table tr.void td.keep { text-decoration: none; }
+  .rg-table tr.waiting td { background: #fefce8; font-weight: 700; color: #854d0e; }
+  .rg-table tr.planned td { color: #94a3b8; }
+  .rg-table tr.fresh td { animation: rg-flash 1.6s ease-out; }
+  @keyframes rg-flash { from { background: #bbf7d0; } to { background: transparent; } }
+  .rg-tag { display: inline-block; font-size: 0.68rem; font-weight: 800; padding: 0.05rem 0.4rem; border-radius: 999px; background: #fef3c7; color: #92400e; margin-left: 0.25rem; text-decoration: none; }
+  .rg-tag.void { background: #fee2e2; color: #b91c1c; }
+  .rg-tool { border: 1px solid var(--border, #e2e8f0); background: #fff; border-radius: 8px; padding: 0.15rem 0.45rem; cursor: pointer; font-size: 0.85rem; }
+  .rg-tool:hover { background: #f1f5f9; }
+  .rg-tool.danger { color: #b91c1c; }
+  .rg-foot { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: space-between; align-items: center; margin-top: 0.9rem; }
+  .rg-last { margin-top: 1rem; border-top: 1px solid var(--border, #e2e8f0); padding-top: 0.8rem; display: flex; justify-content: space-between; align-items: center; gap: 0.7rem; flex-wrap: wrap; font-size: 0.9rem; }
+
+  .rg-toast { position: fixed; right: 1.2rem; bottom: 1.2rem; z-index: 900; background: #0f172a; color: #fff; padding: 0.75rem 1rem; border-radius: 12px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.3); max-width: 460px; font-size: 0.92rem; }
+  .rg-toast.error { background: #b91c1c; }
+  .rg-toast.success { background: #15803d; }
+  .rg-toast[hidden] { display: none; }
+  .rg-print { position: fixed; right: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
+
+  .rg-modal { position: fixed; inset: 0; z-index: 800; background: rgba(15, 23, 42, 0.5); display: flex; align-items: center; justify-content: center; padding: 1rem; }
+  .rg-modal[hidden] { display: none; }
+  .rg-dialog { background: #fff; border-radius: 16px; width: min(560px, 100%); max-height: calc(100vh - 2rem); display: flex; flex-direction: column; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); }
+  .rg-dialog-head { display: flex; justify-content: space-between; align-items: center; padding: 0.9rem 1.1rem; border-bottom: 1px solid var(--border, #e2e8f0); }
+  .rg-dialog-head h2 { margin: 0; font-size: 1.15rem; }
+  .rg-x { border: 0; background: transparent; font-size: 1.2rem; cursor: pointer; }
+  .rg-dialog-body { padding: 1rem 1.1rem; overflow: auto; }
+  .rg-dialog-body .field { margin-bottom: 0.7rem; }
+  .rg-dialog-foot { display: flex; gap: 0.6rem; justify-content: flex-end; padding: 0.8rem 1.1rem; border-top: 1px solid var(--border, #e2e8f0); }
+</style>
+
+<script>
+  (() => {
+    const AREAS = <%- JSON.stringify(areas) %>;
+    const TARES = <%- JSON.stringify(tares.map((t) => ({ id: t.id, area: t.area, name: t.name, kg: t.kg, is_default: t.is_default }))) %>;
+    const EMPLOYEES = <%- JSON.stringify(employees) %>;
+    const PIECE = <%- JSON.stringify(pieceLabels) %>;
+    const PLURAL = <%- JSON.stringify(piecePlural) %>;
+    const CAN = <%- JSON.stringify(can) %>;
+    const BASE = '/produccion/registro';
+    const params = new URLSearchParams(location.search);
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const kg = (n) => Number(n || 0).toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmt = (n) => Number(n || 0).toLocaleString('es-EC', { maximumFractionDigits: 2 });
+    const time = (iso) => new Date(iso).toLocaleString('es-EC', { timeZone: 'America/Guayaquil', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const areaOf = (key) => AREAS.find((a) => a.key === key);
+
+    const listEl = document.querySelector('[data-machines]');
+    const detailEl = document.querySelector('[data-detail]');
+    const areaBtns = [...document.querySelectorAll('[data-area]')];
+    const printFrame = document.querySelector('[data-print]');
+
+    let area = localStorage.getItem('recordArea') || AREAS[0].key;
+    if (!areaOf(area)) area = AREAS[0].key;
+    let machines = [];
+    let selected = Number(params.get('maquina')) || Number(localStorage.getItem(`recordMachine:${area}`)) || null;
+    let detail = null;
+    let manual = false;
+    let freshId = null;
+    let printOn = localStorage.getItem('recordPrint') !== '0';
+
+    // ---- Avisos ----
+    const toastEl = document.querySelector('[data-toast]');
+    let toastTimer;
+    function toast(message, kind) {
+      if (!message) return;
+      toastEl.textContent = message;
+      toastEl.className = `rg-toast ${kind || ''}`;
+      toastEl.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.hidden = true; }, kind === 'error' ? 7000 : 5500);
+    }
+
+    async function getJson(url) {
+      const response = await fetch(url, { headers: { accept: 'application/json' } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'No se pudo cargar');
+      return data;
+    }
+    async function post(url, body) {
+      const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body || {}) });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 422 && data.heavy) {
+        const ok = await window.appConfirm({ title: '¿El peso es correcto?', message: data.error, tone: 'warning', icon: 'warning', confirmText: 'Sí, registrar', cancelText: 'Corregir' });
+        if (!ok) throw Object.assign(new Error(''), { silent: true });
+        return post(url, { ...body, confirm_heavy: true });
+      }
+      if (!response.ok || !data.ok) throw new Error(data.error || 'No se pudo completar la acción');
+      return data;
+    }
+
+    function printLabel(id) {
+      printFrame.src = `${BASE}/etiqueta/${id}?auto=1&t=${Date.now()}`;
+    }
+
+    // ---- Lista de máquinas ----
+    function setArea(key) {
+      area = key;
+      localStorage.setItem('recordArea', key);
+      areaBtns.forEach((b) => b.classList.toggle('active', b.dataset.area === key));
+      selected = Number(localStorage.getItem(`recordMachine:${area}`)) || null;
+      loadMachines(true);
+    }
+
+    function machineCard(m) {
+      const o = m.order;
+      const pct = o && o.pct != null ? Math.min(100, o.pct) : 0;
+      return `<li><button type="button" class="rg-mcard ${m.id === selected ? 'active' : ''}" data-machine="${m.id}" style="--mc:${m.color};--ms:${m.soft}">
+        <div class="rg-mcard-top"><span class="rg-mcard-code">${esc(m.code)}</span>${o ? `<span class="rg-mcard-count">${o.pieces}${o.expected ? '/' + o.expected : ''}</span>` : ''}</div>
+        ${o ? `<div class="rg-mcard-line"><strong>${esc(o.code)}</strong> · ${esc(o.product)}</div><div class="rg-mbar"><span style="width:${pct}%"></span></div>`
+          : '<div class="rg-mcard-line rg-free">Sin orden en marcha</div>'}
+        ${m.shift ? `<div class="rg-mcard-line">🕒 ${esc(m.shift.label)}${m.shift.operator ? ' · ' + esc(m.shift.operator.name) : ''}</div>` : ''}
+      </button></li>`;
+    }
+
+    async function loadMachines(openDetail) {
+      try {
+        const data = await getJson(`${BASE}/datos?area=${area}`);
+        machines = data.machines;
+      } catch (e) { toast(e.message, 'error'); return; }
+      if (!machines.length) {
+        listEl.innerHTML = `<li class="muted">No hay máquinas de ${esc(areaOf(area).label)}.</li>`;
+        detailEl.innerHTML = '<p class="muted">Crea las máquinas en Conf. de Máquinas.</p>';
+        return;
+      }
+      if (!machines.some((m) => m.id === selected)) selected = (machines.find((m) => m.order) || machines[0]).id;
+      listEl.innerHTML = machines.map(machineCard).join('');
+      if (openDetail) loadDetail();
+    }
+
+    listEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-machine]');
+      if (!btn) return;
+      selected = Number(btn.dataset.machine);
+      localStorage.setItem(`recordMachine:${area}`, selected);
+      manual = false;
+      listEl.querySelectorAll('[data-machine]').forEach((b) => b.classList.toggle('active', Number(b.dataset.machine) === selected));
+      loadDetail();
+    });
+
+    // ---- Detalle de la máquina ----
+    async function loadDetail() {
+      if (!selected) return;
+      try {
+        detail = await getJson(`${BASE}/maquina/${selected}`);
+      } catch (e) { detailEl.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+      renderDetail();
+    }
+
+    function tareOptions(areaKey, chosen) {
+      const list = TARES.filter((t) => t.area === areaKey);
+      if (!list.length) return '<option value="">Sin taras: configúralas en Configuración › Taras</option>';
+      const pick = chosen && list.some((t) => t.id === chosen) ? chosen : (list.find((t) => t.is_default) || list[0]).id;
+      return list.map((t) => `<option value="${t.id}" data-kg="${t.kg}" ${t.id === pick ? 'selected' : ''}>${esc(t.name)} · ${kg(t.kg)} kg</option>`).join('');
+    }
+
+    function operatorOptions(current) {
+      return `<option value="">${current ? 'Operador del turno' : '— Sin operador —'}</option>` +
+        EMPLOYEES.map((p) => `<option value="${p.id}" ${current && current.id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+    }
+
+    function piecesTable(o) {
+      const byId = Object.fromEntries(o.records.map((r) => [r.id, r]));
+      const piece = PIECE[detail.machine.piece];
+      let planned = 0;
+      const plannedTotal = o.slots.filter((s) => s.kind === 'previsto').length;
+      const rows = o.slots.map((s) => {
+        if (s.kind === 'previsto') {
+          planned += 1;
+          if (planned > 4) return planned === 5 ? `<tr class="planned"><td colspan="8">… y ${plannedTotal - 4} ${PLURAL[detail.machine.piece]} previstos más</td></tr>` : '';
+          return `<tr class="planned"><td>${piece} ${s.sequence}</td><td colspan="7">previsto</td></tr>`;
+        }
+        if (s.kind === 'esperando') return `<tr class="waiting"><td>${piece} ${s.sequence}</td><td colspan="7">⏳ esperando peso</td></tr>`;
+        const r = byId[s.id];
+        const isVoid = r.status === 'anulado';
+        const origin = r.source_code || r.bundle_sources || '';
+        return `<tr class="${isVoid ? 'void' : ''} ${r.id === freshId ? 'fresh' : ''}">
+          <td><strong>${piece} ${r.sequence}</strong>${r.is_additional ? '<span class="rg-tag">ADICIONAL</span>' : ''}${isVoid ? `<span class="rg-tag void" title="${esc(r.void_reason || '')}">ANULADO</span>` : ''}<br><span class="muted" style="font-size:0.78rem">${esc(r.code)}</span></td>
+          <td>${time(r.created_at)}</td>
+          <td>${kg(r.gross_kg)}</td>
+          <td>${r.tare_applied ? kg(r.tare_kg) : '—'}</td>
+          <td><strong>${kg(r.net_kg)}</strong>${r.units ? `<br><span class="muted" style="font-size:0.78rem">${fmt(r.units)} fundas</span>` : ''}</td>
+          <td style="font-size:0.8rem">${esc(r.shift || '—')}<br>${esc(r.operator || '')}</td>
+          <td style="font-size:0.8rem">${esc(origin)}${r.source === 'manual' ? '<br><span class="rg-tag">MANUAL</span>' : ''}${r.edit_reason ? `<br><span class="muted" title="${esc(r.edit_reason)}">corregido</span>` : ''}</td>
+          <td class="keep" style="white-space:nowrap">${isVoid ? '' : `
+            <button type="button" class="rg-tool" data-print-id="${r.id}" title="Reimprimir etiqueta">🖨</button>
+            ${CAN.edit ? `<button type="button" class="rg-tool" data-edit="${r.id}" title="Corregir">✎</button>` : ''}
+            ${CAN.void ? `<button type="button" class="rg-tool danger" data-void="${r.id}" title="Anular">✕</button>` : ''}`}</td>
+        </tr>`;
+      }).join('');
+      return `<div style="overflow-x:auto"><table class="rg-table">
+        <thead><tr><th>Pieza</th><th>Hora</th><th>Bruto</th><th>Tara</th><th>Neto (kg)</th><th>Turno / operador</th><th>Origen</th><th></th></tr></thead>
+        <tbody>${rows}</tbody></table></div>`;
+    }
+
+    function progressBox(o) {
+      const p = o.progress;
+      const pct = p.pct != null ? p.pct : 0;
+      const pieceKey = detail.machine.piece;
+      const goalText = o.process === 'extrusion'
+        ? `Meta <b>${fmt(p.goal)} kg</b> · Producido <b>${fmt(p.kg)} kg</b>`
+        : o.process === 'impresion'
+          ? `Meta <b>${p.goal || '—'} rollos</b> (los de la extrusión) · Impresos <b>${p.done}</b> · ${fmt(p.kg)} kg`
+          : `Meta <b>${p.goal || '—'} bultos</b> · Registrados <b>${p.done}</b> · ${fmt(p.units)} fundas · ${fmt(p.kg)} kg`;
+      const missing = p.expected != null ? Math.max(0, p.expected - p.pieces) : null;
+      return `<div class="rg-progress">
+        <div class="rg-progress-top"><span>${goalText}</span><strong>${p.pct != null ? fmt(p.pct) + ' %' : '—'}</strong></div>
+        <div class="rg-bar ${pct > 100 ? 'over' : ''}"><span style="width:${Math.min(100, pct)}%"></span></div>
+        <div class="rg-counts">
+          <span>${PLURAL[pieceKey][0].toUpperCase() + PLURAL[pieceKey].slice(1)} previstos <b>${p.expected ?? '—'}</b></span>
+          <span>Registrados <b>${p.pieces}</b></span>
+          <span>Faltan <b>${missing ?? '—'}</b></span>
+        </div>
+      </div>`;
+    }
+
+    function notes(o) {
+      const list = [];
+      if (o.process === 'extrusion' && !o.kgPerStop) list.push('<div class="rg-note warn">La orden no tiene «kg por parada»: no se pueden calcular los rollos previstos. Complétalo en la ficha de la orden.</div>');
+      if (o.process === 'sellado' && !o.perBundle) list.push('<div class="rg-note warn">La orden no tiene «fundas por bulto»: complétalo en el pedido o en la ficha para poder registrar bultos.</div>');
+      if (o.process === 'impresion' && !o.sourceRolls) list.push('<div class="rg-note warn">La extrusión vinculada todavía no tiene rollos registrados. Registra primero los rollos de extrusión.</div>');
+      if (o.process === 'impresion' && o.sourceRolls && !o.sourceFinished) list.push(`<div class="rg-note">La extrusión vinculada sigue en proceso (${o.sourceRolls} rollos registrados). La impresión termina cuando la extrusión termine y se hayan impreso todos sus rollos.</div>`);
+      if (o.process === 'impresion' && o.sourceFinished && o.progress.pieces >= o.progress.goal && !o.progress.reached) list.push('<div class="rg-note">Todos los rollos impresos.</div>');
+      return list.join('');
+    }
+
+    function rollBox(o) {
+      if (o.process === 'sellado' && o.sealSourceProcess) {
+        const m = detail.mounted && detail.mounted.production_order_id === o.id ? detail.mounted : null;
+        return `<div class="rg-roll">
+          <div class="rg-roll-now">Rollo en máquina: ${m ? `<b>${esc(m.code)}</b> <span class="muted">(${kg(m.net_kg)} kg)</span>` : '<span class="muted">ninguno — escanea el rollo que entra</span>'}</div>
+          ${CAN.add ? `<div class="field"><label for="rg-mount">Escanear rollo ${o.sealSourceProcess === 'impresion' ? 'impreso (I-…)' : 'de extrusión (R-…)'}</label><input id="rg-mount" placeholder="Código del rollo" autocomplete="off"></div>
+          <button type="button" class="btn secondary" data-mount>Montar rollo</button>` : ''}
+        </div>`;
+      }
+      if (o.process === 'impresion') {
+        return `<div class="rg-roll">
+          <div class="rg-roll-now">Rollos de extrusión por imprimir: <b>${o.pendingRolls.length}</b></div>
+          ${CAN.add ? `<div class="field"><label for="rg-src">Rollo de extrusión (origen)</label><select id="rg-src">${o.pendingRolls.map((r) => `<option value="${r.id}">${esc(r.code)} · ${kg(r.net_kg)} kg</option>`).join('') || '<option value="">— Sin rollos pendientes —</option>'}</select></div>
+          <div class="field"><label for="rg-src-scan">o escanea su etiqueta</label><input id="rg-src-scan" placeholder="R-00000-000" autocomplete="off"></div>` : ''}
+        </div>`;
+      }
+      return '';
+    }
+
+    function weighForm(o, opts = {}) {
+      const areaKey = o.process;
+      const chosenTare = (opts.tare || detail.tare || {}).tare_id;
+      const applyTare = (opts.tare || detail.tare || {}).apply;
+      const hasTares = TARES.some((t) => t.area === areaKey);
+      return `
+        <div class="rg-weigh-grid">
+          <div class="field">
+            <label for="rg-gross">Peso bruto (kg)</label>
+            <input id="rg-gross" class="rg-gross" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0,00">
+            <div class="rg-net" data-net>Neto: <b>—</b></div>
+          </div>
+          <div class="field">
+            <label class="rg-check"><input type="checkbox" id="rg-tare-on" ${applyTare && hasTares ? 'checked' : ''} ${hasTares ? '' : 'disabled'}> Descontar tara</label>
+            <select id="rg-tare" ${hasTares ? '' : 'disabled'}>${tareOptions(areaKey, chosenTare)}</select>
+          </div>
+          ${areaKey === 'sellado' ? `<div class="field"><label for="rg-units">Fundas del bulto</label><input id="rg-units" type="number" min="1" step="1" value="${o.perBundle || ''}"></div>` : ''}
+          ${opts.noOperator ? '' : `<div class="field"><label for="rg-operator">Operador</label><select id="rg-operator">${operatorOptions(detail.shift && detail.shift.operator)}</select></div>`}
+        </div>
+        ${areaKey === 'sellado' && o.sealSourceProcess && !opts.noTwo ? '<label class="rg-check" style="margin-top:0.5rem"><input type="checkbox" id="rg-two"> Bulto con 2 rollos (final del anterior + inicio del actual)</label>' : ''}`;
+    }
+
+    function readWeigh(root) {
+      const q = (s) => root.querySelector(s);
+      const body = {
+        gross: q('#rg-gross').value,
+        tare_apply: q('#rg-tare-on')?.checked || false,
+        tare_id: Number(q('#rg-tare')?.value) || null
+      };
+      if (q('#rg-units')) body.units = Number(q('#rg-units').value) || null;
+      if (q('#rg-two')) body.with_previous = q('#rg-two').checked;
+      if (q('#rg-operator')) body.operator_id = Number(q('#rg-operator').value) || null;
+      return body;
+    }
+
+    function bindNet(root) {
+      const gross = root.querySelector('#rg-gross');
+      const on = root.querySelector('#rg-tare-on');
+      const sel = root.querySelector('#rg-tare');
+      const out = root.querySelector('[data-net]');
+      const update = () => {
+        const g = Number(gross.value) || 0;
+        const tare = on && on.checked && sel && sel.selectedOptions[0] ? Number(sel.selectedOptions[0].dataset.kg) || 0 : 0;
+        out.innerHTML = g > 0 ? `Neto: <b>${kg(g - tare)}</b> kg${tare ? ` <span class="muted">(bruto − ${kg(tare)} de tara)</span>` : ''}` : 'Neto: <b>—</b>';
+      };
+      [gross, on, sel].forEach((el) => el && el.addEventListener('input', update));
+      on && on.addEventListener('change', update);
+      sel && sel.addEventListener('change', update);
+      update();
+    }
+
+    function renderDetail() {
+      const m = detail.machine;
+      const o = detail.order;
+      const shift = detail.shift;
+      const head = `<div class="rg-dhead" style="--mc:${m.color}">
+        <div><div class="rg-big">${esc(m.code)}</div><div class="muted">${esc(m.name || m.typeLabel)} · ${esc(areaOf(m.area).label)}</div></div>
+        ${o ? `<div><div class="rg-order-code">${CAN.open ? `<a href="/produccion/ordenes/${o.id}">${esc(o.code)}</a>` : esc(o.code)}</div>
+          <div>${esc(o.product)}</div><div class="muted" style="font-size:0.85rem">${esc(o.order)}${o.client ? ' · ' + esc(o.client) : ''}${o.measure ? ' · ' + esc(o.measure) : ''}</div></div>` : ''}
+        <div class="rg-shift">${shift ? `Turno <b>${esc(shift.label)}</b> · ${esc(shift.shift_name)}<br>${shift.operator ? '👷 ' + esc(shift.operator.name) : '<span class="muted">Sin operador asignado</span>'}` : '<span class="muted">Fuera de turno</span>'}</div>
+      </div>`;
+      const last = detail.last && CAN.additional
+        ? `<div class="rg-last"><span>Última terminada: <strong>${esc(detail.last.code)}</strong> · ${esc(detail.last.label)}${detail.last.pct != null ? ` (${fmt(detail.last.pct)} %)` : ''}</span>
+           <button type="button" class="btn secondary" data-additional="${detail.last.id}">➕ ${detail.machine.piece === 'bulto' ? 'Bulto' : 'Rollo'} adicional</button></div>` : '';
+      if (!o) {
+        detailEl.style.setProperty('--mc', m.color);
+        detailEl.style.setProperty('--ms', m.soft);
+        detailEl.innerHTML = `${head}<p class="rg-free" style="font-size:1.05rem">Máquina libre: no hay una orden en marcha. Programa órdenes en Planificar producción.</p>${last}`;
+        return;
+      }
+      const canWeigh = CAN.add;
+      detailEl.style.setProperty('--mc', m.color);
+      detailEl.style.setProperty('--ms', m.soft);
+      detailEl.innerHTML = `${head}${progressBox(o)}${notes(o)}${rollBox(o)}
+        ${canWeigh ? `<div class="rg-weigh" data-weigh>
+          ${weighForm(o)}
+          <div class="rg-weigh-actions">
+            <button type="button" class="btn rg-register" data-register>⚖ Registrar ${PIECE[m.piece].toLowerCase()}${printOn ? ' e imprimir etiqueta' : ''}</button>
+            <label class="rg-check"><input type="checkbox" id="rg-print-on" ${printOn ? 'checked' : ''}> Imprimir etiqueta</label>
+            ${CAN.manual ? `<button type="button" class="btn secondary ${manual ? 'rg-manual-on' : ''}" data-manual title="Peso escrito a mano, sin balanza">${manual ? '✍ Peso manual activado' : '✍ Ingresar peso manual'}</button>` : ''}
+          </div>
+        </div>` : ''}
+        ${piecesTable(o)}
+        <div class="rg-foot">
+          <span class="muted" style="font-size:0.85rem">${o.records.filter((r) => r.status === 'valido').length} ${PLURAL[m.piece]} válidos · ${fmt(o.progress.kg)} kg neto</span>
+          ${CAN.edit ? '<button type="button" class="btn secondary" data-finish>■ Finalizar orden</button>' : ''}
+        </div>${last}`;
+      if (canWeigh) {
+        const weigh = detailEl.querySelector('[data-weigh]');
+        bindNet(weigh);
+        const gross = weigh.querySelector('#rg-gross');
+        gross.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); register(); } });
+        if (!(o.process === 'sellado' && o.sealSourceProcess && !(detail.mounted && detail.mounted.production_order_id === o.id))) gross.focus();
+        else detailEl.querySelector('#rg-mount')?.focus();
+        weigh.querySelector('#rg-print-on').addEventListener('change', (e) => {
+          printOn = e.target.checked;
+          localStorage.setItem('recordPrint', printOn ? '1' : '0');
+          weigh.querySelector('[data-register]').textContent = `⚖ Registrar ${PIECE[m.piece].toLowerCase()}${printOn ? ' e imprimir etiqueta' : ''}`;
+        });
+      }
+      detailEl.querySelector('#rg-mount')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); mount(); } });
+      detailEl.querySelector('#rg-src-scan')?.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const code = e.target.value.trim().toUpperCase();
+        const match = o.pendingRolls.find((r) => r.code.toUpperCase() === code);
+        if (match) { detailEl.querySelector('#rg-src').value = match.id; e.target.value = ''; detailEl.querySelector('#rg-gross')?.focus(); toast(`Rollo de origen: ${match.code}`); }
+        else toast(`El rollo ${code} no está entre los rollos por imprimir de esta orden.`, 'error');
+      });
+    }
+
+    let busy = false;
+    async function register() {
+      if (busy || !detail?.order) return;
+      const weigh = detailEl.querySelector('[data-weigh]');
+      const body = readWeigh(weigh);
+      if (!(Number(body.gross) > 0)) { toast('Ingresa el peso bruto.', 'error'); weigh.querySelector('#rg-gross').focus(); return; }
+      body.source = manual ? 'manual' : 'teclado';
+      if (detail.order.process === 'impresion') body.source_record_id = Number(detailEl.querySelector('#rg-src')?.value) || null;
+      busy = true;
+      const btn = weigh.querySelector('[data-register]');
+      btn.disabled = true;
+      try {
+        const result = await post(`${BASE}/maquina/${detail.machine.id}/registrar`, body);
+        freshId = result.record_id;
+        if (printOn) printLabel(result.record_id);
+        toast(result.message, result.finished ? 'success' : '');
+        if (result.finished) await window.appAlert({ title: 'Pedido finalizado', message: result.message, tone: 'success', icon: 'success' });
+      } catch (e) {
+        if (!e.silent) toast(e.message, 'error');
+      } finally {
+        busy = false;
+        btn.disabled = false;
+      }
+      manual = false;
+      await loadMachines(false);
+      await loadDetail();
+    }
+
+    async function mount() {
+      const input = detailEl.querySelector('#rg-mount');
+      const code = input.value.trim();
+      if (!code) return;
+      try {
+        const result = await post(`${BASE}/maquina/${detail.machine.id}/montar`, { code });
+        toast(result.message);
+      } catch (e) {
+        if (/consumió/.test(e.message) && CAN.edit) {
+          const ok = await window.appConfirm({ title: '¿Volver a montar el rollo?', message: `${e.message}\nComo supervisor puedes montarlo otra vez (por ejemplo, si se desmontó a medias).`, tone: 'warning', icon: 'warning', confirmText: 'Sí, montar' });
+          if (ok) {
+            try { toast((await post(`${BASE}/maquina/${detail.machine.id}/montar`, { code, allow_consumed: true })).message); } catch (e2) { toast(e2.message, 'error'); }
+          }
+        } else toast(e.message, 'error');
+      }
+      await loadDetail();
+    }
+
+    // ---- Ventana (corregir, anular, finalizar, adicional) ----
+    const modal = document.querySelector('[data-modal]');
+    const mTitle = modal.querySelector('[data-modal-title]');
+    const mBody = modal.querySelector('[data-modal-body]');
+    const mFoot = modal.querySelector('[data-modal-foot]');
+    function closeModal() { modal.hidden = true; mBody.innerHTML = ''; mFoot.innerHTML = ''; }
+    modal.addEventListener('click', (e) => { if (e.target === modal || e.target.closest('[data-modal-close]')) closeModal(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
+    function openModal(title, html, confirmText, onConfirm, tone) {
+      mTitle.textContent = title;
+      mBody.innerHTML = html;
+      mFoot.innerHTML = `<button type="button" class="btn secondary" data-modal-close>Cancelar</button><button type="button" class="btn" data-modal-ok style="${tone === 'danger' ? 'background:#dc2626;border-color:#dc2626' : ''}">${confirmText}</button>`;
+      modal.hidden = false;
+      const ok = mFoot.querySelector('[data-modal-ok]');
+      ok.addEventListener('click', async () => {
+        ok.disabled = true;
+        try {
+          const done = await onConfirm();
+          if (done !== false) closeModal();
+        } catch (e) {
+          if (!e.silent) toast(e.message, 'error');
+        } finally { ok.disabled = false; }
+      });
+      mBody.querySelector('input, select, textarea')?.focus();
+    }
+    const reasonField = (label) => `<div class="field"><label for="rg-reason">${label}</label><textarea id="rg-reason" rows="2" maxlength="300" required></textarea></div>`;
+    const reason = () => mBody.querySelector('#rg-reason').value.trim();
+
+    function openEdit(r) {
+      const o = detail.order;
+      const piece = `${PIECE[r.piece_type]} ${r.sequence}`;
+      openModal(`Corregir ${piece} · ${r.code}`, `
+        ${weighForm(o, { tare: { apply: r.tare_applied, tare_id: r.tare_id }, noOperator: true, noTwo: true })}
+        ${reasonField('Motivo de la corrección')}`, 'Guardar corrección', async () => {
+        const body = readWeigh(mBody);
+        delete body.with_previous;
+        if (!reason()) throw new Error('Escribe el motivo de la corrección.');
+        const result = await post(`${BASE}/pieza/${r.id}/corregir`, { ...body, reason: reason() });
+        toast(result.message, 'success');
+        await loadMachines(false); await loadDetail();
+      });
+      mBody.querySelector('#rg-gross').value = r.gross_kg;
+      if (mBody.querySelector('#rg-units') && r.units) mBody.querySelector('#rg-units').value = r.units;
+      bindNet(mBody);
+    }
+
+    function openVoid(r) {
+      openModal(`Anular ${PIECE[r.piece_type]} ${r.sequence} · ${r.code}`, `
+        <p>La pieza queda tachada (no se borra) y su etiqueta deja de valer. ${kg(r.net_kg)} kg dejan de contar para la meta.</p>
+        ${reasonField('Motivo de la anulación')}`, 'Anular pieza', async () => {
+        if (!reason()) throw new Error('Escribe el motivo de la anulación.');
+        const result = await post(`${BASE}/pieza/${r.id}/anular`, { reason: reason() });
+        toast(result.message);
+        await loadMachines(false); await loadDetail();
+      }, 'danger');
+    }
+
+    function openFinish() {
+      const o = detail.order;
+      const next = '';
+      openModal(`Finalizar ${o.code}`, `
+        <p>La orden no llegó a la meta (${o.progress.pct != null ? fmt(o.progress.pct) + ' %' : 'sin meta'}). Al finalizarla pasa a «Terminada» y entra la siguiente orden de la cola de ${esc(detail.machine.code)}.${next}</p>
+        ${reasonField('Motivo (por ejemplo: se acabó el material)')}`, '■ Finalizar orden', async () => {
+        if (!reason()) throw new Error('Escribe el motivo para finalizar la orden.');
+        const result = await post(`${BASE}/maquina/${detail.machine.id}/finalizar`, { reason: reason() });
+        toast(result.message, 'success');
+        await loadMachines(false); await loadDetail();
+      }, 'danger');
+    }
+
+    async function openAdditional(poId) {
+      let data;
+      try { data = await getJson(`${BASE}/orden/${poId}`); } catch (e) { toast(e.message, 'error'); return; }
+      const o = data.order;
+      if (o.status !== 'terminada') { toast(`${o.code} no está terminada: registra sus piezas en la máquina.`, 'error'); return; }
+      const pieceKey = areaOf(o.process).piece;
+      const saved = detail;
+      detail = { ...(detail || {}), machine: { ...(data.machine || {}), piece: pieceKey }, tare: data.tare, shift: null, order: o };
+      const machineSelect = `<div class="field"><label for="rg-add-machine">Máquina</label><select id="rg-add-machine">${data.machines.map((m) => `<option value="${m.id}" ${data.machine && data.machine.id === m.id ? 'selected' : ''}>${esc(m.code)}</option>`).join('')}</select></div>`;
+      const sourceSelect = o.process === 'impresion'
+        ? `<div class="field"><label for="rg-src">Rollo de extrusión (origen)</label><select id="rg-src">${o.pendingRolls.map((r) => `<option value="${r.id}">${esc(r.code)} · ${kg(r.net_kg)} kg</option>`).join('') || '<option value="">— Sin rollos pendientes —</option>'}</select></div>` : '';
+      openModal(`➕ ${PIECE[pieceKey]} adicional · ${o.code}`, `
+        <p class="muted" style="margin-top:0">${esc(o.product)} · ${esc(o.progressLabel)}. La orden <strong>sigue terminada</strong>; la pieza queda marcada como «ADICIONAL» y suma a lo producido.</p>
+        ${machineSelect}${sourceSelect}
+        ${weighForm(o, { noOperator: true, noTwo: true })}
+        ${reasonField('Motivo del rollo adicional')}`, `Registrar ${PIECE[pieceKey].toLowerCase()} adicional`, async () => {
+        const body = readWeigh(mBody);
+        if (!(Number(body.gross) > 0)) throw new Error('Ingresa el peso bruto.');
+        if (!reason()) throw new Error('Escribe el motivo del rollo adicional.');
+        body.machine_id = Number(mBody.querySelector('#rg-add-machine').value) || null;
+        if (o.process === 'impresion') body.source_record_id = Number(mBody.querySelector('#rg-src').value) || null;
+        body.source = manual ? 'manual' : 'teclado';
+        const result = await post(`${BASE}/orden/${o.id}/adicional`, { ...body, reason: reason() });
+        if (printOn) printLabel(result.record_id);
+        toast(result.message, 'success');
+        detail = saved;
+        await loadMachines(false); await loadDetail();
+      });
+      bindNet(mBody);
+      detail = saved;
+    }
+
+    detailEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn || btn.disabled) return;
+      const rec = (id) => detail.order.records.find((r) => r.id === Number(id));
+      if (btn.hasAttribute('data-register')) return register();
+      if (btn.hasAttribute('data-mount')) return mount();
+      if (btn.hasAttribute('data-manual')) { manual = !manual; btn.classList.toggle('rg-manual-on', manual); btn.textContent = manual ? '✍ Peso manual activado' : '✍ Ingresar peso manual'; detailEl.querySelector('#rg-gross')?.focus(); return; }
+      if (btn.dataset.printId) { printLabel(Number(btn.dataset.printId)); return toast('Imprimiendo etiqueta…'); }
+      if (btn.dataset.edit) return openEdit(rec(btn.dataset.edit));
+      if (btn.dataset.void) return openVoid(rec(btn.dataset.void));
+      if (btn.hasAttribute('data-finish')) return openFinish();
+      if (btn.dataset.additional) return openAdditional(Number(btn.dataset.additional));
+    });
+
+    areaBtns.forEach((b) => b.addEventListener('click', () => setArea(b.dataset.area)));
+    document.querySelector('[data-refresh]').addEventListener('click', () => { loadMachines(false); loadDetail(); });
+
+    // Inicio: ?maquina=ID elige su área; ?adicional=OP abre la ventana del rollo adicional.
+    (async () => {
+      if (params.get('maquina')) {
+        for (const a of AREAS) {
+          const data = await getJson(`${BASE}/datos?area=${a.key}`).catch(() => ({ machines: [] }));
+          if (data.machines.some((m) => m.id === selected)) { area = a.key; break; }
+        }
+        localStorage.setItem(`recordMachine:${area}`, selected);
+      }
+      areaBtns.forEach((b) => b.classList.toggle('active', b.dataset.area === area));
+      localStorage.setItem('recordArea', area);
+      await loadMachines(true);
+      if (params.get('adicional') && CAN.additional) openAdditional(Number(params.get('adicional')));
+    })();
+
+    // La lista se actualiza sola cada 30 s (el detalle no, para no interrumpir al operador).
+    setInterval(() => { if (modal.hidden && !busy) loadMachines(false); }, 30000);
+  })();
+</script>
+
+<%- include('../partials/footer') %>

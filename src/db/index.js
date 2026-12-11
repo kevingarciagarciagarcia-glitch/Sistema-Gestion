@@ -795,6 +795,81 @@ async function initSchema() {
     ALTER TABLE machine_order_history ADD COLUMN IF NOT EXISTS shift_slot_id INTEGER REFERENCES shift_slots(id) ON DELETE SET NULL;
   `);
 
+  // Registro de producción: rollos y bultos pesados (.claude/Registros.md).
+  await exec(`
+    CREATE TABLE IF NOT EXISTS production_tares (
+      id SERIAL PRIMARY KEY,
+      area TEXT NOT NULL CHECK (area IN ('extrusion', 'impresion', 'sellado')),
+      name TEXT NOT NULL,
+      kg NUMERIC(10,2) NOT NULL CHECK (kg >= 0),
+      is_default BOOLEAN NOT NULL DEFAULT false,
+      active BOOLEAN NOT NULL DEFAULT true,
+      UNIQUE (area, name)
+    );
+
+    CREATE TABLE IF NOT EXISTS production_records (
+      id SERIAL PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,                    -- R-00056-009 / I-... / B-...
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id) ON DELETE CASCADE,
+      machine_id INTEGER REFERENCES machines(id) ON DELETE SET NULL,
+      shift_slot_id INTEGER REFERENCES shift_slots(id) ON DELETE SET NULL,
+      piece_type TEXT NOT NULL CHECK (piece_type IN ('rollo', 'bulto')),
+      sequence INTEGER NOT NULL CHECK (sequence >= 1),
+      gross_kg NUMERIC(10,2) NOT NULL CHECK (gross_kg > 0),
+      tare_applied BOOLEAN NOT NULL DEFAULT false,
+      tare_id INTEGER REFERENCES production_tares(id) ON DELETE SET NULL,
+      tare_kg NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (tare_kg >= 0),
+      net_kg NUMERIC(10,2) NOT NULL CHECK (net_kg > 0),
+      units INTEGER CHECK (units > 0),              -- sellado: fundas del bulto
+      source_record_id INTEGER REFERENCES production_records(id) ON DELETE RESTRICT, -- impresión -> rollo de extrusión
+      is_additional BOOLEAN NOT NULL DEFAULT false,
+      additional_reason TEXT,
+      source TEXT NOT NULL DEFAULT 'teclado' CHECK (source IN ('balanza', 'teclado', 'manual')),
+      operator_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+      status TEXT NOT NULL DEFAULT 'valido' CHECK (status IN ('valido', 'anulado')),
+      void_reason TEXT,
+      voided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      voided_at TIMESTAMPTZ,
+      edit_reason TEXT,
+      edited_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      edited_at TIMESTAMPTZ,
+      labels_printed INTEGER NOT NULL DEFAULT 0,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (production_order_id, sequence)
+    );
+    CREATE INDEX IF NOT EXISTS production_records_created ON production_records (created_at);
+    CREATE INDEX IF NOT EXISTS production_records_slot ON production_records (shift_slot_id);
+    -- Un rollo de extrusión se imprime una sola vez (entre registros válidos).
+    CREATE UNIQUE INDEX IF NOT EXISTS production_records_one_print ON production_records (source_record_id) WHERE status = 'valido';
+
+    -- Casilla «Descontar tara» y tara elegida, recordadas por máquina.
+    CREATE TABLE IF NOT EXISTS machine_tare (
+      machine_id INTEGER PRIMARY KEY REFERENCES machines(id) ON DELETE CASCADE,
+      apply BOOLEAN NOT NULL DEFAULT false,
+      tare_id INTEGER REFERENCES production_tares(id) ON DELETE SET NULL
+    );
+
+    -- Sellado: rollo montado en la selladora (escaneado).
+    CREATE TABLE IF NOT EXISTS sealing_roll_inputs (
+      id SERIAL PRIMARY KEY,
+      machine_id INTEGER NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id) ON DELETE CASCADE,
+      roll_record_id INTEGER NOT NULL REFERENCES production_records(id) ON DELETE CASCADE,
+      mounted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      consumed_at TIMESTAMPTZ,
+      mounted_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS sealing_roll_inputs_mounted ON sealing_roll_inputs (machine_id) WHERE consumed_at IS NULL;
+
+    -- Bulto <-> rollo(s) de origen.
+    CREATE TABLE IF NOT EXISTS bundle_sources (
+      bundle_record_id INTEGER NOT NULL REFERENCES production_records(id) ON DELETE CASCADE,
+      roll_record_id INTEGER NOT NULL REFERENCES production_records(id) ON DELETE CASCADE,
+      PRIMARY KEY (bundle_record_id, roll_record_id)
+    );
+  `);
+
   // Cliente y número de orden de pedido asociados a una hoja de movimiento.
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS client_name TEXT');
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS order_number TEXT');

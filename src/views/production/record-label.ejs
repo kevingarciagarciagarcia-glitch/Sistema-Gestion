@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Etiqueta <%= record.code %></title>
+  <%
+    const r = record;
+    const when = new Date(r.created_at).toLocaleString('es-EC', { timeZone: 'America/Guayaquil', dateStyle: 'short', timeStyle: 'short' });
+    const total = progress.expected ? ` / ${progress.expected}` : '';
+    const kg = (n) => Number(n).toFixed(2);
+  %>
+  <style>
+    /* Formato provisional 100 × 60 mm (impresora térmica); se ajusta cuando se defina la impresora. */
+    @page { size: 100mm 60mm; margin: 0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; background: #e2e8f0; }
+    .label { width: 100mm; height: 60mm; padding: 2.5mm 3mm; background: #fff; display: flex; flex-direction: column; gap: 0.8mm; overflow: hidden; margin: 10px auto; }
+    .top { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 0.4mm solid #000; padding-bottom: 0.6mm; }
+    .company { font-weight: 700; font-size: 8pt; max-width: 55%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .piece { font-weight: 900; font-size: 13pt; }
+    .line { font-size: 7.5pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .line b { font-size: 8.5pt; }
+    .weights { display: flex; justify-content: space-between; align-items: baseline; font-size: 7.5pt; border-top: 0.3mm solid #000; border-bottom: 0.3mm solid #000; padding: 0.5mm 0; }
+    .weights .net { font-size: 14pt; font-weight: 900; }
+    .tag { display: inline-block; border: 0.4mm solid #000; font-weight: 900; font-size: 7.5pt; padding: 0 1.2mm; margin-left: 1mm; }
+    .barcode { height: 11mm; display: flex; flex-direction: column; align-items: center; margin-top: auto; }
+    .barcode svg { width: 80mm; height: 8.5mm; }
+    .barcode span { font-family: 'Courier New', monospace; font-weight: 700; font-size: 9pt; letter-spacing: 0.5mm; }
+    .tools { text-align: center; margin: 12px; font-family: system-ui, sans-serif; }
+    .tools button { font-size: 1rem; padding: 0.5rem 1.2rem; border-radius: 8px; border: 1px solid #2563eb; background: #2563eb; color: #fff; cursor: pointer; }
+    .tools p { color: #475569; font-size: 0.85rem; }
+    @media print {
+      body { background: #fff; }
+      .label { margin: 0; }
+      .tools { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="label">
+    <div class="top">
+      <span class="company"><%= company || 'Producción' %></span>
+      <span class="piece"><%= pieceLabels[r.piece_type].toUpperCase() %> <%= r.sequence %><%= total %><% if (r.is_additional) { %><span class="tag">ADICIONAL</span><% } %></span>
+    </div>
+    <div class="line"><b><%= info.code %></b> · <%= r.machine || '' %><%= info.order ? ` · ${info.order}` : '' %></div>
+    <div class="line"><%= info.product || '' %><%= info.client ? ` · ${info.client}` : '' %></div>
+    <div class="line">
+      <% if (info.rollWidth) { %>Ancho <%= info.rollWidth %>"<% } %><% if (info.thickness) { %> · Calibre <%= info.thickness %> mil<% } %><% if (info.color) { %> · <%= info.color %><% } %>
+      <% if (r.units) { %> · <b><%= r.units.toLocaleString('es-EC') %> fundas</b><% } %>
+    </div>
+    <% if (r.source_code || r.bundle_sources) { %><div class="line">Origen: <b><%= r.source_code || r.bundle_sources %></b></div><% } %>
+    <div class="weights">
+      <span>Bruto <%= kg(r.gross_kg) %></span>
+      <span>Tara <%= r.tare_applied ? kg(r.tare_kg) : '0.00' %></span>
+      <span>NETO <span class="net"><%= kg(r.net_kg) %></span> kg</span>
+    </div>
+    <div class="line"><%= when %><%= r.shift ? ` · Turno ${r.shift}` : '' %><%= r.operator ? ` · ${r.operator}` : '' %></div>
+    <div class="barcode"><%- barcode %><span><%= r.code %></span></div>
+  </div>
+  <div class="tools">
+    <button type="button" id="print">🖨 Imprimir etiqueta</button>
+    <p>Etiqueta de 100 × 60 mm. En el cuadro de impresión elige la impresora de etiquetas y «Tamaño real».</p>
+  </div>
+  <script>
+    (() => {
+      let counted = false;
+      const mark = () => {
+        if (counted) return;
+        counted = true;
+        fetch('/produccion/registro/etiqueta/<%= r.id %>/impresa', { method: 'POST', headers: { accept: 'application/json' } }).catch(() => {});
+      };
+      document.getElementById('print').addEventListener('click', () => { mark(); window.print(); });
+      window.addEventListener('beforeprint', mark);
+      <% if (auto) { %>window.addEventListener('load', () => { mark(); window.print(); });<% } %>
+    })();
+  </script>
+</body>
+</html>

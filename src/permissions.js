@@ -55,6 +55,11 @@ export const MODULES = [
       { key: 'codigos_arte', label: 'Artes de Impresión', url: '/produccion/codigos-arte', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'planificar_produccion', label: 'Planificar producción › Por máquina', url: '/produccion/planificar', actions: ['consultar', 'modificar'] },
       { key: 'planificar_turnos', label: 'Planificar producción › Por turno', url: '/produccion/planificar/turnos', actions: ['consultar', 'modificar'] },
+      { key: 'registrar_produccion', label: 'Registro de producción › Registrar', url: '/produccion/registro', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
+      { key: 'registrar_produccion_manual', label: 'Registro de producción › Ingresar peso manual', url: '/produccion/registro', actions: ['agregar'] },
+      { key: 'registrar_rollo_adicional', label: 'Registro de producción › Rollo adicional', url: '/produccion/registro', actions: ['agregar'] },
+      { key: 'produccion_realizada', label: 'Registro de producción › Producción realizada', url: '/produccion/registro/realizada', actions: ['consultar'] },
+      { key: 'taras', label: 'Configuración › Taras', url: '/produccion/configuracion#taras', actions: ['consultar', 'modificar'] },
       { key: 'maquinas', label: 'Conf. de Máquinas', url: '/produccion/maquinas', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'config_produccion', label: 'Configuración de Producción', url: '/produccion/configuracion', actions: ['consultar', 'modificar'] }
     ]

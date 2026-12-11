@@ -9,6 +9,8 @@ import {
   OPERATIONAL_KEYS, OPERATIONAL_STATUSES, PROCESS_BY_MACHINE_TYPE, STATUS_LABELS, cleanIds
 } from '../production/dispatch.js';
 import { nextShiftsByOrder } from '../production/shiftStore.js';
+import { progressByOrders } from '../production/recordStore.js';
+import { progressLabel } from '../production/records.js';
 import {
   DispatchError, ORDER_SUMMARY_SELECT, completeActive, machineHeader, orderCard, removeOrder, reassignOrder,
   reorderQueue, scheduleOrders, setOperationalStatus
@@ -31,11 +33,18 @@ async function boardData(ids) {
     ORDER BY ma.machine_id, ma.queue_position
   `).all(machineIds) : [];
   const shiftsByOrder = await nextShiftsByOrder(db, rows.map((r) => r.production_order_id));
+  const progress = await progressByOrders(db, rows.filter((r) => r.queue_position === 0).map((r) => r.production_order_id));
   const typeOrder = Object.fromEntries(MACHINE_TYPES.map((t, i) => [t.key, i]));
   return machines
     .sort((a, b) => (typeOrder[a.type] ?? 99) - (typeOrder[b.type] ?? 99) || a.number - b.number)
     .map((m) => {
-      const mine = rows.filter((r) => r.machine_id === m.id).map((r) => ({ ...orderCard(r), next_shift: shiftsByOrder[r.production_order_id] || null }));
+      const mine = rows.filter((r) => r.machine_id === m.id).map((r) => {
+        const p = progress[r.production_order_id];
+        return {
+          ...orderCard(r), next_shift: shiftsByOrder[r.production_order_id] || null,
+          record: p ? { label: progressLabel(r.process, p), pct: p.pct } : null
+        };
+      });
       return { ...machineHeader(m), active_order: mine.find((o) => o.position === 0) || null, queue: mine.filter((o) => o.position > 0) };
     });
 }
@@ -57,6 +66,7 @@ router.get('/', requirePermission('planificar_produccion', 'consultar'), asyncHa
     statusLabels: STATUS_LABELS,
     canModify: hasPermission(req.user, 'planificar_produccion', 'modificar'),
     canSeeShifts: hasPermission(req.user, 'planificar_turnos', 'consultar'),
+    canRecord: hasPermission(req.user, 'registrar_produccion', 'consultar'),
     canSeeMachines: hasPermission(req.user, 'maquinas', 'consultar'),
     canOpenOrders: hasPermission(req.user, 'ordenes_produccion', 'consultar')
   });

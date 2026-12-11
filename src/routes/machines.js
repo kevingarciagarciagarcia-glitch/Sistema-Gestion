@@ -99,6 +99,10 @@ router.post('/:id/delete', requirePermission('maquinas', 'eliminar'), asyncHandl
   if (shifts.n > 0) {
     return res.status(400).json({ error: 'La máquina tiene turnos planificados o con historial en Planificar producción › Por turno. No se puede eliminar.' });
   }
+  const records = await db.prepare('SELECT 1 FROM production_records WHERE machine_id = ? LIMIT 1').get(current.id);
+  if (records) {
+    return res.status(400).json({ error: 'La máquina tiene rollos o bultos registrados en Registro de producción. No se puede eliminar.' });
+  }
   await db.prepare('DELETE FROM machines WHERE id = ?').run(current.id);
   await logActivity(req, `Eliminó la máquina ${machineCode(current.type, current.number)}`);
   res.json({ ok: true });

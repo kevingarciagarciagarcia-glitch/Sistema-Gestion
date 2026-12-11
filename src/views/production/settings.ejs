@@ -168,6 +168,50 @@
   </form>
 </div>
 
+<% if (hasPermission('taras', 'consultar')) { const tdis = canEditTares ? '' : 'disabled'; %>
+<div class="card" id="taras" style="margin-top: 1rem;">
+  <h2 style="margin-top: 0;">Taras</h2>
+  <p class="muted" style="margin-top: 0;">
+    Peso del tubo, core o empaque que se descuenta del peso bruto cuando en Registro de producción se marca «Descontar tara».
+    Cada área tiene una tara por defecto. Cambiar una tara no modifica las piezas ya registradas.
+  </p>
+  <% tareAreas.forEach((a) => { const list = tares.filter((t) => t.area === a.key); %>
+    <h3 style="margin: 1rem 0 0.4rem;"><%= a.label %></h3>
+    <% if (!list.length) { %><p class="muted" style="margin: 0 0 0.4rem;">Sin taras configuradas.</p><% } %>
+    <% list.forEach((t) => { %>
+      <div class="tare-row">
+        <form method="post" action="/produccion/configuracion/taras/<%= t.id %>" class="tare-fields">
+          <input type="hidden" name="area" value="<%= t.area %>">
+          <div class="field"><label>Nombre</label><input name="name" value="<%= t.name %>" maxlength="60" required <%= tdis %>></div>
+          <div class="field"><label>Peso (kg)</label><input type="number" name="kg" value="<%= t.kg %>" min="0" max="500" step="0.01" required style="width: 110px;" <%= tdis %>></div>
+          <label class="tare-check"><input type="hidden" name="is_default" value="0"><input type="checkbox" name="is_default" value="1" <%= t.is_default ? 'checked' : '' %> <%= tdis %>> Por defecto</label>
+          <label class="tare-check"><input type="hidden" name="active" value="0"><input type="checkbox" name="active" value="1" <%= t.active ? 'checked' : '' %> <%= tdis %>> Activa</label>
+          <% if (t.used) { %><span class="muted" style="font-size: 0.82rem;">Usada en <%= t.used %> <%= t.used === 1 ? 'pieza' : 'piezas' %></span><% } %>
+          <% if (canEditTares) { %><button class="btn secondary" type="submit">Guardar</button><% } %>
+        </form>
+        <% if (canEditTares && !t.used) { %>
+          <form class="inline" method="post" action="/produccion/configuracion/taras/<%= t.id %>/delete" data-confirm="¿Eliminar la tara «<%= t.name %>»?">
+            <button class="btn danger" type="submit">Eliminar</button>
+          </form>
+        <% } %>
+      </div>
+    <% }) %>
+  <% }) %>
+  <% if (canEditTares) { %>
+    <details class="shift-new">
+      <summary>＋ Agregar tara</summary>
+      <form method="post" action="/produccion/configuracion/taras" class="tare-fields">
+        <div class="field"><label>Área</label><select name="area" required><% tareAreas.forEach((a) => { %><option value="<%= a.key %>"><%= a.label %></option><% }) %></select></div>
+        <div class="field"><label>Nombre</label><input name="name" maxlength="60" placeholder='Ej.: Tubo 3"' required></div>
+        <div class="field"><label>Peso (kg)</label><input type="number" name="kg" min="0" max="500" step="0.01" required style="width: 110px;"></div>
+        <label class="tare-check"><input type="checkbox" name="is_default" value="1"> Por defecto</label>
+        <button class="btn" type="submit">Agregar</button>
+      </form>
+    </details>
+  <% } %>
+</div>
+<% } %>
+
 <style>
   .shift-list { display: flex; flex-direction: column; gap: 0.7rem; }
   .shift-form { border: 1px solid var(--border, #e2e8f0); border-left: 6px solid var(--sc); border-radius: 12px; padding: 0.7rem 0.9rem; background: linear-gradient(90deg, color-mix(in srgb, var(--sc) 8%, #fff), #fff 60%); }
@@ -183,6 +227,11 @@
   .shift-actions { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
   .shift-new { margin-top: 0.8rem; }
   .shift-new summary { cursor: pointer; font-weight: 700; color: #2563eb; margin-bottom: 0.5rem; }
+  .tare-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; padding: 0.5rem 0; border-bottom: 1px dashed var(--border, #e2e8f0); }
+  .tare-fields { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-end; margin: 0; }
+  .tare-fields .field { margin: 0; }
+  .tare-check { display: inline-flex; gap: 0.3rem; align-items: center; font-weight: 600; font-size: 0.88rem; padding-bottom: 0.5rem; }
+  .tare-check input { width: auto; }
 </style>
 
 <script>

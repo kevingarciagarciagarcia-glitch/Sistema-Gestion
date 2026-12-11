@@ -1,0 +1,257 @@
+<%- include('../partials/production-header', { currentPage: 'records-done' }) %>
+<%- include('../partials/record-tabs', { active: 'done' }) %>
+
+<div class="rd-head">
+  <div>
+    <h1 style="margin-bottom: 0.2rem;">Producción realizada</h1>
+    <p class="muted" style="margin: 0;">Todo lo registrado en Registro de producción: por día y turno, por máquina, por orden y pieza por pieza, con su trazabilidad.</p>
+  </div>
+  <a class="btn secondary" data-export href="#">⬇ Exportar a Excel (CSV)</a>
+</div>
+
+<form class="card rd-filters" data-filters>
+  <div class="field"><label for="f-desde">Desde</label><input type="date" id="f-desde" name="desde" value="<%= filters.from %>"></div>
+  <div class="field"><label for="f-hasta">Hasta</label><input type="date" id="f-hasta" name="hasta" value="<%= filters.to %>"></div>
+  <div class="field"><label for="f-turno">Turno</label><select id="f-turno" name="turno"><option value="">Todos</option><% shifts.forEach((s) => { %><option value="<%= s.id %>" <%= filters.shift === s.id ? 'selected' : '' %>><%= s.name %> (<%= s.code %>)</option><% }) %></select></div>
+  <div class="field"><label for="f-area">Área</label><select id="f-area" name="area"><option value="">Todas</option><% areas.forEach((a) => { %><option value="<%= a.key %>" <%= filters.area === a.key ? 'selected' : '' %>><%= a.label %></option><% }) %></select></div>
+  <div class="field"><label for="f-maquina">Máquina</label><select id="f-maquina" name="maquina"><option value="">Todas</option><% machines.forEach((m) => { %><option value="<%= m.id %>" <%= filters.machine === m.id ? 'selected' : '' %>><%= m.code %><%= m.name ? ` · ${m.name}` : '' %></option><% }) %></select></div>
+  <div class="field"><label for="f-operador">Operador</label><select id="f-operador" name="operador"><option value="">Todos</option><% employees.forEach((p) => { %><option value="<%= p.id %>" <%= filters.operator === p.id ? 'selected' : '' %>><%= p.name %></option><% }) %></select></div>
+  <div class="field"><label for="f-orden">OP o pedido</label><input id="f-orden" name="orden" value="<%= filters.order %>" placeholder="OE-00056 o n.º de pedido"></div>
+  <div class="field"><label for="f-cliente">Cliente</label><input id="f-cliente" name="cliente" value="<%= filters.client %>"></div>
+  <div class="field"><label for="f-pieza">Pieza</label><input id="f-pieza" name="pieza" value="<%= filters.piece %>" placeholder="R-00056-009"></div>
+  <label class="rd-check"><input type="checkbox" name="anuladas" value="1" <%= filters.voided ? 'checked' : '' %>> Incluir anuladas</label>
+  <div class="rd-filter-actions"><button class="btn" type="submit">Filtrar</button><a class="btn secondary" href="/produccion/registro/realizada">Limpiar</a></div>
+</form>
+
+<div data-out><p class="muted">Cargando…</p></div>
+
+<div class="rg-modal" data-modal hidden>
+  <div class="rg-dialog" role="dialog" aria-modal="true" aria-labelledby="rd-modal-title">
+    <div class="rg-dialog-head"><h2 id="rd-modal-title" data-modal-title>Trazabilidad</h2><button type="button" class="rg-x" data-modal-close aria-label="Cerrar">✕</button></div>
+    <div class="rg-dialog-body" data-modal-body></div>
+  </div>
+</div>
+
+<style>
+  .rd-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.8rem; }
+  .rd-filters { display: flex; flex-wrap: wrap; gap: 0.6rem 0.8rem; align-items: flex-end; padding: 0.8rem 1rem; margin-bottom: 1rem; }
+  .rd-filters .field { margin: 0; min-width: 130px; }
+  .rd-filters input, .rd-filters select { width: 100%; }
+  .rd-check { display: inline-flex; gap: 0.35rem; align-items: center; font-weight: 600; font-size: 0.9rem; padding-bottom: 0.5rem; }
+  .rd-check input { width: auto; }
+  .rd-filter-actions { display: flex; gap: 0.5rem; }
+  .rd-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.7rem; margin-bottom: 1rem; }
+  .rd-card { background: #fff; border: 1px solid var(--border, #e2e8f0); border-radius: 14px; padding: 0.8rem 0.9rem; border-top: 4px solid var(--c, #2563eb); }
+  .rd-card .v { font-size: 1.55rem; font-weight: 900; line-height: 1.15; }
+  .rd-card .l { font-size: 0.82rem; color: #475569; }
+  .rd-card .s { font-size: 0.8rem; color: #64748b; margin-top: 0.2rem; }
+  .rd-section { margin-bottom: 1rem; }
+  .rd-section h2 { margin-top: 0; font-size: 1.1rem; }
+  .rd-views { display: flex; gap: 0.3rem; flex-wrap: wrap; margin-bottom: 0.7rem; }
+  .rd-view { border: 1px solid var(--border, #e2e8f0); background: #fff; padding: 0.4rem 0.9rem; border-radius: 999px; font-weight: 700; cursor: pointer; color: #475569; }
+  .rd-view.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+  .rd-chart { display: flex; align-items: flex-end; gap: 6px; height: 180px; padding: 0.5rem 0.2rem 0; border-bottom: 1px solid #cbd5e1; overflow-x: auto; }
+  .rd-col { flex: 1 0 34px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+  .rd-stack { width: 70%; max-width: 46px; display: flex; flex-direction: column-reverse; border-radius: 4px 4px 0 0; overflow: hidden; }
+  .rd-stack span { display: block; }
+  .rd-col .val { font-size: 0.72rem; font-weight: 700; color: #334155; margin-bottom: 2px; }
+  .rd-xlabels { display: flex; gap: 6px; padding: 0.2rem 0.2rem 0; overflow-x: auto; }
+  .rd-xlabels span { flex: 1 0 34px; text-align: center; font-size: 0.72rem; color: #475569; }
+  .rd-legend { display: flex; gap: 1rem; font-size: 0.82rem; margin-top: 0.5rem; flex-wrap: wrap; }
+  .rd-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-right: 0.3rem; }
+  .rd-table td, .rd-table th { padding: 0.35rem 0.55rem; }
+  .rd-table td.num, .rd-table th.num { text-align: right; white-space: nowrap; }
+  .rd-table tr.void td { color: #94a3b8; text-decoration: line-through; }
+  .rd-table tr.void td.keep { text-decoration: none; }
+  .rd-pct { font-weight: 800; }
+  .rd-pct.over { color: #0d9488; }
+  .rd-pct.low { color: #b45309; }
+  .rd-tag { display: inline-block; font-size: 0.68rem; font-weight: 800; padding: 0.05rem 0.4rem; border-radius: 999px; background: #fef3c7; color: #92400e; margin-left: 0.25rem; }
+  .rd-tag.void { background: #fee2e2; color: #b91c1c; }
+  .rd-tool { border: 1px solid var(--border, #e2e8f0); background: #fff; border-radius: 8px; padding: 0.15rem 0.45rem; cursor: pointer; font-size: 0.85rem; text-decoration: none; color: inherit; }
+  .rd-trace { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+  .rd-trace li { border: 1px solid var(--border, #e2e8f0); border-left: 5px solid var(--c); border-radius: 10px; padding: 0.5rem 0.7rem; }
+  .rd-trace li.base { box-shadow: 0 0 0 2px #2563eb; }
+  .rd-trace .step { font-size: 0.75rem; font-weight: 800; color: var(--c); text-transform: uppercase; letter-spacing: 0.03em; }
+  .rg-modal { position: fixed; inset: 0; z-index: 800; background: rgba(15, 23, 42, 0.5); display: flex; align-items: center; justify-content: center; padding: 1rem; }
+  .rg-modal[hidden] { display: none; }
+  .rg-dialog { background: #fff; border-radius: 16px; width: min(620px, 100%); max-height: calc(100vh - 2rem); display: flex; flex-direction: column; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); }
+  .rg-dialog-head { display: flex; justify-content: space-between; align-items: center; padding: 0.9rem 1.1rem; border-bottom: 1px solid var(--border, #e2e8f0); }
+  .rg-dialog-head h2 { margin: 0; font-size: 1.15rem; }
+  .rg-x { border: 0; background: transparent; font-size: 1.2rem; cursor: pointer; }
+  .rg-dialog-body { padding: 1rem 1.1rem; overflow: auto; }
+</style>
+
+<script>
+  (() => {
+    const AREAS = <%- JSON.stringify(areas) %>;
+    const PIECE = <%- JSON.stringify(pieceLabels) %>;
+    const SOURCES = <%- JSON.stringify(sourceLabels) %>;
+    const CAN = <%- JSON.stringify(can) %>;
+    const BASE = '/produccion/registro';
+    const out = document.querySelector('[data-out]');
+    const form = document.querySelector('[data-filters]');
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fmt = (n, d = 2) => Number(n || 0).toLocaleString('es-EC', { maximumFractionDigits: d });
+    const kg = (n) => Number(n || 0).toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const area = (k) => AREAS.find((a) => a.key === k) || { label: k, color: '#334155' };
+    const shortDate = (d) => d ? d.split('-').reverse().slice(0, 2).join('/') : '—';
+    const time = (iso) => new Date(iso).toLocaleString('es-EC', { timeZone: 'America/Guayaquil', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const pctClass = (p) => (p == null ? '' : p > 100 ? 'over' : p < 95 ? 'low' : '');
+    let view = localStorage.getItem('recordsDoneView') || 'day';
+    let data = null;
+
+    const query = () => {
+      const q = new URLSearchParams();
+      new FormData(form).forEach((v, k) => { if (v !== '') q.set(k, v); });
+      return q;
+    };
+    function syncExport() { document.querySelector('[data-export]').href = `${BASE}/realizada/exportar?${query()}`; }
+
+    function cards(s) {
+      return `<div class="rd-cards">
+        <div class="rd-card" style="--c:#0f172a"><div class="v">${fmt(s.kg)} kg</div><div class="l">Producido (neto)</div><div class="s">${s.additional ? `${s.additional} ${s.additional === 1 ? 'adicional' : 'adicionales'} · ` : ''}${s.voided ? `${s.voided} ${s.voided === 1 ? 'anulada' : 'anuladas'}` : 'sin anuladas en la vista'}</div></div>
+        <div class="rd-card" style="--c:${area('extrusion').color}"><div class="v">${s.byArea.extrusion.pieces}</div><div class="l">Rollos de extrusión</div><div class="s">${fmt(s.byArea.extrusion.kg)} kg</div></div>
+        <div class="rd-card" style="--c:${area('impresion').color}"><div class="v">${s.byArea.impresion.pieces}</div><div class="l">Rollos impresos</div><div class="s">${fmt(s.byArea.impresion.kg)} kg</div></div>
+        <div class="rd-card" style="--c:${area('sellado').color}"><div class="v">${s.bundles}</div><div class="l">Bultos sellados</div><div class="s">${fmt(s.millar, 3)} millar · ${fmt(s.byArea.sellado.kg)} kg</div></div>
+        <div class="rd-card" style="--c:#16a34a"><div class="v"><span class="rd-pct ${pctClass(s.pctKg)}">${s.pctKg != null ? fmt(s.pctKg, 1) + ' %' : '—'}</span></div><div class="l">Cumplimiento en kg vs. turnos</div><div class="s">Planificado ${fmt(s.plannedKg)} kg${s.pctMillar != null ? ` · Sellado ${fmt(s.pctMillar, 1)} % de ${fmt(s.plannedMillar, 3)} millar` : ''}</div></div>
+      </div>`;
+    }
+
+    function chart(rows) {
+      const days = {};
+      rows.forEach((r) => {
+        const d = days[r.day] ||= { extrusion: 0, impresion: 0, sellado: 0 };
+        AREAS.forEach((a) => { d[a.key] += r[a.key].kg; });
+      });
+      const list = Object.entries(days).sort(([a], [b]) => (a < b ? -1 : 1));
+      if (!list.length) return '';
+      const max = Math.max(...list.map(([, d]) => d.extrusion + d.impresion + d.sellado), 1);
+      return `<div class="rd-chart" role="img" aria-label="Kg producidos por día y área">${list.map(([day, d]) => {
+        const total = d.extrusion + d.impresion + d.sellado;
+        return `<div class="rd-col" title="${esc(shortDate(day))}: ${AREAS.map((a) => `${a.label} ${fmt(d[a.key])} kg`).join(' · ')}">
+          <span class="val">${fmt(total, 0)}</span>
+          <div class="rd-stack" style="height:${(total / max) * 85}%">${AREAS.map((a) => `<span style="background:${a.color};height:${total ? (d[a.key] / total) * 100 : 0}%"></span>`).join('')}</div>
+        </div>`;
+      }).join('')}</div>
+      <div class="rd-xlabels">${list.map(([day]) => `<span>${esc(shortDate(day))}</span>`).join('')}</div>
+      <div class="rd-legend">${AREAS.map((a) => `<span><i style="--c:${a.color}"></i>${esc(a.label)} (kg)</span>`).join('')}</div>`;
+    }
+
+    function dayTable(rows) {
+      if (!rows.length) return '<p class="muted">Sin registros en el rango.</p>';
+      return `<div style="overflow-x:auto"><table class="rd-table">
+        <thead><tr><th>Día</th><th>Turno</th>${AREAS.map((a) => `<th class="num" style="color:${a.color}">${esc(a.label)}</th>`).join('')}<th class="num">Total kg</th></tr></thead>
+        <tbody>${rows.map((r) => `<tr><td>${esc(shortDate(r.day))}</td><td>${esc(r.shift_name)} (${esc(r.shift)})</td>
+          <td class="num">${r.extrusion.pieces ? `${fmt(r.extrusion.kg)} kg · ${r.extrusion.pieces} rollos` : '—'}</td>
+          <td class="num">${r.impresion.pieces ? `${fmt(r.impresion.kg)} kg · ${r.impresion.pieces} rollos` : '—'}</td>
+          <td class="num">${r.sellado.pieces ? `${r.sellado.pieces} bultos · ${fmt((r.sellado.units || 0) / 1000, 3)} millar` : '—'}</td>
+          <td class="num"><strong>${fmt(r.extrusion.kg + r.impresion.kg + r.sellado.kg)}</strong></td></tr>`).join('')}</tbody></table></div>`;
+    }
+
+    function machineTable(rows) {
+      if (!rows.length) return '<p class="muted">Sin registros en el rango.</p>';
+      return `<div style="overflow-x:auto"><table class="rd-table">
+        <thead><tr><th>Máquina</th><th>Área</th><th class="num">Piezas</th><th class="num">Kg neto</th><th class="num">Fundas</th><th class="num">Turnos</th><th class="num">Promedio kg/turno</th></tr></thead>
+        <tbody>${rows.map((m) => `<tr><td><strong>${esc(m.machine)}</strong></td><td>${esc(area(m.process).label)}</td><td class="num">${m.pieces}</td><td class="num">${fmt(m.kg)}</td>
+          <td class="num">${m.units ? fmt(m.units, 0) : '—'}</td><td class="num">${m.shifts}</td><td class="num">${fmt(m.perShift)}</td></tr>`).join('')}</tbody></table></div>`;
+    }
+
+    function orderTable(rows) {
+      if (!rows.length) return '<p class="muted">Sin registros en el rango.</p>';
+      const goalText = (o) => o.process === 'extrusion' ? `${fmt(o.goal)} kg` : `${o.goal || '—'} ${o.unit}`;
+      return `<div style="overflow-x:auto"><table class="rd-table">
+        <thead><tr><th>Orden</th><th>Cliente / producto</th><th class="num">En el rango</th><th class="num">Meta</th><th class="num">Total registrado</th><th class="num">%</th><th>Primera / última pieza</th></tr></thead>
+        <tbody>${rows.map((o) => `<tr>
+          <td>${CAN.open ? `<a href="/produccion/ordenes/${o.id}#registros"><strong>${esc(o.code)}</strong></a>` : `<strong>${esc(o.code)}</strong>`}<br><span class="muted" style="font-size:0.8rem">${esc(area(o.process).label)}</span></td>
+          <td>${esc(o.client)}<br><span class="muted" style="font-size:0.82rem">${esc(o.product)}</span></td>
+          <td class="num">${o.pieces} pzas · ${fmt(o.kg)} kg${o.units ? `<br>${fmt(o.units, 0)} fundas` : ''}</td>
+          <td class="num">${goalText(o)}</td>
+          <td class="num">${esc(o.label || '')}</td>
+          <td class="num"><span class="rd-pct ${pctClass(o.pct)}">${o.pct != null ? fmt(o.pct, 1) + ' %' : '—'}</span></td>
+          <td style="font-size:0.82rem">${time(o.first)}<br>${time(o.last)}</td></tr>`).join('')}</tbody></table></div>`;
+    }
+
+    function pieceTable(rows, total) {
+      if (!rows.length) return '<p class="muted">Sin piezas en el rango.</p>';
+      return `${total > rows.length ? `<p class="muted">Se muestran ${rows.length} de ${total} piezas; exporta para ver todas.</p>` : ''}
+        <div style="overflow-x:auto"><table class="rd-table">
+        <thead><tr><th>Código</th><th>Fecha</th><th>Orden</th><th>Máquina</th><th>Turno</th><th>Operador</th><th class="num">Bruto</th><th class="num">Tara</th><th class="num">Neto</th><th class="num">Fundas</th><th>Origen</th><th></th></tr></thead>
+        <tbody>${rows.map((p) => `<tr class="${p.status === 'anulado' ? 'void' : ''}">
+          <td><strong>${esc(p.code)}</strong>${p.is_additional ? '<span class="rd-tag">ADICIONAL</span>' : ''}${p.status === 'anulado' ? `<span class="rd-tag void" title="${esc(p.void_reason || '')}">ANULADO</span>` : ''}<br><span class="muted" style="font-size:0.78rem">${esc(PIECE[p.piece_type])} ${p.sequence}</span></td>
+          <td style="font-size:0.82rem">${time(p.created_at)}</td>
+          <td>${esc(p.order_code)}<br><span class="muted" style="font-size:0.78rem">${esc(p.client)}</span></td>
+          <td>${esc(p.machine || '—')}</td><td>${esc(p.shift || '—')}</td><td>${esc(p.operator || '—')}</td>
+          <td class="num">${kg(p.gross_kg)}</td><td class="num">${p.tare_applied ? kg(p.tare_kg) : '—'}</td><td class="num"><strong>${kg(p.net_kg)}</strong></td>
+          <td class="num">${p.units ? fmt(p.units, 0) : '—'}</td>
+          <td style="font-size:0.8rem">${esc(p.source_code || p.bundle_sources || '')}${p.source === 'manual' ? ' <span class="rd-tag">MANUAL</span>' : ''}</td>
+          <td class="keep" style="white-space:nowrap"><button type="button" class="rd-tool" data-trace="${p.id}" title="Trazabilidad">🔗</button>
+            ${p.status === 'valido' ? `<a class="rd-tool" href="${BASE}/etiqueta/${p.id}" target="_blank" rel="noopener" title="Reimprimir etiqueta">🖨</a>` : ''}</td>
+        </tr>`).join('')}</tbody></table></div>`;
+    }
+
+    function render() {
+      const s = data.summary;
+      const views = [['day', 'Por día y turno'], ['machine', 'Por máquina'], ['order', 'Por orden'], ['pieces', 'Detalle de piezas']];
+      const body = view === 'day' ? `${chart(data.dayShift)}<div style="margin-top:0.9rem">${dayTable(data.dayShift)}</div>`
+        : view === 'machine' ? machineTable(data.machines)
+          : view === 'order' ? orderTable(data.orders) : pieceTable(data.pieces, data.total);
+      out.innerHTML = `${cards(s)}
+        <section class="card rd-section">
+          <div class="rd-views">${views.map(([k, l]) => `<button type="button" class="rd-view ${k === view ? 'active' : ''}" data-view="${k}">${l}</button>`).join('')}</div>
+          ${body}
+        </section>`;
+    }
+
+    async function load() {
+      syncExport();
+      const q = query();
+      try { history.replaceState(null, '', `${location.pathname}?${q}`); } catch (e) { /* sin historial */ }
+      out.innerHTML = '<p class="muted">Cargando…</p>';
+      try {
+        const response = await fetch(`${BASE}/realizada/datos?${q}`, { headers: { accept: 'application/json' } });
+        data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'No se pudo cargar');
+        render();
+      } catch (e) { out.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+    }
+
+    // ---- Trazabilidad ----
+    const modal = document.querySelector('[data-modal]');
+    const mBody = modal.querySelector('[data-modal-body]');
+    modal.addEventListener('click', (e) => { if (e.target === modal || e.target.closest('[data-modal-close]')) modal.hidden = true; });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') modal.hidden = true; });
+    async function trace(params) {
+      modal.hidden = false;
+      mBody.innerHTML = '<p class="muted">Cargando…</p>';
+      try {
+        const response = await fetch(`${BASE}/traza?${params}`, { headers: { accept: 'application/json' } });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'No se encontró la pieza');
+        const steps = { extrusion: '1 · Extrusión', impresion: '2 · Impresión', sellado: '3 · Sellado' };
+        mBody.innerHTML = `<p class="muted" style="margin-top:0">Camino completo de la pieza: rollo de extrusión → rollo impreso → bultos.</p>
+          <ul class="rd-trace">${result.chain.map((p) => `<li class="${p.base ? 'base' : ''}" style="--c:${area(p.process).color}">
+            <div class="step">${steps[p.process] || ''}${p.base ? ' · pieza consultada' : ''}</div>
+            <strong>${esc(p.code)}</strong> · ${esc(PIECE[p.piece_type])} ${p.sequence} de ${esc(p.order_code)}${p.status === 'anulado' ? ' <span class="rd-tag void">ANULADO</span>' : ''}${p.is_additional ? ' <span class="rd-tag">ADICIONAL</span>' : ''}
+            <div style="font-size:0.85rem">${kg(p.net_kg)} kg neto${p.units ? ` · ${fmt(p.units, 0)} fundas` : ''} · ${esc(p.machine || '—')} · Turno ${esc(p.shift || '—')} · ${esc(p.operator || 'sin operador')} · ${time(p.created_at)}</div>
+            ${p.source_code || p.bundle_sources ? `<div class="muted" style="font-size:0.8rem">Origen: ${esc(p.source_code || p.bundle_sources)}</div>` : ''}
+          </li>`).join('')}</ul>`;
+      } catch (e) { mBody.innerHTML = `<p>${esc(e.message)}</p>`; }
+    }
+
+    out.addEventListener('click', (e) => {
+      const v = e.target.closest('[data-view]');
+      if (v) { view = v.dataset.view; localStorage.setItem('recordsDoneView', view); render(); return; }
+      const t = e.target.closest('[data-trace]');
+      if (t) trace(`id=${t.dataset.trace}`);
+    });
+    form.addEventListener('submit', (e) => { e.preventDefault(); load(); });
+    form.addEventListener('change', syncExport);
+
+    const piece = new URLSearchParams(location.search).get('pieza');
+    if (piece) { view = 'pieces'; trace(`codigo=${encodeURIComponent(piece)}`); }
+    load();
+  })();
+</script>
+
+<%- include('../partials/footer') %>

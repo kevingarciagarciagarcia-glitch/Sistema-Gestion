@@ -15,6 +15,7 @@ import {
   assignToSlot, autoStartSlots, closeSlot, dateText, distributeMachine, getParams, getShifts, moveAllocation, orderQuantities,
   removeAllocation, reopenSlot, reorderSlot, setCrew, startSlot
 } from '../production/shiftStore.js';
+import { recordedBySlots } from '../production/recordStore.js';
 
 const router = Router();
 router.use(express.json({ limit: '50kb' }));
@@ -56,6 +57,7 @@ async function gridData({ from, days, machineIds, nowMs = Date.now() }) {
   const allocs = slots.length ? await db.prepare(`
     SELECT * FROM shift_allocations WHERE shift_slot_id = ANY(?) ORDER BY shift_slot_id, sequence
   `).all(slots.map((s) => s.id)) : [];
+  const recorded = await recordedBySlots(db, slots.map((s) => s.id));
   const queueRows = ids.length ? await db.prepare(`
     SELECT machine_id, production_order_id, queue_position FROM machine_assignments WHERE machine_id = ANY(?) ORDER BY machine_id, queue_position
   `).all(ids) : [];
@@ -120,6 +122,8 @@ async function gridData({ from, days, machineIds, nowMs = Date.now() }) {
             id: a.id, production_order_id: a.production_order_id, sequence: a.sequence, code: card.code, product: card.product,
             client: card.client, order: card.order, qty: Number(a.planned_qty), unit: a.unit, minutes: a.planned_minutes,
             manual: a.minutes_manual, produced: a.produced_qty === null ? null : Number(a.produced_qty),
+            recorded: recorded[`${a.shift_slot_id}|${a.production_order_id}`]?.qty ?? null,
+            recorded_pieces: recorded[`${a.shift_slot_id}|${a.production_order_id}`]?.pieces ?? 0,
             status: quantities[a.production_order_id]?.status,
             cont_prev: starts.some((x) => x < start), cont_next: starts.some((x) => x > start)
           };
@@ -171,7 +175,8 @@ router.get('/', canView, asyncHandler(async (req, res) => {
     canSeeMachineBoard: hasPermission(req.user, 'planificar_produccion', 'consultar'),
     canSeeMachines: hasPermission(req.user, 'maquinas', 'consultar'),
     canConfigure: hasPermission(req.user, 'config_produccion', 'consultar'),
-    canOpenOrders: hasPermission(req.user, 'ordenes_produccion', 'consultar')
+    canOpenOrders: hasPermission(req.user, 'ordenes_produccion', 'consultar'),
+    canRecord: hasPermission(req.user, 'registrar_produccion', 'consultar')
   });
 }));
 
