@@ -12,8 +12,8 @@ import { nextShiftsByOrder } from '../production/shiftStore.js';
 import { progressByOrders } from '../production/recordStore.js';
 import { progressLabel } from '../production/records.js';
 import {
-  DispatchError, ORDER_SUMMARY_SELECT, completeActive, machineHeader, orderCard, removeOrder, reassignOrder,
-  reorderQueue, scheduleOrders, setOperationalStatus
+  DispatchError, ORDER_SUMMARY_SELECT, autoStopMachines, completeActive, machineHeader, orderCard, orderGates, removeOrder,
+  reassignOrder, reorderQueue, scheduleOrders, setOperationalStatus, unlockPct
 } from '../production/dispatchStore.js';
 
 const router = Router();
@@ -23,6 +23,7 @@ const PROCESS_LABELS = { extrusion: 'Extrusión', impresion: 'Impresión', sella
 
 // Máquinas con su OP activa (dentro) y su cola (debajo). ids vacío = todas.
 async function boardData(ids) {
+  await autoStopMachines(db);
   const machines = await db.prepare(`
     SELECT * FROM machines WHERE (?::int[] IS NULL OR id = ANY(?::int[])) ORDER BY type, number
   `).all(ids.length ? ids : null, ids.length ? ids : null);
@@ -34,6 +35,7 @@ async function boardData(ids) {
   `).all(machineIds) : [];
   const shiftsByOrder = await nextShiftsByOrder(db, rows.map((r) => r.production_order_id));
   const progress = await progressByOrders(db, rows.filter((r) => r.queue_position === 0).map((r) => r.production_order_id));
+  const gates = await orderGates(db, rows.filter((r) => r.queue_position > 0).map((r) => r.production_order_id));
   const typeOrder = Object.fromEntries(MACHINE_TYPES.map((t, i) => [t.key, i]));
   return machines
     .sort((a, b) => (typeOrder[a.type] ?? 99) - (typeOrder[b.type] ?? 99) || a.number - b.number)
@@ -42,7 +44,8 @@ async function boardData(ids) {
         const p = progress[r.production_order_id];
         return {
           ...orderCard(r), next_shift: shiftsByOrder[r.production_order_id] || null,
-          record: p ? { label: progressLabel(r.process, p), pct: p.pct } : null
+          record: p ? { label: progressLabel(r.process, p), pct: p.pct } : null,
+          locked: gates[r.production_order_id]?.enabled === false ? gates[r.production_order_id].reason : null
         };
       });
       return { ...machineHeader(m), active_order: mine.find((o) => o.position === 0) || null, queue: mine.filter((o) => o.position > 0) };
@@ -64,6 +67,7 @@ router.get('/', requirePermission('planificar_produccion', 'consultar'), asyncHa
     operationalStatuses: OPERATIONAL_STATUSES,
     processLabels: PROCESS_LABELS,
     statusLabels: STATUS_LABELS,
+    unlockPct: await unlockPct(db),
     canModify: hasPermission(req.user, 'planificar_produccion', 'modificar'),
     canSeeShifts: hasPermission(req.user, 'planificar_turnos', 'consultar'),
     canRecord: hasPermission(req.user, 'registrar_produccion', 'consultar'),
@@ -89,7 +93,14 @@ router.get('/maquinas/:id/pendientes', requirePermission('planificar_produccion'
       AND NOT EXISTS (SELECT 1 FROM machine_assignments ma WHERE ma.production_order_id = po.id)
     ORDER BY so.delivery_date NULLS LAST, po.id
   `).all(process);
-  res.json({ machine: machineHeader(machine), orders: rows.map(orderCard) });
+  // Las OP apagadas se pueden programar (quedan en cola); van al final con el motivo.
+  const gates = await orderGates(db, rows.map((r) => r.production_order_id));
+  const orders = rows.map((r) => {
+    const g = gates[r.production_order_id];
+    return { ...orderCard(r), locked: g?.enabled === false ? g.reason : null };
+  });
+  orders.sort((a, b) => Number(Boolean(a.locked)) - Number(Boolean(b.locked)));
+  res.json({ machine: machineHeader(machine), orders });
 }));
 
 // Ejecuta una operación del tablero en una transacción y responde JSON.
@@ -107,7 +118,9 @@ function action(handler) {
       throw error;
     }
     if (result?.log) await logActivity(req, result.log);
-    res.json({ ok: true, message: result?.message || null });
+    // Avisos de la transacción: OP apagadas que se saltaron, OP que se habilitaron, etc.
+    const message = [result?.message, ...(tx.notices || [])].filter(Boolean).join(' ') || null;
+    res.json({ ok: true, message, notices: tx.notices || [] });
   });
 }
 
@@ -123,13 +136,13 @@ const canModify = requirePermission('planificar_produccion', 'modificar');
 
 router.post('/maquinas/:id/programar', canModify, action(async (tx, req) => {
   const ids = cleanIds(req.body.ids);
-  const { machine, entered } = await scheduleOrders(tx, Number(req.params.id), ids, req.user.id);
+  const { machine, entered, prepared, locked } = await scheduleOrders(tx, Number(req.params.id), ids, req.user.id);
   const codes = [];
   for (const id of ids) codes.push(await codeOf(tx, id));
   const label = machineLabel(machine);
   return {
     log: `Programó en ${label}: ${codes.join(', ')}`,
-    message: `${ids.length === 1 ? 'Se programó 1 orden' : `Se programaron ${ids.length} órdenes`} en ${label}${entered ? `; ${await codeOf(tx, entered)} entró a la máquina` : ''}.`
+    message: `${ids.length === 1 ? 'Se programó 1 orden' : `Se programaron ${ids.length} órdenes`} en ${label}${entered ? `; ${await codeOf(tx, entered)} entró a la máquina` : ''}.${prepared ? ` ${label} pasó a «En preparación»: pulsa «Iniciar producción» cuando esté lista.` : ''}${locked.length ? ` 🔒 En cola sin subir a producción hasta habilitarse: ${locked.map((l) => `${l.code} (${l.reason})`).join('; ')}.` : ''}`
   };
 }));
 
@@ -172,8 +185,9 @@ router.post('/maquinas/:id/estado', canModify, action(async (tx, req) => {
   if (!OPERATIONAL_KEYS.includes(status)) throw new DispatchError('Estado de máquina no válido');
   const { machine, entered } = await setOperationalStatus(tx, Number(req.params.id), status);
   const label = OPERATIONAL_STATUSES.find((s) => s.key === status).label;
+  const start = req.body.iniciar && status === 'en_marcha';
   return {
-    log: `Cambió ${machineLabel(machine)} a «${label}»`,
+    log: start ? `Inició producción en ${machineLabel(machine)}` : `Cambió ${machineLabel(machine)} a «${label}»`,
     message: `${machineLabel(machine)}: ${label}.${entered ? ` Entró ${await codeOf(tx, entered)}.` : ''}`
   };
 }));

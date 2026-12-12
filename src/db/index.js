@@ -922,6 +922,23 @@ async function initSchema() {
     );
   `);
 
+  // Reconfiguración (.claude/Reconfiguracion.md): fecha del último cambio de estado de la máquina
+  // (regla del lunes 07:00), motivo de la detención y % de la extrusión que habilita la OP siguiente.
+  // Las máquinas que ya existían conservan su estado; las nuevas empiezan detenidas «sin órdenes».
+  await exec(`
+    ALTER TABLE machines ADD COLUMN IF NOT EXISTS status_changed_at TIMESTAMPTZ;
+    ALTER TABLE machines ADD COLUMN IF NOT EXISTS stop_reason TEXT
+      CHECK (stop_reason IN ('sin_ordenes', 'inicio_semana', 'manual'));
+    UPDATE machines SET status_changed_at = now(),
+      stop_reason = CASE WHEN operational_status = 'detenida' THEN 'manual' END
+      WHERE status_changed_at IS NULL;
+    ALTER TABLE machines ALTER COLUMN status_changed_at SET DEFAULT now();
+    ALTER TABLE machines ALTER COLUMN operational_status SET DEFAULT 'detenida';
+    ALTER TABLE machines ALTER COLUMN stop_reason SET DEFAULT 'sin_ordenes';
+    ALTER TABLE production_settings ADD COLUMN IF NOT EXISTS sequence_unlock_pct NUMERIC(5,2) NOT NULL DEFAULT 50
+      CHECK (sequence_unlock_pct > 0 AND sequence_unlock_pct <= 100);
+  `);
+
   // Cliente y número de orden de pedido asociados a una hoja de movimiento.
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS client_name TEXT');
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS order_number TEXT');

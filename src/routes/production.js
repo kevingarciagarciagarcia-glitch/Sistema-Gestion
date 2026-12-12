@@ -26,7 +26,7 @@ import {
 } from '../production/settings.js';
 import { INVENTORY_MESSAGE, isInventoryItem, itemProgress, orderProgress } from '../production/progress.js';
 import { STATUSES, STATUS_LABELS, allowedManualStatuses, hasStarted, machineSlotLabel } from '../production/dispatch.js';
-import { applyManualStatus, detachItemOrders, slotsByOrder } from '../production/dispatchStore.js';
+import { applyManualStatus, detachItemOrders, orderGates, slotsByOrder } from '../production/dispatchStore.js';
 import { getParams, getShifts, nextShiftsByOrder, shiftsOfOrder } from '../production/shiftStore.js';
 import { DEFAULT_PARAMS, WEEKDAYS, crossesMidnight, formatQty, shiftOverlaps } from '../production/shiftPlan.js';
 import { MACHINE_TYPES } from '../production/machineSpecs.js';
@@ -937,6 +937,8 @@ router.get('/ordenes/:id', requirePermission('ordenes_produccion', 'consultar'),
   const orderShifts = await shiftsOfOrder(db, order.production_id);
   const orderRecords = await recordsOf(db, order.production_id);
   const recordProgress = (await progressByOrders(db, [order.production_id]))[order.production_id] || null;
+  // OP apagada: su proceso anterior todavía no termina (ni llega al % configurado).
+  const gate = ['pendiente', 'planificado'].includes(order.status) ? (await orderGates(db, [order.production_id]))[order.production_id] : null;
   res.render('production/form', {
     orderShifts,
     orderRecords,
@@ -955,6 +957,7 @@ router.get('/ordenes/:id', requirePermission('ordenes_produccion', 'consultar'),
     materials: MATERIALS,
     statuses: allowedManualStatuses(order.status, slot ? slot.position : null),
     machineSlot: slot ? machineSlotLabel(slot.machine, slot.position) : null,
+    lockedReason: gate?.enabled === false ? gate.reason : null,
     statusLabels: STATUS_LABELS,
     sackTypes: order.process === 'sellado' ? await allowedSackTypes(order.sack_type) : [],
     canModify: req.user.profile?.is_fixed || req.user.permissions?.has('ordenes_produccion:modificar')
@@ -1125,6 +1128,7 @@ router.get('/configuracion', requirePermission('config_produccion', 'consultar')
     tareAreas: RECORD_AREAS,
     canEditTares: hasPermission(req.user, 'taras', 'modificar'),
     updatedAt: settings.updated_at,
+    unlockPct: Number(settings.sequence_unlock_pct ?? 50),
     canModify: res.locals.hasPermission('config_produccion', 'modificar')
   });
 }));
@@ -1161,6 +1165,17 @@ router.post('/configuracion/codigos', requirePermission('config_produccion', 'mo
 
   await logActivity(req, 'Actualizó los códigos de las órdenes de producción');
   res.redirect(`${back}?ok=${encodeURIComponent('Códigos de órdenes guardados.')}`);
+}));
+
+// Planificar producción: % de los kg de la Extrusión que habilita la OP siguiente (Impresión o Sellado).
+router.post('/configuracion/secuencia', requirePermission('config_produccion', 'modificar'), asyncHandler(async (req, res) => {
+  const back = '/produccion/configuracion';
+  const pct = Number(String(req.body.sequence_unlock_pct ?? '').replace(',', '.'));
+  if (!Number.isFinite(pct) || pct <= 0 || pct > 100) return errorRedirect(res, back, 'El porcentaje debe ser mayor que 0 y hasta 100.');
+  const value = Math.round(pct * 100) / 100;
+  await db.prepare('UPDATE production_settings SET sequence_unlock_pct = ? WHERE id = 1').run(value);
+  await logActivity(req, `Cambió a ${value} % el avance de la extrusión que habilita el proceso siguiente`);
+  res.redirect(`${back}?ok=${encodeURIComponent(`Se habilita el proceso siguiente desde el ${value} % de la extrusión.`)}`);
 }));
 
 router.post('/configuracion/sacos', requirePermission('config_produccion', 'modificar'), asyncHandler(async (req, res) => {

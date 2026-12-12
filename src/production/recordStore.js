@@ -3,7 +3,8 @@
 
 import { machineCode } from './machineSpecs.js';
 import { AREA_LABELS, worksInArea } from '../jobPositions.js';
-import { DispatchError, completeActive, lockMachine } from './dispatchStore.js';
+import { DispatchError, completeActive, lockMachine, promoteFollowers } from './dispatchStore.js';
+import { needsWeeklyStop } from './dispatch.js';
 import { autoStartSlots, dateText, getShifts } from './shiftStore.js';
 import { currentOccurrence, slotShortLabel } from './shiftPlan.js';
 import { areaByMachineType, areaOf, netWeight, orderProgress, pieceCode, round2 } from './records.js';
@@ -340,6 +341,7 @@ export async function registerPiece(tx, machineId, input, userId, nowMs = Date.n
   const machine = await lockMachine(tx, machineId);
   const area = areaByMachineType(machine.type);
   if (!area) fail('Este tipo de máquina no registra producción.');
+  assertRunning(machine, nowMs);
   const active = await activeOrderOf(tx, machine.id);
   if (!active) fail(`${machineCode(machine.type, machine.number)} no tiene una orden en marcha.`);
   await lockOrder(tx, active.production_order_id);
@@ -348,7 +350,20 @@ export async function registerPiece(tx, machineId, input, userId, nowMs = Date.n
   const { record, slot } = await createRecord(tx, { info, machine, input, userId, nowMs });
   const result = await finishIfReached(tx, machine, info.id, slot, userId);
   const followers = result.finished ? await finishPrintFollowers(tx, info.id, userId, nowMs) : [];
+  // La extrusión que llega al % configurado habilita su OP siguiente (si espera en una máquina libre, entra).
+  if (!result.finished && info.process === 'extrusion') await promoteFollowers(tx, info.id);
   return { machine, info, record, ...result, followers };
+}
+
+// Solo se registra con la máquina «En marcha» (Reconfiguracion.md, pendiente 2).
+function assertRunning(machine, nowMs) {
+  const label = machineCode(machine.type, machine.number);
+  if (machine.operational_status === 'en_marcha' && needsWeeklyStop(machine.operational_status, machine.status_changed_at, nowMs)) {
+    fail(`${label} se detuvo por inicio de semana: en Planificar producción pulsa «Iniciar producción» primero.`);
+  }
+  if (machine.operational_status === 'en_preparacion') fail(`${label} está en preparación: inicia la producción primero (Planificar producción › «Iniciar producción»).`);
+  if (machine.operational_status === 'detenida') fail(`${label} está detenida: no se puede registrar producción.`);
+  if (machine.operational_status === 'mantenimiento') fail(`${label} está en mantenimiento: no se puede registrar producción.`);
 }
 
 // Al terminar una extrusión, la impresión del mismo ítem que ya imprimió todos sus rollos también termina.
@@ -515,6 +530,12 @@ async function reopenOrder(tx, machine, productionOrderId) {
   `).run(machine.id, productionOrderId);
   await tx.prepare(`UPDATE production_orders SET status = 'en_proceso' WHERE id = ?`).run(productionOrderId);
   await tx.prepare('DELETE FROM machine_order_history WHERE id = ?').run(last.id);
+  // Si la máquina se detuvo sola al quedar sin órdenes, vuelve a «En marcha» con la orden reabierta.
+  if (machine.operational_status === 'detenida' && machine.stop_reason === 'sin_ordenes') {
+    await tx.prepare(`
+      UPDATE machines SET operational_status = 'en_marcha', stop_reason = NULL, status_changed_at = now(), updated_at = now() WHERE id = ?
+    `).run(machine.id);
+  }
   return { reopened: true, blocked: null };
 }
 

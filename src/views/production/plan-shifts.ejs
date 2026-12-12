@@ -169,6 +169,12 @@
   .ps-tray-item { border: 1px dashed #cbd5e1; border-radius: 8px; padding: 0.3rem 0.45rem; background: #fffbeb; }
   .ps-tray-item b { font-weight: 800; }
   .ps-warn { color: #b45309; font-size: 0.72rem; font-weight: 700; }
+  /* Estados de la máquina: detenida / mantenimiento en gris; en preparación resaltada (Reconfiguracion.md) */
+  .ps-mcol.ps-off .ps-mhead { background: linear-gradient(90deg, #e2e8f0, #f8fafc 85%); border-left-color: #94a3b8; }
+  .ps-mcol.ps-off .ps-code { background: #94a3b8; }
+  .ps-mcol.ps-prep .ps-mhead { border-left-style: dashed; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--mc) 45%, transparent); }
+  .ps-lock { color: #475569; font-size: 0.72rem; font-weight: 700; }
+  .ps-tray-item.ps-locked, .ps-table tr.ps-locked td { background: #f1f5f9; color: #64748b; }
 
   .ps-overlay { position: fixed; inset: 0; z-index: 150; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(3px); }
   .ps-overlay[hidden] { display: none; }
@@ -374,16 +380,16 @@
       }
       const body = shown.map((m) => `
         <tr data-row="${m.id}">
-          <th class="ps-mcol" style="--mc:${m.color};--ms:${m.soft}"><div class="ps-mhead">
+          <th class="ps-mcol ${['detenida', 'mantenimiento'].includes(m.operational_status) ? 'ps-off' : ''} ${m.operational_status === 'en_preparacion' ? 'ps-prep' : ''}" style="--mc:${m.color};--ms:${m.soft}"><div class="ps-mhead">
             <span class="ps-code">${esc(m.code)}</span>
             <span class="ps-mname">${esc(m.name || m.typeLabel)}</span>
             <span class="muted" style="font-size:0.75rem">${esc(m.area)}</span>
-            <span class="ps-opstatus" style="--oc:${op(m.operational_status).color}">● ${esc(op(m.operational_status).label)}</span>
+            <span class="ps-opstatus" style="--oc:${op(m.operational_status).color}">● ${esc(m.status_badge || op(m.operational_status).label)}</span>
             ${m.process ? '' : '<span class="ps-warn">No hay órdenes de este proceso</span>'}
           </div></th>
           ${cols.map((c) => cellHtml(m, c)).join('')}
           <td style="--mc:${m.color};--ms:${m.soft}"><div class="ps-tray">${m.unscheduled.length
-            ? m.unscheduled.map((u) => `<div class="ps-tray-item"><b>${esc(u.code)}</b>${u.position === 0 ? ' <span class="muted">(en máquina)</span>' : ` <span class="muted">#${u.position}</span>`}<br>${qtyText(u.remaining, u.unit)} de ${qtyText(u.total, u.unit)}${u.missing ? `<br><span class="ps-warn">⚠ ${esc(u.missing)}</span>` : ''}</div>`).join('')
+            ? m.unscheduled.map((u) => `<div class="ps-tray-item ${u.locked ? 'ps-locked' : ''}"><b>${u.locked ? '🔒 ' : ''}${esc(u.code)}</b>${u.position === 0 ? ' <span class="muted">(en máquina)</span>' : ` <span class="muted">#${u.position}</span>`}<br>${qtyText(u.remaining, u.unit)} de ${qtyText(u.total, u.unit)}${u.missing ? `<br><span class="ps-warn">⚠ ${esc(u.missing)}</span>` : ''}${u.locked ? `<br><span class="ps-lock">${esc(u.locked)}</span>` : ''}</div>`).join('')
             : '<span class="muted">Todo repartido</span>'}</div></td>
         </tr>`).join('');
       grid.innerHTML = `<thead>${head1}${head2}</thead><tbody>${body}</tbody>`;
@@ -542,9 +548,9 @@
         return;
       }
       const row = (o) => `
-        <tr data-po="${o.production_order_id}">
-          <td><input type="checkbox" data-pick aria-label="Asignar ${esc(o.code)}"></td>
-          <td><strong>${esc(o.code)}</strong>${o.inQueue ? ` <span class="muted">${o.position === 0 ? '(en máquina)' : '#' + o.position}</span>` : ''}<br><span class="muted">${esc(o.order)}</span></td>
+        <tr data-po="${o.production_order_id}" class="${o.locked ? 'ps-locked' : ''}">
+          <td>${o.locked ? '<span title="Apagada: no se puede asignar a un turno">🔒</span>' : `<input type="checkbox" data-pick aria-label="Asignar ${esc(o.code)}">`}</td>
+          <td><strong>${esc(o.code)}</strong>${o.inQueue ? ` <span class="muted">${o.position === 0 ? '(en máquina)' : '#' + o.position}</span>` : ''}<br><span class="muted">${esc(o.order)}</span>${o.locked ? `<br><span class="ps-lock">${esc(o.locked)}</span>` : ''}</td>
           <td>${esc(o.product)}<br><span class="muted">${esc(o.client)}</span></td>
           <td class="${o.delivery_date && o.delivery_date < TODAY ? 'ps-short' : ''}">${esc(o.delivery_date || '—')}</td>
           <td>${qtyText(o.remaining, o.unit)}</td>

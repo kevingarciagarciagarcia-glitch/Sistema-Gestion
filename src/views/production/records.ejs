@@ -62,6 +62,11 @@
   .rg-mbar { height: 5px; background: #e2e8f0; border-radius: 99px; margin-top: 0.35rem; overflow: hidden; }
   .rg-mbar span { display: block; height: 100%; background: var(--mc); }
   .rg-free { color: #94a3b8; font-style: italic; }
+  .rg-mcard.rg-off { filter: grayscale(0.85); opacity: 0.8; }
+  .rg-mstate { font-size: 0.72rem; font-weight: 700; color: #475569; background: #e2e8f0; border-radius: 999px; padding: 0.05rem 0.45rem; }
+  .rg-start { display: block; width: 100%; margin-top: 0.6rem; font-size: 1.1rem; font-weight: 800; padding: 0.7rem; background: #16a34a; border-color: #16a34a; }
+  .rg-start:hover { background: #15803d; border-color: #15803d; }
+  .rg-statenote { margin: 0.6rem 0; padding: 0.6rem 0.8rem; border-radius: 10px; background: #f1f5f9; border: 1px dashed #94a3b8; color: #334155; font-weight: 600; }
 
   .rg-detail { padding: 1rem 1.1rem; min-height: 300px; }
   .rg-dhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--border, #e2e8f0); padding-bottom: 0.7rem; margin-bottom: 0.8rem; }
@@ -204,8 +209,9 @@
     function machineCard(m) {
       const o = m.order;
       const pct = o && o.pct != null ? Math.min(100, o.pct) : 0;
-      return `<li><button type="button" class="rg-mcard ${m.id === selected ? 'active' : ''}" data-machine="${m.id}" style="--mc:${m.color};--ms:${m.soft}">
-        <div class="rg-mcard-top"><span class="rg-mcard-code">${esc(m.code)}</span>${o ? `<span class="rg-mcard-count">${o.pieces}${o.expected ? '/' + o.expected : ''}</span>` : ''}</div>
+      const off = m.operational_status !== 'en_marcha';
+      return `<li><button type="button" class="rg-mcard ${m.id === selected ? 'active' : ''} ${off ? 'rg-off' : ''}" data-machine="${m.id}" style="--mc:${m.color};--ms:${m.soft}">
+        <div class="rg-mcard-top"><span class="rg-mcard-code">${esc(m.code)}</span>${off ? `<span class="rg-mstate">${esc(m.status_badge)}</span>` : ''}${o ? `<span class="rg-mcard-count">${o.pieces}${o.expected ? '/' + o.expected : ''}</span>` : ''}</div>
         ${o ? `<div class="rg-mcard-line"><strong>${esc(o.code)}</strong> · ${esc(o.product)}</div><div class="rg-mbar"><span style="width:${pct}%"></span></div>`
           : '<div class="rg-mcard-line rg-free">Sin orden en marcha</div>'}
         ${m.shift ? `<div class="rg-mcard-line">🕒 ${esc(m.shift.label)}${m.shift.operator ? ' · ' + esc(m.shift.operator.name) : ''}</div>` : ''}
@@ -416,10 +422,17 @@
         detailEl.innerHTML = `${head}<p class="rg-free" style="font-size:1.05rem">Máquina libre: no hay una orden en marcha. Programa órdenes en Planificar producción.</p>${last}`;
         return;
       }
-      const canWeigh = CAN.add;
+      // Solo se registra con la máquina «En marcha».
+      const running = m.operational_status === 'en_marcha';
+      const canWeigh = CAN.add && running;
+      const preparing = m.operational_status === 'en_preparacion';
+      const stateNote = running ? '' : `<div class="rg-statenote">${esc(m.status_badge)} · ${preparing
+        ? 'Prepara la máquina para esta orden y pulsa «Iniciar producción» para registrar.'
+        : 'No se puede registrar producción con la máquina en este estado.'}
+        ${preparing && CAN.add ? '<button type="button" class="btn rg-start" data-start>▶ Iniciar producción</button>' : ''}</div>`;
       detailEl.style.setProperty('--mc', m.color);
       detailEl.style.setProperty('--ms', m.soft);
-      detailEl.innerHTML = `${head}${progressBox(o)}${notes(o)}${rollBox(o)}
+      detailEl.innerHTML = `${head}${stateNote}${progressBox(o)}${notes(o)}${rollBox(o)}
         ${canWeigh ? `<div class="rg-weigh" data-weigh>
           ${weighForm(o)}
           <div class="rg-weigh-actions">
@@ -605,10 +618,25 @@
       detail = saved;
     }
 
+    async function startProduction(btn) {
+      const ok = await window.appConfirm({
+        title: `¿Iniciar producción en ${detail.machine.code}?`,
+        message: `${detail.order ? detail.order.code + ' · ' : ''}La máquina pasa a «En marcha» y ya se puede registrar.`,
+        confirmText: '▶ Sí, iniciar', cancelText: 'Todavía no'
+      });
+      if (!ok) return;
+      btn.disabled = true;
+      try { toast((await post(`${BASE}/maquina/${detail.machine.id}/iniciar`, {})).message); }
+      catch (e) { toast(e.message, 'error'); btn.disabled = false; }
+      await loadMachines(false);
+      await loadDetail();
+    }
+
     detailEl.addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn || btn.disabled) return;
       const rec = (id) => detail.order.records.find((r) => r.id === Number(id));
+      if (btn.hasAttribute('data-start')) return startProduction(btn);
       if (btn.hasAttribute('data-register')) return register();
       if (btn.hasAttribute('data-mount')) return mount();
       if (btn.hasAttribute('data-manual')) { manual = !manual; btn.classList.toggle('rg-manual-on', manual); btn.textContent = manual ? '✍ Peso manual activado' : '✍ Ingresar peso manual'; detailEl.querySelector('#rg-gross')?.focus(); return; }

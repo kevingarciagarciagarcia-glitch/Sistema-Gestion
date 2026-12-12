@@ -7,7 +7,7 @@ import { logActivity } from '../activityLog.js';
 import { employeesWithAreas } from '../jobPositions.js';
 import { MACHINE_TYPES, machineCode } from '../production/machineSpecs.js';
 import { STATUS_LABELS } from '../production/dispatch.js';
-import { DispatchError, machineHeader } from '../production/dispatchStore.js';
+import { DispatchError, autoStopMachines, machineHeader, startProduction } from '../production/dispatchStore.js';
 import { dateText, getShifts } from '../production/shiftStore.js';
 import { addDays, isDate, plantToday } from '../production/shiftPlan.js';
 import {
@@ -72,6 +72,7 @@ router.get('/', canView, asyncHandler(async (req, res) => {
 // Máquinas del área con su orden en marcha y el avance.
 router.get('/datos', canView, asyncHandler(async (req, res) => {
   const area = areaOf(String(req.query.area || '')) || AREAS[0];
+  await autoStopMachines(db);
   const machines = await machinesOfArea(area.key);
   const ids = machines.map((m) => m.id);
   const active = ids.length ? await db.prepare(`
@@ -117,6 +118,7 @@ async function tareState(machineId) {
 
 // Detalle de una máquina: orden en marcha, piezas, rollo montado, última terminada.
 router.get('/maquina/:id', canView, asyncHandler(async (req, res) => {
+  await autoStopMachines(db);
   const machine = await db.prepare('SELECT * FROM machines WHERE id = ?').get(Number(req.params.id) || 0);
   if (!machine) return res.status(404).json({ error: 'No se encontró la máquina' });
   const area = areaByMachineType(machine.type);
@@ -175,7 +177,8 @@ function action(handler) {
       throw error;
     }
     for (const line of [].concat(result?.log || [])) await logActivity(req, line);
-    res.json({ ok: true, ...(result?.data || {}), message: result?.message || null });
+    const message = [result?.message, ...(tx.notices || [])].filter(Boolean).join(' ') || null;
+    res.json({ ok: true, ...(result?.data || {}), message });
   });
 }
 
@@ -217,6 +220,13 @@ class HeavyWarning extends DispatchError {
 function finishMessage(code, mlabel, result, enteredCode) {
   return result.finished ? ` ✔ Meta cumplida: ${code} finalizada en ${mlabel}.${enteredCode ? ` Entró ${enteredCode}.` : ' La máquina quedó libre.'}` : '';
 }
+
+// El operador inicia la producción de la orden que entró (En preparación → En marcha).
+router.post('/maquina/:id/iniciar', canAdd, action(async (tx, req) => {
+  const { machine } = await startProduction(tx, Number(req.params.id) || 0);
+  const m = label(machine);
+  return { log: `Inició producción en ${m}`, message: `${m} en marcha: ya puedes registrar.` };
+}));
 
 router.post('/maquina/:id/registrar', canAdd, action(async (tx, req) => {
   const machineId = Number(req.params.id) || 0;

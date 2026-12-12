@@ -44,6 +44,9 @@
         <div class="muted" style="font-size: 0.8rem; margin-top: 0.25rem;">
           <% if (machineSlot) { %>🏭 Máquina: <strong><%= machineSlot %></strong> (Planificar producción)<% } else { %>«Planificado» y «En proceso» se asignan en Planificar producción.<% } %>
         </div>
+        <% if (typeof lockedReason !== 'undefined' && lockedReason) { %>
+          <div style="font-size: 0.8rem; margin-top: 0.25rem; color: #475569; font-weight: 700;">🔒 Apagada: <%= lockedReason %></div>
+        <% } %>
       </div>
     </div>
 

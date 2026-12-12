@@ -6,8 +6,8 @@ import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { employeesWithAreas } from '../jobPositions.js';
 import { MACHINE_TYPES, machineCode } from '../production/machineSpecs.js';
-import { OPERATIONAL_STATUSES, canAdvance, cleanIds } from '../production/dispatch.js';
-import { DispatchError, ORDER_SUMMARY_SELECT, machineHeader, orderCard } from '../production/dispatchStore.js';
+import { OPERATIONAL_STATUSES, cleanIds } from '../production/dispatch.js';
+import { DispatchError, ORDER_SUMMARY_SELECT, autoStopMachines, machineHeader, orderCard, orderGates } from '../production/dispatchStore.js';
 import {
   DOWNTIME_REASONS, SLOT_STATUSES, UNIT_LABELS, WEEKDAYS, addDays, capacityLevel, currentOccurrence, dayNumber, formatQty,
   isDate, plantNow, plantToday, productionRate, setupMinutes, shiftOccurrences, slotShortLabel, slotWindow
@@ -41,6 +41,7 @@ async function employees() {
 // Grilla: columnas = turnos del rango; filas = máquinas; celdas = turno de máquina.
 async function gridData({ from, days, machineIds, nowMs = Date.now() }) {
   await autoStartSlots(db);
+  await autoStopMachines(db, nowMs);
   const to = addDays(from, days - 1);
   const now = plantNow(nowMs);
   const shifts = await getShifts(db);
@@ -66,6 +67,7 @@ async function gridData({ from, days, machineIds, nowMs = Date.now() }) {
   const cards = poIds.length ? Object.fromEntries((await db.prepare(`${ORDER_SUMMARY_SELECT} WHERE po.id = ANY(?)`).all(poIds))
     .map((r) => [r.production_order_id, orderCard(r)])) : {};
   const quantities = await orderQuantities(db, poIds);
+  const gates = await orderGates(db, poIds);
   const params = await getParams(db);
 
   // ¿La OP sigue en otro turno antes o después? (marcas «cont.»)
@@ -101,7 +103,8 @@ async function gridData({ from, days, machineIds, nowMs = Date.now() }) {
 
   let missingOperators = 0;
   const machineRows = machines.map((m) => {
-    const stopped = !canAdvance(m.operational_status);
+    // Los turnos son independientes del estado: solo Mantenimiento deja la máquina sin capacidad.
+    const stopped = m.operational_status === 'mantenimiento';
     const cells = {};
     for (const col of columnInfo) {
       const slot = slots.find((s) => s.machine_id === m.id && `${s.shift_id}|${s.work_date}` === col.key);
@@ -138,7 +141,8 @@ async function gridData({ from, days, machineIds, nowMs = Date.now() }) {
       const rate = productionRate(m, q, params);
       return {
         production_order_id: r.production_order_id, position: r.queue_position, code: cards[r.production_order_id]?.code,
-        product: cards[r.production_order_id]?.product, remaining: q?.remaining || 0, total: q?.total || 0, unit: q?.unit, missing: rate.missing
+        product: cards[r.production_order_id]?.product, remaining: q?.remaining || 0, total: q?.total || 0, unit: q?.unit, missing: rate.missing,
+        locked: gates[r.production_order_id]?.enabled === false ? gates[r.production_order_id].reason : null
       };
     }).filter((u) => u.remaining > 0);
     return { ...machineHeader(m), stopped, cells, unscheduled };
@@ -201,7 +205,7 @@ router.get('/slot', canView, asyncHandler(async (req, res) => {
   const setup = setupMinutes(machine.type, params);
   const now = plantNow();
   const w = slotWindow(shift, date);
-  let capacity = canAdvance(machine.operational_status) ? shift.capacity : 0;
+  let capacity = machine.operational_status === 'mantenimiento' ? 0 : shift.capacity;
   if (w.start < now) capacity = Math.min(capacity, Math.max(0, w.end - now));
 
   const queueRows = await db.prepare('SELECT production_order_id, queue_position FROM machine_assignments WHERE machine_id = ? ORDER BY queue_position').all(machine.id);
@@ -213,11 +217,13 @@ router.get('/slot', canView, asyncHandler(async (req, res) => {
   const ids = [...queueRows.map((r) => r.production_order_id), ...pendingRows.map((r) => r.id)];
   const cards = ids.length ? Object.fromEntries((await db.prepare(`${ORDER_SUMMARY_SELECT} WHERE po.id = ANY(?)`).all(ids)).map((r) => [r.production_order_id, orderCard(r)])) : {};
   const quantities = await orderQuantities(db, ids);
+  const gates = await orderGates(db, ids);
   const describe = (id, position) => {
     const q = quantities[id];
     const rate = productionRate(machine, q, params);
     return {
       ...cards[id], position, remaining: q.remaining, total: q.total, unit: q.unit,
+      locked: gates[id]?.enabled === false ? gates[id].reason : null,
       per_minute: rate.perMinute, missing: rate.missing, setup: q.started ? 0 : setup
     };
   };
@@ -245,7 +251,8 @@ function action(handler) {
       throw error;
     }
     if (result?.log) await logActivity(req, result.log);
-    res.json({ ok: true, message: result?.message || null, ...(result?.extra || {}) });
+    const message = [result?.message, ...(tx.notices || [])].filter(Boolean).join(' ') || null;
+    res.json({ ok: true, message, ...(result?.extra || {}) });
   });
 }
 
@@ -295,6 +302,7 @@ router.post('/distribuir', canModify, action(async (tx, req) => {
     const r = await distributeMachine(tx, { machineId: id, from, to, replace: Boolean(req.body.reemplazar), userId: req.user.id });
     parts.push(`${label(r.machine)}: ${r.count} ${r.count === 1 ? 'asignación' : 'asignaciones'} en ${r.shiftsUsed} ${r.shiftsUsed === 1 ? 'turno' : 'turnos'}`);
     r.leftovers.forEach((l) => leftovers.push(`${l.code} (${formatQty(l.qty, l.unit)}, ${l.reason})`));
+    r.locked.forEach((code) => leftovers.push(`${code} (🔒 apagada: su proceso anterior no avanza lo suficiente)`));
   }
   return {
     log: `Distribuyó en turnos del ${from} al ${to}: ${parts.join('; ')}`,

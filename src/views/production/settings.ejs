@@ -42,6 +42,21 @@
   </form>
 </div>
 
+<div class="card" id="secuencia" style="margin-bottom: 1rem;">
+  <h2 style="margin-top: 0;">Secuencia de procesos</h2>
+  <p class="muted" style="margin-top: 0;">
+    Una orden de Impresión o de Sellado queda <strong>apagada</strong> (no se puede programar ni entrar a la máquina) mientras su Extrusión no termine.
+    Se habilita antes si la Extrusión ya registró este porcentaje de sus kg a producir. El Sellado que va después de una Impresión espera a que la Impresión termine.
+  </p>
+  <form method="post" action="/produccion/configuracion/secuencia" style="display: flex; gap: 0.6rem; align-items: flex-end; flex-wrap: wrap;">
+    <div class="field" style="margin: 0;">
+      <label for="sequence-unlock-pct">Avance de la Extrusión que habilita el proceso siguiente (%)</label>
+      <input type="number" id="sequence-unlock-pct" name="sequence_unlock_pct" value="<%= unlockPct %>" min="0.01" max="100" step="any" required style="width: 140px;" <%= dis %>>
+    </div>
+    <% if (canModify) { %><button class="btn" type="submit">Guardar porcentaje</button><% } %>
+  </form>
+</div>
+
 <div class="card">
   <h2 style="margin-top: 0;">Tipos de saco para Sellado</h2>
   <p class="muted" style="margin-top: 0;">Son las opciones de «Tipo de saco» en las órdenes de Sellado. Quitar un tipo no cambia las órdenes que ya lo usan.</p>

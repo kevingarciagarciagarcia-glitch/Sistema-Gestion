@@ -8,7 +8,10 @@
 //   pendiente / terminada → sin fila en machine_assignments
 
 import { machineCode, machineType } from './machineSpecs.js';
-import { AREA_BY_MACHINE_TYPE, PROCESS_BY_MACHINE_TYPE, advance, canAdvance, machineAcceptsProcess, moveInQueue, validReorder } from './dispatch.js';
+import {
+  AREA_BY_MACHINE_TYPE, DEFAULT_UNLOCK_PCT, OPERATIONAL_STATUSES, PROCESS_BY_MACHINE_TYPE, advance, canAdvance, lastWeekStart,
+  machineAcceptsProcess, moveInQueue, operationalBadge, orderGate, validReorder
+} from './dispatch.js';
 
 export class DispatchError extends Error {}
 
@@ -19,8 +22,114 @@ export function machineHeader(m) {
     id: m.id, type: m.type, number: m.number, code: machineCode(m.type, m.number), name: m.name || '',
     typeLabel: type?.label || m.type, color: type?.color || '#334155', soft: type?.soft || '#f1f5f9',
     process: PROCESS_BY_MACHINE_TYPE[m.type] || null, area: AREA_BY_MACHINE_TYPE[m.type] || '',
-    operational_status: m.operational_status || 'en_marcha'
+    operational_status: m.operational_status || 'detenida',
+    stop_reason: m.operational_status === 'detenida' ? m.stop_reason || 'manual' : null,
+    status_badge: operationalBadge(m.operational_status || 'detenida', m.stop_reason)
   };
+}
+
+// Avisos para el usuario que se juntan durante la transacción (p. ej. una OP apagada que se saltó).
+function notify(tx, message) {
+  if (!tx.notices) tx.notices = [];
+  if (!tx.notices.includes(message)) tx.notices.push(message);
+}
+
+// ---------------------------------------------------------------- Secuencia de procesos
+
+export async function unlockPct(executor) {
+  const row = await executor.prepare('SELECT sequence_unlock_pct FROM production_settings WHERE id = 1').get();
+  return row ? Number(row.sequence_unlock_pct) : DEFAULT_UNLOCK_PCT;
+}
+
+// ¿Cada OP puede entrar a una máquina? { id: { enabled, reason, code } }.
+// La OP anterior es la de secuencia menor más cercana del mismo ítem del pedido.
+export async function orderGates(executor, ids) {
+  if (!ids.length) return {};
+  const pct = await unlockPct(executor);
+  const rows = await executor.prepare(`
+    SELECT po.id, COALESCE(eo.extrusion_code, io.impresion_code, se.sellado_code) AS code,
+      prev.id AS prev_id, prev.process AS prev_process, prev.status AS prev_status,
+      COALESCE(peo.extrusion_code, pio.impresion_code) AS prev_code, peo.kg_to_produce AS prev_target,
+      (SELECT COALESCE(SUM(r.net_kg), 0) FROM production_records r WHERE r.production_order_id = prev.id AND r.status = 'valido') AS prev_done
+    FROM production_orders po
+    LEFT JOIN extrusion_orders eo ON eo.production_order_id = po.id
+    LEFT JOIN impresion_orders io ON io.production_order_id = po.id
+    LEFT JOIN sellado_orders se ON se.production_order_id = po.id
+    LEFT JOIN LATERAL (
+      SELECT p.id, p.process, p.status FROM production_orders p
+      WHERE po.sales_order_item_id IS NOT NULL AND p.sales_order_item_id = po.sales_order_item_id AND p.sequence < po.sequence
+      ORDER BY p.sequence DESC LIMIT 1
+    ) prev ON true
+    LEFT JOIN extrusion_orders peo ON peo.production_order_id = prev.id
+    LEFT JOIN impresion_orders pio ON pio.production_order_id = prev.id
+    WHERE po.id = ANY(?)
+  `).all(ids);
+  return Object.fromEntries(rows.map((r) => {
+    const previous = r.prev_id ? {
+      process: r.prev_process, status: r.prev_status, code: r.prev_code || `OP ${r.prev_id}`,
+      kgDone: Number(r.prev_done), kgTarget: r.prev_target != null ? Number(r.prev_target) : 0
+    } : null;
+    return [r.id, { ...orderGate(previous, pct), code: r.code || `OP ${r.id}` }];
+  }));
+}
+
+// Falla si alguna OP está apagada: «SEL00020 todavía no se puede … : Esperando EXT00041 · 32 % …».
+export async function assertEnabled(executor, ids, verb = 'programar') {
+  const gates = await orderGates(executor, ids);
+  for (const id of ids) {
+    const g = gates[id];
+    if (g && !g.enabled) fail(`${g.code} todavía no se puede ${verb}: ${g.reason}.`);
+  }
+  return gates;
+}
+
+// ---------------------------------------------------------------- Estado de la máquina
+
+// Escribe el estado operativo con su fecha de cambio y el motivo (solo si queda detenida).
+async function writeStatus(tx, machine, status, reason = 'manual') {
+  const stopReason = status === 'detenida' ? reason : null;
+  await tx.prepare(`
+    UPDATE machines SET operational_status = ?, stop_reason = ?, status_changed_at = now(), updated_at = now() WHERE id = ?
+  `).run(status, stopReason, machine.id);
+  machine.operational_status = status;
+  machine.stop_reason = stopReason;
+}
+
+// Una máquina detenida por falta de órdenes que recibe una OP pasa sola a «En preparación».
+async function prepareIfIdle(tx, machine) {
+  if (machine.operational_status !== 'detenida' || machine.stop_reason !== 'sin_ordenes') return false;
+  await writeStatus(tx, machine, 'en_preparacion');
+  return true;
+}
+
+// Al abrir los tableros o el registro: las máquinas que trabajaban desde antes del último lunes
+// 07:00 se detienen «por inicio de semana», y las que trabajan sin ninguna OP, «sin órdenes».
+// Devuelve [{ id, type, number, reason }] de las máquinas que cambió (se confirma solo).
+export async function autoStopMachines(executor, nowMs = Date.now()) {
+  const weekStart = new Date(lastWeekStart(nowMs)).toISOString();
+  const weekly = await executor.prepare(`
+    UPDATE machines SET operational_status = 'detenida', stop_reason = 'inicio_semana', status_changed_at = now(), updated_at = now()
+    WHERE operational_status IN ('en_marcha', 'en_preparacion') AND (status_changed_at IS NULL OR status_changed_at < ?::timestamptz)
+    RETURNING id, type, number
+  `).all(weekStart);
+  const empty = await executor.prepare(`
+    UPDATE machines m SET operational_status = 'detenida', stop_reason = 'sin_ordenes', status_changed_at = now(), updated_at = now()
+    WHERE m.operational_status IN ('en_marcha', 'en_preparacion')
+      AND NOT EXISTS (SELECT 1 FROM machine_assignments ma WHERE ma.machine_id = m.id)
+    RETURNING id, type, number
+  `).all();
+  const changed = [
+    ...weekly.map((m) => ({ ...m, reason: 'inicio_semana' })),
+    ...empty.map((m) => ({ ...m, reason: 'sin_ordenes' }))
+  ];
+  if (changed.length) {
+    const text = (reason) => changed.filter((m) => m.reason === reason).map((m) => machineCode(m.type, m.number)).join(', ');
+    const parts = [];
+    if (weekly.length) parts.push(`inicio de semana: ${text('inicio_semana')} detenidas`);
+    if (empty.length) parts.push(`sin órdenes: ${text('sin_ordenes')} detenidas`);
+    await executor.prepare('INSERT INTO activity_log (user_id, username, description) VALUES (NULL, ?, ?)').run('Sistema', `Sistema: ${parts.join('; ')}`);
+  }
+  return changed;
 }
 const fail = (message) => { throw new DispatchError(message); };
 
@@ -100,8 +209,13 @@ async function writeMachine(tx, machine, activeId, queueIds) {
   }
 }
 
-// Si la máquina está libre y puede avanzar, la primera de la cola entra. Devuelve el id que entró o null.
-export async function promoteIfFree(tx, machine) {
+// Si la máquina está libre y puede avanzar, entra la primera OP habilitada de la cola (las
+// apagadas se saltan y quedan en su lugar, con un aviso). Si la máquina queda sin ninguna OP,
+// pasa a «Detenida · sin órdenes». Devuelve el id que entró o null.
+// quiet: no avisa cuando ninguna OP de la cola puede entrar (quien llama ya lo informa).
+// prepare: cada OP nueva que entra sola deja la máquina «En preparación» hasta que el operador
+// inicie la producción (no aplica cuando el propio operador pulsa «Iniciar producción»).
+export async function promoteIfFree(tx, machine, { autoStop = true, quiet = false, prepare = true } = {}) {
   const rows = await assignments(tx, machine.id);
   const active = rows.find((r) => r.queue_position === 0);
   const queue = rows.filter((r) => r.queue_position > 0).map((r) => r.production_order_id);
@@ -109,9 +223,50 @@ export async function promoteIfFree(tx, machine) {
     await writeMachine(tx, machine, active.production_order_id, queue);
     return null;
   }
-  const next = advance(queue, machine.operational_status);
+  if (!queue.length) {
+    if (autoStop && canAdvance(machine.operational_status)) await writeStatus(tx, machine, 'detenida', 'sin_ordenes');
+    return null;
+  }
+  const gates = canAdvance(machine.operational_status) ? await orderGates(tx, queue) : {};
+  const next = advance(queue, machine.operational_status, (id) => gates[id]?.enabled !== false);
+  // Al saltar, la que entra deja su lugar y las apagadas suben (1..n sin huecos).
   await writeMachine(tx, machine, next.active, next.queue);
+  const label = machineCode(machine.type, machine.number);
+  if (next.active && prepare && machine.operational_status === 'en_marcha') {
+    await writeStatus(tx, machine, 'en_preparacion');
+    notify(tx, `${label} pasó a «En preparación»: el operador debe iniciar la producción.`);
+  }
+  if (next.skipped.length && (next.active || !quiet)) {
+    const waiting = next.skipped.map((id) => `${gates[id].code} (${gates[id].reason})`).join('; ');
+    notify(tx, next.active
+      ? `${label}: se saltó ${waiting}. Entró ${gates[next.active].code}.`
+      : `${label}: ninguna orden de la cola está habilitada todavía: ${waiting}.`);
+  }
   return next.active;
+}
+
+// Al terminar una OP o avanzar su extrusión, las OP siguientes del mismo ítem que esperan en la
+// cola de una máquina libre pueden entrar. Devuelve [{ machine, entered }].
+export async function promoteFollowers(tx, productionOrderId) {
+  const rows = await tx.prepare(`
+    SELECT DISTINCT ma.machine_id FROM production_orders p1
+    JOIN production_orders p2 ON p2.sales_order_item_id = p1.sales_order_item_id AND p2.sequence > p1.sequence
+    JOIN machine_assignments ma ON ma.production_order_id = p2.id AND ma.queue_position > 0
+    WHERE p1.id = ? AND p1.sales_order_item_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM machine_assignments a0 WHERE a0.machine_id = ma.machine_id AND a0.queue_position = 0)
+    ORDER BY ma.machine_id
+  `).all(productionOrderId);
+  const out = [];
+  for (const r of rows) {
+    const machine = await lockMachine(tx, r.machine_id);
+    const entered = await promoteIfFree(tx, machine, { quiet: true });
+    if (entered) {
+      const code = (await orderGates(tx, [entered]))[entered]?.code || `OP ${entered}`;
+      notify(tx, `${code} se habilitó y entró a ${machineCode(machine.type, machine.number)}.`);
+      out.push({ machine, entered });
+    }
+  }
+  return out;
 }
 
 // Por turno: al salir una OP de la máquina (quitar, completar o reasignar) se borran sus
@@ -159,6 +314,8 @@ export async function scheduleOrders(tx, machineId, ids, userId) {
     if (!machineAcceptsProcess(machine.type, o.process)) fail('Una de las órdenes no corresponde al proceso de esta máquina');
     if (o.machine_id || o.status !== 'pendiente') fail('Una de las órdenes ya fue programada o cambió de estado. Actualiza la lista.');
   }
+  // Las OP apagadas sí se programan: quedan en la cola y no suben a producción hasta habilitarse.
+  const gates = await orderGates(tx, ids);
   const rows = await assignments(tx, machine.id);
   let last = rows.reduce((max, r) => Math.max(max, r.queue_position), 0);
   for (const id of ids) {
@@ -167,8 +324,10 @@ export async function scheduleOrders(tx, machineId, ids, userId) {
       INSERT INTO machine_assignments (machine_id, production_order_id, queue_position, assigned_by) VALUES (?, ?, ?, ?)
     `).run(machine.id, id, last, userId);
   }
-  const entered = await promoteIfFree(tx, machine);
-  return { machine, entered };
+  const prepared = await prepareIfIdle(tx, machine);
+  const entered = await promoteIfFree(tx, machine, { quiet: true });
+  const locked = ids.filter((id) => gates[id]?.enabled === false).map((id) => ({ code: gates[id].code, reason: gates[id].reason }));
+  return { machine, entered, prepared, locked };
 }
 
 // Completar la OP activa: pasa a «terminada», queda en el historial y la cola avanza.
@@ -179,6 +338,7 @@ export async function completeActive(tx, machineId, userId) {
   if (!active) fail('La máquina no tiene una orden en ejecución');
   await finishAssignment(tx, active, userId);
   const entered = await promoteIfFree(tx, machine);
+  await promoteFollowers(tx, active.production_order_id);
   return { machine, finished: active.production_order_id, entered };
 }
 
@@ -192,6 +352,7 @@ async function finishAssignment(tx, assignment, userId) {
 }
 
 // Reordenar la cola completa, o mover una OP a una posición (priorizar = posición 1).
+// Reordenar es libre: una OP apagada en la posición 1 se salta al avanzar (promoteIfFree).
 export async function reorderQueue(tx, machineId, { orden, productionOrderId, position }) {
   const machine = await lockMachine(tx, machineId);
   const rows = await assignments(tx, machine.id);
@@ -222,6 +383,7 @@ export async function removeOrder(tx, productionOrderId, newStatus = 'pendiente'
     await clearOpenAllocations(tx, productionOrderId);
   }
   const entered = await promoteIfFree(tx, machine);
+  if (newStatus === 'terminada') await promoteFollowers(tx, productionOrderId);
   return { machine, entered };
 }
 
@@ -252,17 +414,31 @@ export async function reassignOrder(tx, productionOrderId, targetMachineId, posi
   const active = rows.find((r) => r.queue_position === 0)?.production_order_id || null;
   const next = position ? moveInQueue(queue, productionOrderId, position) : [...queue, productionOrderId];
   await writeMachine(tx, target, active, next);
+  await prepareIfIdle(tx, target);
   await promoteIfFree(tx, target);
   return { origin, target };
 }
 
 // Estado operativo: Detenida / Mantenimiento frenan la cola; al reanudar entra la posición 1.
+// Una máquina sin ninguna OP no puede ponerse a trabajar: queda «Detenida · sin órdenes».
 export async function setOperationalStatus(tx, machineId, status) {
   const machine = await lockMachine(tx, machineId);
-  await tx.prepare('UPDATE machines SET operational_status = ?, updated_at = now() WHERE id = ?').run(status, machine.id);
-  machine.operational_status = status;
-  const entered = canAdvance(status) ? await promoteIfFree(tx, machine) : null;
+  if (!OPERATIONAL_STATUSES.some((s) => s.key === status)) fail('Estado de máquina no válido');
+  if (canAdvance(status) && !(await assignments(tx, machine.id)).length) {
+    fail(`${machineCode(machine.type, machine.number)} no tiene órdenes programadas: programa una orden primero.`);
+  }
+  await writeStatus(tx, machine, status, 'manual');
+  const entered = canAdvance(status) ? await promoteIfFree(tx, machine, { prepare: false }) : null;
   return { machine, entered };
+}
+
+// «▶ Iniciar producción» (tablero o Registro de producción): de En preparación a En marcha.
+export async function startProduction(tx, machineId) {
+  const machine = await lockMachine(tx, machineId);
+  const label = machineCode(machine.type, machine.number);
+  if (machine.operational_status === 'en_marcha') fail(`${label} ya está en marcha.`);
+  if (machine.operational_status !== 'en_preparacion') fail(`${label} no está en preparación: cámbiala desde Planificar producción.`);
+  return setOperationalStatus(tx, machine.id, 'en_marcha');
 }
 
 // Cambio de estado hecho a mano en la ficha de la OP (coherente con el tablero).

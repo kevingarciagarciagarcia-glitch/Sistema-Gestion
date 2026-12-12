@@ -104,12 +104,12 @@
   .pb-machine-head { display: flex; gap: 0.6rem; align-items: center; padding: 0.6rem 0.75rem; background: linear-gradient(90deg, var(--ms), #fff); border-bottom: 1px solid var(--ms); }
   .pb-machine-head svg { flex: none; }
   .pb-machine-titles { flex: 1; min-width: 0; line-height: 1.25; }
-  .pb-code { font-weight: 800; color: #fff; background: var(--mc); border-radius: 999px; padding: 0.1rem 0.55rem; font-size: 0.82rem; }
+  .pb-code { font-weight: 800; color: #fff; background: var(--mc); border-radius: 999px; padding: 0.1rem 0.55rem; font-size: 0.82rem; white-space: nowrap; display: inline-block; }
   .pb-machine-name { font-weight: 700; display: block; margin-top: 0.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pb-area { font-size: 0.75rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; }
+  .pb-area { font-size: 0.75rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
   .pb-opstatus { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.78rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 999px; color: var(--oc); background: color-mix(in srgb, var(--oc) 12%, #fff); border: 1px solid color-mix(in srgb, var(--oc) 35%, #fff); white-space: nowrap; }
   .pb-opstatus::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--oc); }
-  .pb-opstatus-select { font-size: 0.78rem; font-weight: 700; padding: 0.15rem 0.3rem; border-radius: 999px; color: var(--oc); border: 1px solid color-mix(in srgb, var(--oc) 40%, #fff); background: color-mix(in srgb, var(--oc) 10%, #fff); width: auto; }
+  .pb-opstatus-select { flex: none; max-width: 9.5rem; font-size: 0.78rem; font-weight: 700; padding: 0.15rem 0.3rem; border-radius: 999px; color: var(--oc); border: 1px solid color-mix(in srgb, var(--oc) 40%, #fff); background: color-mix(in srgb, var(--oc) 10%, #fff); width: auto; }
   .pb-slot { padding: 0.75rem; background: repeating-linear-gradient(135deg, #fff 0 10px, var(--ms) 10px 11px); }
   .pb-active { background: #fff; border: 2px solid var(--mc); border-radius: 12px; padding: 0.65rem 0.75rem; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08); }
   .pb-active-label { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #1d4ed8; }
@@ -179,6 +179,25 @@
   .pb-shift-chip { background: #eef2ff; color: #4338ca; border-radius: 999px; padding: 0 0.45rem; font-weight: 700; }
   .pb-order-n { display: inline-block; min-width: 1.6rem; font-size: 0.75rem; font-weight: 800; color: var(--mc); }
 
+  /* Estados de la máquina (Reconfiguracion.md 2.4) */
+  .pb-col.pb-off .pb-machine { border-style: solid; box-shadow: none; background: #f8fafc; }
+  .pb-col.pb-off .pb-machine-head svg, .pb-col.pb-off .pb-active { filter: grayscale(1); }
+  .pb-col.pb-off .pb-machine-head { background: linear-gradient(90deg, #e2e8f0, #f8fafc); }
+  .pb-col.pb-off .pb-slot { background: repeating-linear-gradient(135deg, #f8fafc 0 10px, #e2e8f0 10px 11px); }
+  .pb-col.pb-off .pb-queue { opacity: 0.85; }
+  .pb-col.pb-prep .pb-machine { border-style: dashed; animation: pb-glow 1.8s ease-in-out infinite; }
+  .pb-prep-band { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.35rem 0.75rem; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #fff;
+    background: repeating-linear-gradient(135deg, var(--mc) 0 12px, color-mix(in srgb, var(--mc) 80%, #fff) 12px 24px); }
+  .pb-start { width: 100%; margin-top: 0.6rem; justify-content: center; display: inline-flex; align-items: center; gap: 0.4rem; font-size: 1.05rem; font-weight: 800; padding: 0.65rem 0.8rem; background: #16a34a; border-color: #16a34a; }
+  .pb-start:hover { background: #15803d; border-color: #15803d; }
+  .pb-stop-band { padding: 0.3rem 0.75rem; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #475569; background: #e2e8f0; border-bottom: 1px solid #cbd5e1; }
+  .pb-qcard.pb-locked { background: #f1f5f9; border-color: #cbd5e1; color: #64748b; }
+  .pb-qcard.pb-locked .pb-pos { background: #e2e8f0; color: #64748b; border-color: #94a3b8; }
+  .pb-qcard.pb-locked .pb-card-code { color: #64748b; }
+  .pb-lock { display: block; margin-top: 0.25rem; font-size: 0.78rem; font-weight: 700; color: #475569; }
+  .pb-table tr.pb-locked td { background: #f1f5f9; color: #64748b; }
+  @keyframes pb-glow { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--mc) 45%, transparent); } 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--mc) 10%, transparent); } }
+
   .pb-toast { position: fixed; right: 1.2rem; bottom: 1.2rem; z-index: 500; background: #0f172a; color: #fff; padding: 0.7rem 1rem; border-radius: 12px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.3); max-width: 420px; font-size: 0.9rem; }
   .pb-toast.error { background: #b91c1c; }
   .pb-toast[hidden] { display: none; }
@@ -225,7 +244,7 @@
       toastEl.classList.toggle('error', !!isError);
       toastEl.hidden = false;
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4500);
+      toastTimer = setTimeout(() => { toastEl.hidden = true; }, Math.min(12000, 4500 + message.length * 35));
     }
 
     function renderPending() {
@@ -255,10 +274,19 @@
 
     function machineColumn(m) {
       const status = op(m.operational_status);
+      // Detenida y Mantenimiento: gris (apagada). En preparación: color resaltado. En marcha: color completo.
       const stopped = !['en_marcha', 'en_preparacion'].includes(m.operational_status);
-      const statusCtl = CAN.modify
+      const preparing = m.operational_status === 'en_preparacion';
+      const mc = stopped ? '#94a3b8' : m.color;
+      const ms = stopped ? '#f1f5f9' : m.soft;
+      const statusCtl = (CAN.modify
         ? `<select class="pb-opstatus-select" data-op-status="${m.id}" style="--oc:${status.color}" aria-label="Estado de ${esc(m.code)}">${OPS.map((o) => `<option value="${o.key}" ${o.key === m.operational_status ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`
-        : `<span class="pb-opstatus" style="--oc:${status.color}">${esc(status.label)}</span>`;
+        : `<span class="pb-opstatus" style="--oc:${status.color}">${esc(status.label)}</span>`);
+      // Detenida / Mantenimiento: franja gris con el motivo, debajo del encabezado.
+      const stopBand = stopped ? `<div class="pb-stop-band">${esc(m.status_badge)}</div>` : '';
+      const allLocked = m.queue.length > 0 && m.queue.every((o) => o.locked);
+      const startBtn = preparing && CAN.modify
+        ? `<button type="button" class="btn pb-start" data-start="${m.id}">▶ Iniciar producción</button>` : '';
       const active = m.active_order
         ? `<div class="pb-active" data-active="${m.active_order.production_order_id}">
              <span class="pb-active-label">En producción${m.active_order.started_at ? ` · ${since(m.active_order.started_at)}` : ''}</span>
@@ -267,23 +295,25 @@
              <div class="pb-card-line">${esc(m.active_order.product)}</div>
              <div class="pb-card-meta">${meta(m.active_order)}</div>
              ${m.active_order.record ? `<div class="pb-record"><div class="pb-record-bar"><span style="width:${Math.min(100, m.active_order.record.pct || 0)}%"></span></div><span>${esc(m.active_order.record.label)}</span></div>` : ''}
-             ${CAN.record ? `<div class="pb-machine-actions"><a class="btn pb-complete" href="/produccion/registro?maquina=${m.id}">⚖ Registrar producción</a></div>` : ''}
-           </div>`
-        : `<div class="pb-free">Máquina libre${stopped && m.queue.length ? `<span class="pb-waiting">${esc(status.label)}: la cola espera hasta reanudar</span>` : ''}</div>`;
+             ${CAN.record && m.operational_status === 'en_marcha' ? `<div class="pb-machine-actions"><a class="btn pb-complete" href="/produccion/registro?maquina=${m.id}">⚖ Registrar producción</a></div>` : ''}
+           </div>${startBtn}`
+        : `<div class="pb-free">Máquina libre${stopped && m.queue.length ? `<span class="pb-waiting">${esc(status.label)}: la cola espera hasta reanudar</span>`
+            : allLocked ? '<span class="pb-waiting">🔒 Ninguna orden de la cola está habilitada todavía</span>' : ''}</div>${startBtn}`;
       const n = m.queue.length;
       const queue = n
         ? m.queue.map((o, i) => `
-            <li class="pb-qcard" data-qcard="${o.production_order_id}" ${CAN.modify ? 'draggable="true"' : ''}>
-              <span class="pb-pos" title="Secuencia">${o.position}</span>
+            <li class="pb-qcard ${o.locked ? 'pb-locked' : ''}" data-qcard="${o.production_order_id}" ${CAN.modify ? 'draggable="true"' : ''}>
+              <span class="pb-pos" title="Secuencia">${o.locked ? '🔒' : o.position}</span>
               <div class="pb-qbody">
                 <div>${codeLink(o)}</div>
+                ${o.locked ? `<span class="pb-lock" title="La máquina la salta hasta que se habilite">🔒 ${esc(o.locked)}</span>` : ''}
                 <div class="pb-card-line">${esc(o.order)}${o.client ? ' · ' + esc(o.client) : ''}</div>
                 <div class="pb-card-line">${esc(o.product)}</div>
                 <div class="pb-card-meta">${meta(o)}</div>
                 ${CAN.modify ? `<div class="pb-qtools">
                   <button type="button" class="pb-tool" data-move="${o.production_order_id}" data-to="${o.position - 1}" ${i === 0 ? 'disabled' : ''} title="Subir">▲</button>
                   <button type="button" class="pb-tool" data-move="${o.production_order_id}" data-to="${o.position + 1}" ${i === n - 1 ? 'disabled' : ''} title="Bajar">▼</button>
-                  <button type="button" class="pb-tool" data-move="${o.production_order_id}" data-to="1" ${i === 0 ? 'disabled' : ''} title="Pasar a la posición 1">⤒ Priorizar</button>
+                  <button type="button" class="pb-tool" data-move="${o.production_order_id}" data-to="1" ${i === 0 ? 'disabled' : ''} title="${o.locked ? 'Apagada: aunque esté primera, no sube a producción hasta habilitarse' : 'Pasar a la posición 1'}">⤒ Priorizar</button>
                   <button type="button" class="pb-tool" data-reassign="${o.production_order_id}" title="Mover a otra máquina del mismo tipo">⇄ Reasignar</button>
                   <button type="button" class="pb-tool danger" data-remove="${o.production_order_id}" title="Quitar de la cola (vuelve a Pendiente)">✕ Quitar</button>
                 </div>` : ''}
@@ -296,8 +326,9 @@
           : '<div class="pb-note">No hay órdenes de este proceso</div>')
         : '';
       return `
-        <div class="pb-col" style="--mc:${m.color};--ms:${m.soft}" data-col="${m.id}">
+        <div class="pb-col ${stopped ? 'pb-off' : ''} ${preparing ? 'pb-prep' : ''}" style="--mc:${mc};--ms:${ms}" data-col="${m.id}">
           <div class="pb-machine">
+            ${preparing ? '<div class="pb-prep-band"><span>⚙ En preparación</span><span>Lista para iniciar</span></div>' : ''}
             <div class="pb-machine-head">
               ${art(m.type)}
               <div class="pb-machine-titles">
@@ -306,6 +337,7 @@
               </div>
               ${statusCtl}
             </div>
+            ${stopBand}
             <div class="pb-slot">${active}</div>
           </div>
           <div class="pb-connector" aria-hidden="true"></div>
@@ -365,6 +397,16 @@
       const btn = e.target.closest('button');
       if (!btn || btn.disabled) return;
       if (btn.dataset.program) return openProgram(Number(btn.dataset.program));
+      if (btn.dataset.start) {
+        const machine = machines.find((x) => x.id === Number(btn.dataset.start));
+        const ok = await window.appConfirm({
+          title: `¿Iniciar producción en ${machine.code}?`,
+          message: `${machine.code} pasa de «En preparación» a «En marcha» y ya se puede registrar producción.`,
+          confirmText: '▶ Sí, iniciar', cancelText: 'Todavía no'
+        });
+        if (ok) run(`/produccion/planificar/maquinas/${machine.id}/estado`, { operational_status: 'en_marcha', iniciar: true });
+        return;
+      }
       if (btn.dataset.move) {
         const poId = Number(btn.dataset.move);
         const { machine } = find(poId);
@@ -480,9 +522,9 @@
         <table class="pb-table">
           <thead><tr><th></th><th>Código</th><th>Pedido / cliente</th><th>Producto</th><th>Medida</th><th>Kg / cant.</th><th>Entrega</th></tr></thead>
           <tbody data-pb-rows>${orders.map((o) => `
-            <tr data-row="${o.production_order_id}" data-search="${esc([o.code, o.order, o.client, o.product].join(' ').toLowerCase())}" data-delivery="${esc(o.delivery_date || '9999')}" data-code="${esc(o.code)}">
+            <tr data-row="${o.production_order_id}" class="${o.locked ? 'pb-locked' : ''}" data-search="${esc([o.code, o.order, o.client, o.product].join(' ').toLowerCase())}" data-delivery="${esc(o.delivery_date || '9999')}" data-code="${esc(o.code)}">
               <td style="white-space:nowrap;"><input type="checkbox" value="${o.production_order_id}" aria-label="Programar ${esc(o.code)}"> <span class="pb-order-n" data-order-n></span></td>
-              <td><strong>${esc(o.code)}</strong></td>
+              <td><strong>${o.locked ? '🔒 ' : ''}${esc(o.code)}</strong>${o.locked ? `<span class="pb-lock">${esc(o.locked)} · entra a la cola, pero no sube a producción hasta habilitarse</span>` : ''}</td>
               <td>${esc(o.order)}<br><span class="muted">${esc(o.client)}</span></td>
               <td>${esc(o.product)}</td>
               <td>${esc(o.measure || '—')}</td>
@@ -524,7 +566,8 @@
       mBody.querySelector('[data-pb-sort]').addEventListener('change', (e) => {
         const key = e.target.value === 'codigo' ? 'code' : 'delivery';
         const tbody = mBody.querySelector('[data-pb-rows]');
-        rows.sort((a, b) => a.dataset[key].localeCompare(b.dataset[key])).forEach((r) => tbody.appendChild(r));
+        const locked = (r) => (r.classList.contains('pb-locked') ? 1 : 0);
+        rows.sort((a, b) => locked(a) - locked(b) || a.dataset[key].localeCompare(b.dataset[key])).forEach((r) => tbody.appendChild(r));
       });
       confirm.addEventListener('click', async () => {
         if (busy || !picked.length) return;

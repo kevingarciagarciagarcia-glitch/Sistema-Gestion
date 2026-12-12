@@ -10,7 +10,8 @@ import { machineCode } from './machineSpecs.js';
 import { AREA_LABELS, worksInArea } from '../jobPositions.js';
 import { PROCESS_BY_MACHINE_TYPE, canAdvance, machineAcceptsProcess } from './dispatch.js';
 import {
-  DispatchError, compactSlots, completeActive, lockMachine, promoteIfFree, removeOrder, reassignOrder, reorderQueue, scheduleOrders
+  DispatchError, assertEnabled, compactSlots, completeActive, lockMachine, orderGates, promoteIfFree, removeOrder, reassignOrder,
+  reorderQueue, scheduleOrders
 } from './dispatchStore.js';
 import {
   UNIT_BY_PROCESS, addDays, dayNumber, distribute, shiftDuration, estimateMinutes, isDate, mergeParams, plantNow, productionRate,
@@ -189,6 +190,7 @@ export async function assignToSlot(tx, { machineId, shiftId, date, items, userId
   assertShiftWorks(shift, date);
   const ids = [...new Set(items.map((i) => Number(i.production_order_id)).filter((n) => Number.isInteger(n) && n > 0))];
   if (ids.length !== items.length) fail('Hay órdenes repetidas o no válidas');
+  await assertEnabled(tx, ids, 'asignar a un turno');
 
   const assigned = await machineQueueIds(tx, machine.id);
   const inMachine = new Set(assigned.map((r) => r.production_order_id));
@@ -304,7 +306,7 @@ export async function removeAllocation(tx, allocationId) {
 // Reparte la cola de la máquina (activa + 1..n) en los turnos abiertos del rango.
 export async function distributeMachine(tx, { machineId, from, to, replace, userId, nowMs = Date.now() }) {
   const machine = await lockMachine(tx, machineId);
-  if (!canAdvance(machine.operational_status)) fail(`${machineCode(machine.type, machine.number)} está detenida o en mantenimiento: sus turnos no tienen capacidad.`);
+  if (machine.operational_status === 'mantenimiento') fail(`${machineCode(machine.type, machine.number)} está en mantenimiento: sus turnos no tienen capacidad.`);
   if (!isDate(from) || !isDate(to) || dayNumber(to) < dayNumber(from)) fail('Rango de fechas no válido');
   const days = dayNumber(to) - dayNumber(from) + 1;
   if (days > 31) fail('El rango máximo es de 31 días');
@@ -338,7 +340,10 @@ export async function distributeMachine(tx, { machineId, from, to, replace, user
   });
 
   const rows = await machineQueueIds(tx, machine.id);
-  const ids = rows.map((r) => r.production_order_id);
+  // Las OP apagadas (su proceso anterior no avanzó lo suficiente) no se reparten en turnos.
+  const queued = rows.map((r) => r.production_order_id);
+  const gates = await orderGates(tx, queued);
+  const ids = queued.filter((id) => gates[id]?.enabled !== false);
   const infos = await orderQuantities(tx, ids);
   const params = await getParams(tx);
   const setup = setupMinutes(machine.type, params);
@@ -360,6 +365,7 @@ export async function distributeMachine(tx, { machineId, from, to, replace, user
     count: allocations.length,
     leftovers: leftovers.map((l) => ({ ...l, code: infos[l.id]?.code, unit: infos[l.id]?.unit })),
     shiftsUsed: new Set(allocations.map((a) => a.key)).size,
+    locked: queued.filter((id) => gates[id]?.enabled === false).map((id) => gates[id].code),
     byId
   };
 }
@@ -427,7 +433,9 @@ export async function startSlot(tx, slotId, userId, nowMs = Date.now()) {
   let entered = null;
   const rows = await machineQueueIds(tx, machine.id);
   if (!rows.some((r) => r.queue_position === 0) && canAdvance(machine.operational_status)) {
-    const first = (await slotAllocations(tx, slot.id)).find((a) => rows.some((r) => r.production_order_id === a.production_order_id));
+    const allocs = (await slotAllocations(tx, slot.id)).filter((a) => rows.some((r) => r.production_order_id === a.production_order_id));
+    const gates = await orderGates(tx, allocs.map((a) => a.production_order_id));
+    const first = allocs.find((a) => gates[a.production_order_id]?.enabled !== false);
     if (first) await reorderQueue(tx, machine.id, { productionOrderId: first.production_order_id, position: 1 });
     entered = await promoteIfFree(tx, machine);
   }

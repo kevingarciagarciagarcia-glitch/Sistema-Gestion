@@ -23,11 +23,11 @@ test('process ↔ machine type', () => {
 });
 
 test('advance: first of the queue enters, the rest move up', () => {
-  assert.deepEqual(advance([7, 8, 9], 'en_marcha'), { active: 7, queue: [8, 9] });
-  assert.deepEqual(advance([7, 8, 9], 'en_preparacion'), { active: 7, queue: [8, 9] });
-  assert.deepEqual(advance([7, 8], 'detenida'), { active: null, queue: [7, 8] });
-  assert.deepEqual(advance([7], 'mantenimiento'), { active: null, queue: [7] });
-  assert.deepEqual(advance([], 'en_marcha'), { active: null, queue: [] });
+  assert.deepEqual(advance([7, 8, 9], 'en_marcha'), { active: 7, queue: [8, 9], skipped: [] });
+  assert.deepEqual(advance([7, 8, 9], 'en_preparacion'), { active: 7, queue: [8, 9], skipped: [] });
+  assert.deepEqual(advance([7, 8], 'detenida'), { active: null, queue: [7, 8], skipped: [] });
+  assert.deepEqual(advance([7], 'mantenimiento'), { active: null, queue: [7], skipped: [] });
+  assert.deepEqual(advance([], 'en_marcha'), { active: null, queue: [], skipped: [] });
   assert.equal(canAdvance('detenida'), false);
 });
 
