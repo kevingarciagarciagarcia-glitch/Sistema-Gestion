@@ -13,7 +13,7 @@ import { progressByOrders } from '../production/recordStore.js';
 import { progressLabel } from '../production/records.js';
 import {
   DispatchError, ORDER_SUMMARY_SELECT, autoStopMachines, completeActive, machineHeader, orderCard, orderGates, removeOrder,
-  reassignOrder, reorderQueue, scheduleOrders, setOperationalStatus, unlockPct
+  reassignOrder, reorderQueue, scheduleOrders, setOperationalStatus, shutdownPlant, unlockPct
 } from '../production/dispatchStore.js';
 
 const router = Router();
@@ -69,6 +69,7 @@ router.get('/', requirePermission('planificar_produccion', 'consultar'), asyncHa
     statusLabels: STATUS_LABELS,
     unlockPct: await unlockPct(db),
     canModify: hasPermission(req.user, 'planificar_produccion', 'modificar'),
+    canShutdown: hasPermission(req.user, 'apagar_planta', 'modificar'),
     canSeeShifts: hasPermission(req.user, 'planificar_turnos', 'consultar'),
     canRecord: hasPermission(req.user, 'registrar_produccion', 'consultar'),
     canSeeMachines: hasPermission(req.user, 'maquinas', 'consultar'),
@@ -189,6 +190,17 @@ router.post('/maquinas/:id/estado', canModify, action(async (tx, req) => {
   return {
     log: start ? `Inició producción en ${machineLabel(machine)}` : `Cambió ${machineLabel(machine)} a «${label}»`,
     message: `${machineLabel(machine)}: ${label}.${entered ? ` Entró ${await codeOf(tx, entered)}.` : ''}`
+  };
+}));
+
+// «Apagar planta»: todas las máquinas de todas las áreas quedan detenidas (solo el encargado).
+router.post('/apagar-planta', requirePermission('apagar_planta', 'modificar'), action(async (tx) => {
+  const { stopped, maintenance } = await shutdownPlant(tx);
+  const codes = stopped.map(machineLabel);
+  const kept = maintenance.length ? ` ${maintenance.map(machineLabel).join(', ')} ${maintenance.length === 1 ? 'sigue' : 'siguen'} en mantenimiento.` : '';
+  return {
+    log: `Apagó la planta: ${codes.length ? codes.join(', ') : 'ninguna máquina'} detenidas`,
+    message: `Planta apagada: ${codes.length === 1 ? '1 máquina detenida' : `${codes.length} máquinas detenidas`}.${kept} Las órdenes siguen en sus máquinas y colas.`
   };
 }));
 

@@ -1,34 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  advance, lastWeekStart, needsWeeklyStop, nextEnabled, operationalBadge, orderGate
+  advance, nextEnabled, operationalBadge, orderGate
 } from '../src/production/dispatch.js';
-
-// Hora de planta UTC-5: lunes 07:00 local = lunes 12:00 UTC.
-const utc = (s) => Date.parse(s);
-
-test('lastWeekStart: último lunes 07:00 en hora de planta', () => {
-  // Miércoles 2026-12-09 10:00 local → lunes 2026-12-07 07:00 local.
-  assert.equal(lastWeekStart(utc('2026-12-09T15:00:00Z')), utc('2026-12-07T12:00:00Z'));
-  // Lunes 06:59 local → todavía cuenta el lunes anterior.
-  assert.equal(lastWeekStart(utc('2026-12-07T11:59:00Z')), utc('2026-11-30T12:00:00Z'));
-  // Lunes 07:00 exacto → ese mismo lunes.
-  assert.equal(lastWeekStart(utc('2026-12-07T12:00:00Z')), utc('2026-12-07T12:00:00Z'));
-  // Domingo 23:30 local (lunes 04:30 UTC) → lunes anterior.
-  assert.equal(lastWeekStart(utc('2026-12-14T04:30:00Z')), utc('2026-12-07T12:00:00Z'));
-  // Cambio de mes / año.
-  assert.equal(lastWeekStart(utc('2027-01-01T15:00:00Z')), utc('2026-12-28T12:00:00Z'));
-});
-
-test('needsWeeklyStop: solo máquinas trabajando sin cambios desde el lunes 07:00', () => {
-  const now = utc('2026-12-07T13:00:00Z'); // lunes 08:00 local
-  assert.equal(needsWeeklyStop('en_marcha', '2026-12-05T20:00:00Z', now), true);
-  assert.equal(needsWeeklyStop('en_preparacion', new Date('2026-12-05T20:00:00Z'), now), true);
-  assert.equal(needsWeeklyStop('en_marcha', '2026-12-07T12:30:00Z', now), false);
-  assert.equal(needsWeeklyStop('detenida', '2026-12-01T00:00:00Z', now), false);
-  assert.equal(needsWeeklyStop('mantenimiento', null, now), false);
-  assert.equal(needsWeeklyStop('en_marcha', null, now), true);
-});
 
 test('orderGate: sin anterior o anterior terminada → habilitada', () => {
   assert.deepEqual(orderGate(null), { enabled: true, reason: null });
@@ -68,7 +42,7 @@ test('nextEnabled / advance saltan las OP apagadas', () => {
 
 test('operationalBadge muestra el motivo de la detención', () => {
   assert.equal(operationalBadge('detenida', 'sin_ordenes'), '⏸ Detenida · sin órdenes');
-  assert.equal(operationalBadge('detenida', 'inicio_semana'), '⏸ Detenida · inicio de semana');
+  assert.equal(operationalBadge('detenida', 'planta_apagada'), '⏸ Detenida · planta apagada');
   assert.equal(operationalBadge('detenida', 'manual'), '⏸ Detenida');
   assert.equal(operationalBadge('mantenimiento', null), '🔧 Mantenimiento');
   assert.equal(operationalBadge('en_marcha', null), 'En marcha');

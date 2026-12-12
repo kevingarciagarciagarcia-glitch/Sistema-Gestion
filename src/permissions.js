@@ -54,6 +54,7 @@ export const MODULES = [
       { key: 'reversar_planificacion', label: 'Reversar planificación', url: '/produccion/pedidos', actions: ['eliminar'] },
       { key: 'codigos_arte', label: 'Artes de Impresión', url: '/produccion/codigos-arte', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'planificar_produccion', label: 'Planificar producción › Por máquina', url: '/produccion/planificar', actions: ['consultar', 'modificar'] },
+      { key: 'apagar_planta', label: 'Planificar producción › Apagar planta', url: '/produccion/planificar', actions: ['modificar'] },
       { key: 'planificar_turnos', label: 'Planificar producción › Por turno', url: '/produccion/planificar/turnos', actions: ['consultar', 'modificar'] },
       { key: 'registrar_produccion', label: 'Registro de producción › Registrar', url: '/produccion/registro', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'registrar_produccion_manual', label: 'Registro de producción › Ingresar peso manual', url: '/produccion/registro', actions: ['agregar'] },

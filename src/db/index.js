@@ -922,19 +922,22 @@ async function initSchema() {
     );
   `);
 
-  // Reconfiguración (.claude/Reconfiguracion.md): fecha del último cambio de estado de la máquina
-  // (regla del lunes 07:00), motivo de la detención y % de la extrusión que habilita la OP siguiente.
+  // Reconfiguración (.claude/Reconfiguracion.md): fecha del último cambio de estado de la máquina,
+  // motivo de la detención (sin órdenes, planta apagada, manual) y % de la extrusión que habilita la OP siguiente.
   // Las máquinas que ya existían conservan su estado; las nuevas empiezan detenidas «sin órdenes».
   await exec(`
     ALTER TABLE machines ADD COLUMN IF NOT EXISTS status_changed_at TIMESTAMPTZ;
-    ALTER TABLE machines ADD COLUMN IF NOT EXISTS stop_reason TEXT
-      CHECK (stop_reason IN ('sin_ordenes', 'inicio_semana', 'manual'));
+    ALTER TABLE machines ADD COLUMN IF NOT EXISTS stop_reason TEXT;
     UPDATE machines SET status_changed_at = now(),
       stop_reason = CASE WHEN operational_status = 'detenida' THEN 'manual' END
       WHERE status_changed_at IS NULL;
     ALTER TABLE machines ALTER COLUMN status_changed_at SET DEFAULT now();
     ALTER TABLE machines ALTER COLUMN operational_status SET DEFAULT 'detenida';
     ALTER TABLE machines ALTER COLUMN stop_reason SET DEFAULT 'sin_ordenes';
+    -- «Apagar planta» reemplaza la detención automática de los lunes 07:00.
+    UPDATE machines SET stop_reason = 'manual' WHERE stop_reason = 'inicio_semana';
+    ALTER TABLE machines DROP CONSTRAINT IF EXISTS machines_stop_reason_check;
+    ALTER TABLE machines ADD CONSTRAINT machines_stop_reason_check CHECK (stop_reason IN ('sin_ordenes', 'planta_apagada', 'manual'));
     ALTER TABLE production_settings ADD COLUMN IF NOT EXISTS sequence_unlock_pct NUMERIC(5,2) NOT NULL DEFAULT 50
       CHECK (sequence_unlock_pct > 0 AND sequence_unlock_pct <= 100);
   `);

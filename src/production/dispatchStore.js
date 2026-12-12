@@ -9,7 +9,7 @@
 
 import { machineCode, machineType } from './machineSpecs.js';
 import {
-  AREA_BY_MACHINE_TYPE, DEFAULT_UNLOCK_PCT, OPERATIONAL_STATUSES, PROCESS_BY_MACHINE_TYPE, advance, canAdvance, lastWeekStart,
+  AREA_BY_MACHINE_TYPE, DEFAULT_UNLOCK_PCT, OPERATIONAL_STATUSES, PROCESS_BY_MACHINE_TYPE, advance, canAdvance,
   machineAcceptsProcess, moveInQueue, operationalBadge, orderGate, validReorder
 } from './dispatch.js';
 
@@ -102,34 +102,34 @@ async function prepareIfIdle(tx, machine) {
   return true;
 }
 
-// Al abrir los tableros o el registro: las máquinas que trabajaban desde antes del último lunes
-// 07:00 se detienen «por inicio de semana», y las que trabajan sin ninguna OP, «sin órdenes».
-// Devuelve [{ id, type, number, reason }] de las máquinas que cambió (se confirma solo).
-export async function autoStopMachines(executor, nowMs = Date.now()) {
-  const weekStart = new Date(lastWeekStart(nowMs)).toISOString();
-  const weekly = await executor.prepare(`
-    UPDATE machines SET operational_status = 'detenida', stop_reason = 'inicio_semana', status_changed_at = now(), updated_at = now()
-    WHERE operational_status IN ('en_marcha', 'en_preparacion') AND (status_changed_at IS NULL OR status_changed_at < ?::timestamptz)
-    RETURNING id, type, number
-  `).all(weekStart);
+// Al abrir los tableros o el registro: las máquinas que trabajan sin ninguna OP quedan
+// «Detenida · sin órdenes». Devuelve [{ id, type, number }] (se confirma sola, con log «Sistema»).
+export async function autoStopMachines(executor) {
   const empty = await executor.prepare(`
     UPDATE machines m SET operational_status = 'detenida', stop_reason = 'sin_ordenes', status_changed_at = now(), updated_at = now()
     WHERE m.operational_status IN ('en_marcha', 'en_preparacion')
       AND NOT EXISTS (SELECT 1 FROM machine_assignments ma WHERE ma.machine_id = m.id)
     RETURNING id, type, number
   `).all();
-  const changed = [
-    ...weekly.map((m) => ({ ...m, reason: 'inicio_semana' })),
-    ...empty.map((m) => ({ ...m, reason: 'sin_ordenes' }))
-  ];
-  if (changed.length) {
-    const text = (reason) => changed.filter((m) => m.reason === reason).map((m) => machineCode(m.type, m.number)).join(', ');
-    const parts = [];
-    if (weekly.length) parts.push(`inicio de semana: ${text('inicio_semana')} detenidas`);
-    if (empty.length) parts.push(`sin órdenes: ${text('sin_ordenes')} detenidas`);
-    await executor.prepare('INSERT INTO activity_log (user_id, username, description) VALUES (NULL, ?, ?)').run('Sistema', `Sistema: ${parts.join('; ')}`);
+  if (empty.length) {
+    const codes = empty.map((m) => machineCode(m.type, m.number)).join(', ');
+    await executor.prepare('INSERT INTO activity_log (user_id, username, description) VALUES (NULL, ?, ?)').run('Sistema', `Sistema: sin órdenes: ${codes} detenidas`);
   }
-  return changed;
+  return empty;
+}
+
+// «Apagar planta» (permiso aparte): todas las máquinas de todas las áreas quedan «Detenida · planta
+// apagada»; las de Mantenimiento lo conservan. Las OP siguen en su ranura y su cola.
+export async function shutdownPlant(tx) {
+  const machines = await tx.prepare('SELECT * FROM machines ORDER BY id FOR UPDATE').all();
+  const stopped = [];
+  for (const m of machines) {
+    if (m.operational_status === 'mantenimiento') continue;
+    if (m.operational_status === 'detenida' && m.stop_reason === 'planta_apagada') continue;
+    await writeStatus(tx, m, 'detenida', 'planta_apagada');
+    stopped.push(m);
+  }
+  return { stopped, total: machines.length, maintenance: machines.filter((m) => m.operational_status === 'mantenimiento') };
 }
 const fail = (message) => { throw new DispatchError(message); };
 

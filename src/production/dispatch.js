@@ -29,7 +29,7 @@ export const OPERATIONAL_STATUSES = [
 export const OPERATIONAL_KEYS = OPERATIONAL_STATUSES.map((s) => s.key);
 
 // Motivo de una máquina detenida (machines.stop_reason).
-export const STOP_REASONS = { sin_ordenes: 'sin órdenes', inicio_semana: 'inicio de semana', manual: null };
+export const STOP_REASONS = { sin_ordenes: 'sin órdenes', planta_apagada: 'planta apagada', manual: null };
 
 // «⏸ Detenida · sin órdenes», «🔧 Mantenimiento», «En marcha»…
 export function operationalBadge(status, stopReason) {
@@ -39,29 +39,6 @@ export function operationalBadge(status, stopReason) {
   }
   if (status === 'mantenimiento') return '🔧 Mantenimiento';
   return OPERATIONAL_STATUSES.find((s) => s.key === status)?.label || status;
-}
-
-// ---------------------------------------------------------------- Inicio de semana
-
-// Hora de planta: America/Guayaquil (UTC-5, sin horario de verano).
-const PLANT_OFFSET_MS = -5 * 3600 * 1000;
-const WEEK_MS = 7 * 24 * 3600 * 1000;
-
-// Último lunes 07:00 (hora de planta) que ya pasó, en milisegundos UTC.
-export function lastWeekStart(nowMs = Date.now()) {
-  const local = new Date(nowMs + PLANT_OFFSET_MS);
-  const daysSinceMonday = (local.getUTCDay() + 6) % 7;
-  let start = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - daysSinceMonday, 7) - PLANT_OFFSET_MS;
-  if (start > nowMs) start -= WEEK_MS;
-  return start;
-}
-
-// Una máquina que trabaja (en marcha o en preparación) y no cambió de estado desde el último
-// lunes 07:00 se detiene por inicio de semana.
-export function needsWeeklyStop(status, statusChangedAt, nowMs = Date.now()) {
-  if (!canAdvance(status)) return false;
-  const changed = statusChangedAt instanceof Date ? statusChangedAt.getTime() : statusChangedAt ? Date.parse(statusChangedAt) : NaN;
-  return !Number.isFinite(changed) || changed < lastWeekStart(nowMs);
 }
 
 // ---------------------------------------------------------------- Secuencia de procesos

@@ -41,7 +41,7 @@ async function employees() {
 // Grilla: columnas = turnos del rango; filas = máquinas; celdas = turno de máquina.
 async function gridData({ from, days, machineIds, nowMs = Date.now() }) {
   await autoStartSlots(db);
-  await autoStopMachines(db, nowMs);
+  await autoStopMachines(db);
   const to = addDays(from, days - 1);
   const now = plantNow(nowMs);
   const shifts = await getShifts(db);

@@ -6,7 +6,12 @@
     <h1 style="margin-bottom: 0.2rem;">Planificar producción</h1>
     <p class="muted" style="margin: 0;">Cada máquina muestra dentro la orden en ejecución y debajo su cola en secuencia.</p>
   </div>
-  <div class="pb-pending" data-pb-pending></div>
+  <div class="pb-head-side">
+    <div class="pb-pending" data-pb-pending></div>
+    <% if (canShutdown && machines.length) { %>
+      <button type="button" class="btn pb-shutdown" data-pb-shutdown title="Detiene todas las máquinas de todas las áreas">⏻ Apagar planta</button>
+    <% } %>
+  </div>
 </div>
 
 <!-- 1. Selección de máquinas -->
@@ -75,6 +80,9 @@
 
 <style>
   .pb-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .pb-head-side { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .pb-shutdown { background: #b91c1c; border-color: #b91c1c; font-weight: 800; white-space: nowrap; }
+  .pb-shutdown:hover { background: #991b1b; border-color: #991b1b; }
   .pb-pending { display: flex; gap: 0.5rem; flex-wrap: wrap; }
   .pb-pending span { background: var(--card, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 999px; padding: 0.3rem 0.75rem; font-size: 0.85rem; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06); }
   .pb-pending strong { color: #b45309; }
@@ -626,6 +634,20 @@
         }
       });
     }
+
+    // «Apagar planta»: detiene todas las máquinas de todas las áreas.
+    const shutdownBtn = document.querySelector('[data-pb-shutdown]');
+    shutdownBtn?.addEventListener('click', async () => {
+      const ok = await window.appConfirm({
+        title: '¿Apagar la planta?',
+        message: 'Todas las máquinas de todas las áreas pasarán a «Detenida · planta apagada». Las órdenes se quedan en sus máquinas y colas; para volver a producir, cada máquina se pone en preparación e inicia la producción.',
+        tone: 'danger', icon: 'warning', confirmText: '⏻ Sí, apagar planta', cancelText: 'Cancelar'
+      });
+      if (!ok) return;
+      shutdownBtn.disabled = true;
+      await run('/produccion/planificar/apagar-planta', {});
+      shutdownBtn.disabled = false;
+    });
 
     loadSelection();
     render();
