@@ -69,3 +69,12 @@ test('branches: each one needs address, manager and phone', () => {
   assert.match(parsePersonForm({ ...base, branches: [branches[0]] }, { isClient: true, sellerIds: [3] }).error, /cada sucursal/);
   assert.match(parsePersonForm({ ...base, branch_count: '0', branches }, { isClient: true, sellerIds: [3] }).error, /cantidad/);
 });
+
+test('a person can have several emails', () => {
+  const several = parsePersonForm({ ...general, email: undefined, emails: ['ana@example.com', ' ventas@example.com ', '', 'ANA@example.com'] }, { isClient: false });
+  assert.equal(several.error, undefined);
+  assert.equal(several.general.email, 'ana@example.com, ventas@example.com');
+  assert.equal(parsePersonForm({ ...general, email: 'a@x.com; b@y.com' }, { isClient: false }).general.email, 'a@x.com, b@y.com');
+  assert.match(parsePersonForm({ ...general, email: undefined, emails: ['', ''] }, { isClient: false }).error, /correo es obligatorio/);
+  assert.match(parsePersonForm({ ...general, email: undefined, emails: ['ana@example.com', 'malo'] }, { isClient: false }).error, /«malo» no es válido/);
+});

@@ -5,7 +5,8 @@ import {
   MAX_BRANCHES,
   PERSON_TYPE_LABELS,
   WEEKDAYS,
-  parsePersonForm
+  parsePersonForm,
+  validateEmails
 } from './personFields.js';
 
 // Carga masiva de clientes desde Excel. El archivo tiene una hoja «Clientes»
@@ -374,7 +375,13 @@ export function validateClientRows(clientRows, branchRows, context) {
 
     required('name');
     const phone = required('phone') ? phoneFromCell(v.phone) : '';
-    if (required('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.text)) add(v.email, `«${v.email.text}» no es un correo válido`);
+    // La celda puede traer varios correos separados por coma o punto y coma.
+    let email = '';
+    if (required('email')) {
+      const emailCheck = validateEmails(v.email.text);
+      if (emailCheck.error) add(v.email, emailCheck.error.replace(/^El correo «(.*)» no es válido$/, '«$1» no es un correo válido'));
+      else email = emailCheck.emails.join(', ');
+    }
 
     let province = '';
     if (required('province')) {
@@ -444,7 +451,7 @@ export function validateClientRows(clientRows, branchRows, context) {
         name: v.name.text,
         commercial_name: v.commercial_name.text,
         phone,
-        email: v.email.text,
+        email,
         province,
         city,
         address: v.address.text,

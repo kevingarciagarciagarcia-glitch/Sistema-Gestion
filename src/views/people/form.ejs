@@ -69,7 +69,16 @@
       </div>
       <div class="field">
         <label for="email">Correo</label>
-        <input type="email" id="email" name="email" value="<%= value(p.email) %>" required>
+        <% const emailList = String(p.email || '').split(/[,;\s]+/).filter(Boolean); if (emailList.length === 0) emailList.push(''); %>
+        <div id="email-list">
+          <% emailList.forEach((em, i) => { %>
+            <div class="email-row">
+              <input type="email" <%= i === 0 ? 'id=email' : '' %> name="emails" aria-label="Correo" value="<%= em %>" <%= i === 0 ? 'required' : '' %>>
+              <button type="button" class="btn secondary email-remove" aria-label="Quitar correo">✕</button>
+            </div>
+          <% }) %>
+        </div>
+        <button type="button" class="btn secondary" id="add-email" style="margin-top: 0.4rem;">+ Agregar correo</button>
       </div>
       <div class="field">
         <label for="province">Provincia</label>
@@ -232,6 +241,9 @@
   .position-row .field { margin: 0; }
   .position-area { font-size: 0.78rem; color: var(--muted); margin-top: 0.2rem; min-height: 1em; }
   @media (max-width: 640px) { .position-row { grid-template-columns: 1fr; } }
+  .email-row { display: flex; gap: 0.4rem; align-items: center; margin-bottom: 0.4rem; }
+  .email-row input { flex: 1; min-width: 0; }
+  .email-row .email-remove { padding: 0.35rem 0.6rem; }
 </style>
 
 <script>
@@ -240,6 +252,37 @@
     window.parent.postMessage({ type: 'person-modal-cancel' }, window.location.origin);
   });
   <% } %>
+
+  // Correos: se pueden agregar varios; el primero es obligatorio.
+  (function () {
+    const MAX_EMAILS = <%= MAX_EMAILS %>;
+    const list = document.getElementById('email-list');
+    const addBtn = document.getElementById('add-email');
+    const refresh = () => {
+      const rows = list.querySelectorAll('.email-row');
+      rows.forEach((row, i) => {
+        const input = row.querySelector('input');
+        input.required = i === 0;
+        if (i === 0) input.id = 'email'; else input.removeAttribute('id');
+        row.querySelector('.email-remove').style.visibility = rows.length > 1 ? 'visible' : 'hidden';
+      });
+      addBtn.style.display = rows.length >= MAX_EMAILS ? 'none' : '';
+    };
+    list.addEventListener('click', (e) => {
+      const btn = e.target.closest('.email-remove');
+      if (!btn) return;
+      btn.closest('.email-row').remove();
+      refresh();
+    });
+    addBtn.addEventListener('click', () => {
+      const row = list.querySelector('.email-row').cloneNode(true);
+      row.querySelector('input').value = '';
+      list.appendChild(row);
+      refresh();
+      row.querySelector('input').focus();
+    });
+    refresh();
+  })();
 
   (function () {
     const CITIES = <%- JSON.stringify(CITIES_BY_PROVINCE).replace(/</g, '\\u003c') %>;

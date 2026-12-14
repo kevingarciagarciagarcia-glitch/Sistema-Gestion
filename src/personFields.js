@@ -15,6 +15,36 @@ export const WEEKDAYS = [
 ];
 
 export const MAX_BRANCHES = 30;
+export const MAX_EMAILS = 10;
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Una persona puede tener varios correos: llegan como lista (varios campos del
+// formulario) o como texto separado por coma, punto y coma o espacios. Se
+// guardan juntos en la columna email, separados por «, ».
+export function splitEmails(value) {
+  const parts = (Array.isArray(value) ? value : [value])
+    .flatMap((v) => String(v ?? '').split(/[,;\s]+/))
+    .map((v) => v.trim())
+    .filter(Boolean);
+  const seen = new Set();
+  return parts.filter((email) => {
+    const key = email.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+// Devuelve { emails } o { error } con el primer correo inválido.
+export function validateEmails(value) {
+  const emails = splitEmails(value);
+  if (emails.length === 0) return { error: 'El correo es obligatorio' };
+  if (emails.length > MAX_EMAILS) return { error: `Puedes registrar hasta ${MAX_EMAILS} correos` };
+  const invalid = emails.find((email) => !EMAIL_RE.test(email));
+  if (invalid) return { error: `El correo «${invalid}» no es válido` };
+  return { emails };
+}
 
 const text = (value) => String(value ?? '').trim();
 const list = (value) => (Array.isArray(value) ? value : (value ? [value] : []));
@@ -35,7 +65,7 @@ export function parsePersonForm(body, { isClient, sellerIds = [] }) {
     // Si no se escribe, el nombre comercial es el mismo nombre.
     commercial_name: text(body.commercial_name) || name,
     phone: text(body.phone),
-    email: text(body.email),
+    email: '',
     province: text(body.province),
     city: text(body.city),
     address: text(body.address)
@@ -51,8 +81,9 @@ export function parsePersonForm(body, { isClient, sellerIds = [] }) {
   if (type === 'extranjero' && !general.passport) return { error: 'El pasaporte o identificación es obligatorio para un extranjero' };
   if (!name) return { error: 'El nombre es obligatorio' };
   if (!general.phone) return { error: 'El teléfono es obligatorio' };
-  if (!general.email) return { error: 'El correo es obligatorio' };
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(general.email)) return { error: 'El correo no es válido' };
+  const emailCheck = validateEmails(body.emails ?? body.email);
+  if (emailCheck.error) return { error: emailCheck.error };
+  general.email = emailCheck.emails.join(', ');
   if (!CITIES_BY_PROVINCE[general.province]) return { error: 'Selecciona la provincia' };
   if (!CITIES_BY_PROVINCE[general.province].includes(general.city)) return { error: 'Selecciona una ciudad de la provincia elegida' };
   if (!general.address) return { error: 'La dirección matriz es obligatoria' };

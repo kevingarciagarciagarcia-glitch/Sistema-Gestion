@@ -8,6 +8,8 @@ import { CITIES_BY_PROVINCE, PROVINCES } from '../ecuadorCities.js';
 import {
   CLIENT_CATEGORIES,
   MAX_BRANCHES,
+  MAX_EMAILS,
+  splitEmails,
   PERSON_TYPE_LABELS,
   WEEKDAYS,
   parsePersonForm
@@ -53,6 +55,7 @@ async function renderForm(res, { person, roles, branches = [], positions = [], m
     CLIENT_CATEGORIES,
     WEEKDAYS,
     MAX_BRANCHES,
+    MAX_EMAILS,
     sellers: await getSellers()
   });
 }
@@ -63,7 +66,7 @@ function personFromBody(body, id = null) {
   return {
     id,
     type: body.type, ruc: body.ruc, cedula: body.cedula, passport: body.passport,
-    name: body.name, commercial_name: body.commercial_name, phone: body.phone, email: body.email,
+    name: body.name, commercial_name: body.commercial_name, phone: body.phone, email: splitEmails(body.emails ?? body.email).join(', '),
     province: body.province, city: body.city, address: body.address,
     payment_days: body.payment_days, credit_amount: body.credit_amount,
     client_category: body.client_category, seller_id: Number(body.seller_id) || null,
