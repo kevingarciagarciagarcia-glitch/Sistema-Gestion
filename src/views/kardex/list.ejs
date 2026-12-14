@@ -26,7 +26,7 @@
       </div>
       <div class="field">
         <label for="warehouse_id">Bodega</label>
-        <select id="warehouse_id" name="warehouse_id">
+        <select data-catalog="bodegas" id="warehouse_id" name="warehouse_id">
           <option value="">Todas</option>
           <% warehouses.forEach(w => { %>
             <option value="<%= w.id %>" <%= String(filters.warehouse_id) === String(w.id) ? 'selected' : '' %>><%= w.name %></option>

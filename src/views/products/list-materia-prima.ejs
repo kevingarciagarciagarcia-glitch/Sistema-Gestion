@@ -32,7 +32,7 @@
     </div>
     <div class="field">
       <label for="f-categoria">Categoría</label>
-      <select id="f-categoria" name="categoria">
+      <select data-catalog="subcategorias_materia_prima" id="f-categoria" name="categoria">
         <option value="">Todas</option>
         <% subcategories.forEach((c) => { %>
           <option value="<%= c.id %>" <%= selectedCategoryId === c.id ? 'selected' : '' %>><%= c.name %></option>

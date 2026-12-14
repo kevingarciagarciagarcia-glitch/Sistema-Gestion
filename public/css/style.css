@@ -653,3 +653,13 @@ input:focus, select:focus, textarea:focus {
   color: var(--muted);
   font-size: 0.88rem;
 }
+
+/* Desplegable que acaba de recibir opciones nuevas desde otra pestaña (catalog-sync.js). */
+select.catalog-updated {
+  animation: catalog-flash 1.6s ease-out;
+}
+
+@keyframes catalog-flash {
+  0%, 30% { box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.35); border-color: var(--primary); }
+  100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+}

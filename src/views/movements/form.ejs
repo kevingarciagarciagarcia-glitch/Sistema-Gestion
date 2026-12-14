@@ -62,7 +62,7 @@
       </div>
       <div class="field" id="single-warehouse-field">
         <label for="warehouse_id">Bodega</label>
-        <select id="warehouse_id" name="warehouse_id" class="<%= errFields.includes('warehouse_id') ? 'input-error' : '' %>">
+        <select data-catalog="bodegas" id="warehouse_id" name="warehouse_id" class="<%= errFields.includes('warehouse_id') ? 'input-error' : '' %>">
           <option value="">Selecciona una bodega</option>
           <% warehouses.forEach(w => { %>
             <option value="<%= w.id %>" <%= String(initial.warehouse_id || '') === String(w.id) ? 'selected' : '' %>><%= w.name %></option>
@@ -71,7 +71,7 @@
       </div>
       <div class="field" id="from-warehouse-field" style="display: none;">
         <label for="from_warehouse_id">Bodega origen</label>
-        <select id="from_warehouse_id" name="from_warehouse_id" class="<%= errFields.includes('from_warehouse_id') ? 'input-error' : '' %>">
+        <select data-catalog="bodegas" id="from_warehouse_id" name="from_warehouse_id" class="<%= errFields.includes('from_warehouse_id') ? 'input-error' : '' %>">
           <option value="">Selecciona una bodega</option>
           <% warehouses.forEach(w => { %>
             <option value="<%= w.id %>" <%= String(initial.from_warehouse_id || '') === String(w.id) ? 'selected' : '' %>><%= w.name %></option>
@@ -80,7 +80,7 @@
       </div>
       <div class="field" id="to-warehouse-field" style="display: none;">
         <label for="to_warehouse_id">Bodega destino</label>
-        <select id="to_warehouse_id" name="to_warehouse_id" class="<%= errFields.includes('to_warehouse_id') ? 'input-error' : '' %>">
+        <select data-catalog="bodegas" id="to_warehouse_id" name="to_warehouse_id" class="<%= errFields.includes('to_warehouse_id') ? 'input-error' : '' %>">
           <option value="">Selecciona una bodega</option>
           <% warehouses.forEach(w => { %>
             <option value="<%= w.id %>" <%= String(initial.to_warehouse_id || '') === String(w.id) ? 'selected' : '' %>><%= w.name %></option>

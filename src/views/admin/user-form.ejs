@@ -23,7 +23,7 @@
       </div>
       <div class="field">
         <label for="profile_id">Perfil</label>
-        <select id="profile_id" name="profile_id">
+        <select data-catalog="perfiles" id="profile_id" name="profile_id">
           <option value="">Sin perfil (sin acceso)</option>
           <% profiles.forEach(p => { %>
             <option value="<%= p.id %>" <%= user?.profile_id === p.id ? 'selected' : '' %>><%= p.name %></option>

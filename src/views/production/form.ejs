@@ -195,7 +195,7 @@
         <div><span class="muted">Medida del rollo (ancho + FL + FF + FS × espesor)</span><br><strong><%= rollMeasure %></strong></div>
         <div class="field">
           <label for="art_code_id">Código de arte</label>
-          <select id="art_code_id" name="art_code_id" required <%= canModify ? '' : 'disabled' %>>
+          <select data-catalog="artes" id="art_code_id" name="art_code_id" required <%= canModify ? '' : 'disabled' %>>
             <option value="">Selecciona un código</option>
             <% artCodes.forEach((code) => { %>
               <option value="<%= code.id %>" data-reference="<%= code.reference %>" <%= Number(order.art_code_id) === code.id ? 'selected' : '' %>><%= code.code %> · <%= code.reference %></option>

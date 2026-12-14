@@ -189,7 +189,7 @@
           <div class="field">
             <label>Código de arte</label>
             <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-              <select name="impresion[art_code_id]" required data-art-select style="flex: 1; min-width: 220px;">
+              <select data-catalog="artes" name="impresion[art_code_id]" required data-art-select style="flex: 1; min-width: 220px;">
                 <option value="">Selecciona un arte</option>
                 <% artCodes.forEach((code) => { %>
                   <option value="<%= code.id %>"
@@ -244,7 +244,7 @@
             </div>
             <div class="field">
               <label>Tipo de saco</label>
-              <select name="sellado[sack_type]" required>
+              <select data-catalog="tipos_saco" name="sellado[sack_type]" required>
                 <option value="">Selecciona un tipo de saco</option>
                 <% sackTypes.forEach((sack) => { %>
                   <option value="<%= sack.name %>"><%= sack.name %></option>

@@ -20,7 +20,7 @@
       </div>
       <div class="field">
         <label for="parent_id">Categoría padre</label>
-        <select id="parent_id" name="parent_id">
+        <select data-catalog="categorias_principales" id="parent_id" name="parent_id">
           <option value="">Ninguna (categoría principal)</option>
           <% topLevel.forEach(c => { %>
             <option value="<%= c.id %>"><%= c.name %></option>

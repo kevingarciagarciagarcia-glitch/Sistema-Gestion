@@ -19,7 +19,7 @@
       </div>
       <div class="field">
         <label for="category_id">Categoría</label>
-        <select id="category_id" name="category_id">
+        <select data-catalog="categorias" id="category_id" name="category_id">
           <option value="">Sin categoría</option>
           <% categoryOptions.forEach(c => { %>
             <option value="<%= c.id %>" <%= supply?.category_id === c.id ? 'selected' : '' %>><%= c.label %></option>
@@ -28,7 +28,7 @@
       </div>
       <div class="field">
         <label for="unit_id">Unidad de medida</label>
-        <select id="unit_id" name="unit_id">
+        <select data-catalog="unidades" id="unit_id" name="unit_id">
           <option value="">Selecciona una unidad</option>
           <% units.forEach(u => { %>
             <option value="<%= u.id %>" <%= supply?.unit_id === u.id ? 'selected' : '' %>><%= u.name %></option>

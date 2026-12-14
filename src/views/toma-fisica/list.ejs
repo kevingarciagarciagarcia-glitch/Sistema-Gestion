@@ -17,7 +17,7 @@
   <form method="get" action="/inventario/toma-fisica" class="form-grid" style="align-items: end;">
     <div class="field" style="margin-bottom: 0;">
       <label for="bodega">Bodega</label>
-      <select id="bodega" name="bodega" required>
+      <select data-catalog="bodegas" id="bodega" name="bodega" required>
         <option value="">Selecciona una bodega</option>
         <% warehouses.forEach(w => { %>
           <option value="<%= w.id %>" <%= Number(filters.bodega) === w.id ? 'selected' : '' %>><%= w.name %></option>
@@ -30,7 +30,7 @@
     </div>
     <div class="field" style="margin-bottom: 0;">
       <label for="categoria">Categoría</label>
-      <select id="categoria" name="categoria">
+      <select data-catalog="categorias_principales" id="categoria" name="categoria">
         <option value="">Todas</option>
         <% topCategories.forEach(c => { %>
           <option value="<%= c.id %>" <%= Number(filters.categoria) === c.id ? 'selected' : '' %>><%= c.name %></option>

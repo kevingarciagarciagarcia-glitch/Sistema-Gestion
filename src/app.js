@@ -6,6 +6,8 @@ import createPgSessionStore from 'connect-pg-simple';
 
 import { ready, pool } from './db/index.js';
 import { attachUser, requireAuth } from './auth.js';
+import db from './db/index.js';
+import { CATALOG_NAMES, CATALOG_PAGES, loadCatalogs } from './catalogs.js';
 import authRouter from './routes/auth.js';
 import homeRouter from './routes/home.js';
 import dashboardRouter from './routes/dashboard.js';
@@ -62,6 +64,24 @@ app.use((req, res, next) => {
 });
 
 app.use(attachUser);
+
+// Pantallas que administran un catálogo: al abrirse avisan a las demás pestañas (catalog-sync.js).
+app.use((req, res, next) => {
+  const page = req.method === 'GET' && Object.keys(CATALOG_PAGES).find((p) => req.path === p);
+  res.locals.catalogsChanged = page ? CATALOG_PAGES[page] : [];
+  next();
+});
+
+// Listas actuales para refrescar los desplegables sin recargar la página: ?c=categorias,unidades
+app.get('/api/catalogos', requireAuth, async (req, res, next) => {
+  try {
+    const names = String(req.query.c || '').split(',').map((n) => n.trim()).filter((n) => CATALOG_NAMES.includes(n));
+    res.set('Cache-Control', 'no-store');
+    res.json(await loadCatalogs(db, [...new Set(names)], req.user));
+  } catch (err) {
+    next(err);
+  }
+});
 
 app.use('/', authRouter);
 app.use('/', homeRouter);

@@ -85,7 +85,7 @@
       </div>
       <div class="field">
         <label for="category_id">Categoría</label>
-        <select id="category_id" name="category_id">
+        <select data-catalog="categorias" id="category_id" name="category_id">
           <option value="">Sin categoría</option>
           <% categoryOptions.forEach(c => { %>
             <option value="<%= c.id %>" <%= c.terminado ? 'data-terminado=1' : '' %> <%= (product?.category_id ?? preselectCategoryId) === c.id ? 'selected' : '' %>><%= c.label %></option>
@@ -94,7 +94,7 @@
       </div>
       <div class="field">
         <label for="unit_id">Unidad de medida</label>
-        <select id="unit_id" name="unit_id" required>
+        <select data-catalog="unidades" id="unit_id" name="unit_id" required>
           <option value="">Selecciona una unidad</option>
           <% units.forEach(u => { %>
             <option value="<%= u.id %>" <%= product?.unit_id === u.id ? 'selected' : '' %>><%= u.name %></option>
@@ -348,7 +348,7 @@
         <span class="unit-suffix" data-current-unit-label></span>
         <span class="conversion-label">equivalen a:</span>
         <input type="number" name="conv_qty_<%= i %>" min="0.0001" step="any" placeholder="1000" value="<%= c?.target_quantity ?? '' %>">
-        <select name="conv_unit_<%= i %>">
+        <select data-catalog="unidades" name="conv_unit_<%= i %>">
           <option value="">Unidad...</option>
           <% units.forEach(u => { %>
             <option value="<%= u.id %>" <%= c?.target_unit_id === u.id ? 'selected' : '' %>><%= u.name %></option>

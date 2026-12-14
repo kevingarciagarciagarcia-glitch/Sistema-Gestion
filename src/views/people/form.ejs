@@ -134,7 +134,7 @@
         </div>
         <div class="field">
           <label for="seller_id">Vendedor</label>
-          <select id="seller_id" name="seller_id" required>
+          <select data-catalog="vendedores" id="seller_id" name="seller_id" required>
             <option value="">Selecciona...</option>
             <% sellers.forEach(seller => { %>
               <option value="<%= seller.id %>" <%= Number(p.seller_id) === seller.id ? 'selected' : '' %>><%= seller.name %></option>

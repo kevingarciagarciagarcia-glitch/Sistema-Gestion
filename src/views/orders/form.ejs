@@ -54,7 +54,7 @@
       </div>
       <div class="field">
         <label for="seller_id">Vendedor</label>
-        <select id="seller_id" name="seller_id" required>
+        <select data-catalog="vendedores" id="seller_id" name="seller_id" required>
           <option value="">Selecciona un vendedor</option>
           <% sellers.forEach(s => { %>
             <option value="<%= s.id %>" <%= order?.seller_id === s.id ? 'selected' : '' %>><%= s.name %></option>
@@ -173,7 +173,7 @@
         </div>
         <div class="field">
           <label for="cm_category">Categoría <span style="color:#b91c1c">*</span></label>
-          <select id="cm_category">
+          <select data-catalog="subcategorias_terminado" id="cm_category">
             <option value="">Selecciona...</option>
             <% categories.forEach(c => { %>
               <option value="<%= c.id %>"><%= c.name %></option>
@@ -195,7 +195,7 @@
         </div>
         <div class="field" id="cm_unit_field">
           <label for="cm_unit">Unidad de medida <span style="color:#b91c1c">*</span></label>
-          <select id="cm_unit">
+          <select data-catalog="unidades" id="cm_unit">
             <option value="">Selecciona...</option>
             <% units.forEach(u => { %>
               <option value="<%= u.id %>"><%= u.name %></option>

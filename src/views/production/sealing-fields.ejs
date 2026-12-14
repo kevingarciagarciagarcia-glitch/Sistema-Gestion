@@ -10,7 +10,7 @@
   </div>
   <div class="field">
     <label for="sack_type">Tipo de saco</label>
-    <select id="sack_type" name="sack_type" required <%= canModify ? '' : 'disabled' %>>
+    <select data-catalog="tipos_saco" id="sack_type" name="sack_type" required <%= canModify ? '' : 'disabled' %>>
       <option value="">Selecciona un tipo de saco</option>
       <% sackTypes.forEach((sack) => { %>
         <option value="<%= sack %>" <%= order.sack_type === sack ? 'selected' : '' %>><%= sack %></option>
