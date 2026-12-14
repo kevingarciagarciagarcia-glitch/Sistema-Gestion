@@ -33,7 +33,7 @@
           <span style="display: inline-block; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border); background: <%= c.hex || '#ccc' %>; flex-shrink: 0;"></span>
           <strong style="flex: 1;"><%= c.name %></strong>
           <form class="inline" method="post" action="/inventario/colores/<%= c.id %>/delete" data-confirm="¿Eliminar este color de la paleta?">
-            <button class="btn danger" type="submit" style="padding: 0.3rem 0.6rem;">Eliminar</button>
+            <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
           </form>
         </div>
       <% }) %>

@@ -89,9 +89,9 @@
               const kgMin = (((Number(p.width) || 0) + fl * 2) * ((Number(p.length) || 0) + ff + fs) * (Number(p.thickness) || 0) / 33) * (Number(p.min_stock) || 0);
             %><%= Math.round(kgMin * 100) / 100 %></td>
             <td class="actions-cell">
-              <a class="btn secondary" href="/inventario/productos/<%= p.id %>/edit">Editar</a>
+              <a class="btn secondary icon-btn" href="/inventario/productos/<%= p.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
               <form class="inline" method="post" action="/inventario/productos/<%= p.id %>/delete" data-confirm="¿Eliminar este producto?">
-                <button class="btn danger" type="submit">Eliminar</button>
+                <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
               </form>
             </td>
           </tr>

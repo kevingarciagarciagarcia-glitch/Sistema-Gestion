@@ -70,7 +70,7 @@
           <td class="actions-cell">
             <% if (canModify && sackTypes.length > 1) { %>
               <form class="inline" method="post" action="/produccion/configuracion/sacos/<%= sack.id %>/delete" data-confirm="¿Quitar el tipo de saco «<%= sack.name %>»?">
-                <button class="btn danger" type="submit" style="padding: 0.3rem 0.6rem;">Quitar</button>
+                <button class="btn danger icon-btn" type="submit" title="Quitar" aria-label="Quitar"><%- include('../partials/action-icon', { name: 'quitar' }) %></button>
               </form>
             <% } %>
           </td>
@@ -126,7 +126,7 @@
           <div class="shift-actions">
             <button class="btn" type="submit" form="shift-edit-<%= s.id %>">Guardar turno</button>
             <form class="inline" method="post" action="/produccion/configuracion/turnos/<%= s.id %>/delete" data-confirm="¿Eliminar el turno «<%= s.name %>»? Solo se puede si nunca se usó en la planificación.">
-              <button class="btn danger" type="submit">Eliminar</button>
+              <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
             </form>
           </div>
         <% } %>
@@ -206,7 +206,7 @@
         </form>
         <% if (canEditTares && !t.used) { %>
           <form class="inline" method="post" action="/produccion/configuracion/taras/<%= t.id %>/delete" data-confirm="¿Eliminar la tara «<%= t.name %>»?">
-            <button class="btn danger" type="submit">Eliminar</button>
+            <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
           </form>
         <% } %>
       </div>

@@ -459,10 +459,48 @@ input:focus, select:focus, textarea:focus {
   }
 }
 
+/* Celda de acciones: sigue siendo una celda de tabla (display: flex en un <td> lo saca de la
+   fila y descuadra su borde con el resto). Los botones se alinean dentro, en una sola línea. */
 .actions-cell {
-  display: flex;
-  gap: 0.4rem;
+  white-space: nowrap;
+  vertical-align: middle;
 }
+
+.actions-cell > *,
+.actions-cell form.inline > .btn {
+  vertical-align: middle;
+}
+
+.actions-cell > * + * {
+  margin-left: 0.4rem;
+}
+
+/* Botón de acción con ícono ilustrativo en vez de texto (el texto va en title y aria-label). */
+.btn.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  line-height: 0;
+  vertical-align: middle;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+
+.btn.icon-btn .action-icon {
+  display: block;
+  transition: transform 0.15s ease;
+}
+
+.btn.icon-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.12);
+}
+
+.btn.icon-btn:hover .action-icon { transform: scale(1.12); }
+.btn.secondary.icon-btn:hover { background: #f8fafc; }
+.btn.icon-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 .suggestions-list {
   display: none;

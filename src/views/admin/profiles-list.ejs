@@ -29,11 +29,11 @@
             <td><%= p.user_count %></td>
             <td class="actions-cell">
               <% if (hasPermission('perfiles', 'modificar') && !p.is_fixed) { %>
-                <a class="btn secondary" href="/administracion/perfiles/<%= p.id %>/edit">Editar</a>
+                <a class="btn secondary icon-btn" href="/administracion/perfiles/<%= p.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
               <% } %>
               <% if (hasPermission('perfiles', 'eliminar') && !p.is_fixed && p.user_count === 0) { %>
                 <form class="inline" method="post" action="/administracion/perfiles/<%= p.id %>/delete" data-confirm="¿Eliminar este perfil?">
-                  <button class="btn danger" type="submit">Eliminar</button>
+                  <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
                 </form>
               <% } %>
             </td>

@@ -41,7 +41,7 @@
               <td style="white-space: nowrap;"><%= order.machine_slot || '—' %></td>
               <td style="white-space: nowrap;" title="Próximo turno planificado"><%= order.next_shift || '—' %></td>
               <td style="white-space: nowrap; font-size: 0.85rem;"><% if (order.progress) { %><%= order.progress.label %><% if (order.progress.pct !== null) { %> <strong>(<%= Math.round(order.progress.pct) %> %)</strong><% } %><% } else { %>—<% } %></td>
-              <td class="actions-cell"><a class="btn secondary" href="/produccion/ordenes/<%= order.production_id %>">Abrir</a></td>
+              <td class="actions-cell"><a class="btn secondary icon-btn" href="/produccion/ordenes/<%= order.production_id %>" title="Abrir" aria-label="Abrir"><%- include('../partials/action-icon', { name: 'abrir' }) %></a></td>
             </tr>
           <% }) %>
         </tbody>

@@ -65,9 +65,9 @@
               <td style="max-width: 260px;"><%= t.destinations || '—' %></td>
               <td><% if (t.insured) { %><span class="badge in">Sí</span><% } else { %><span class="badge">No</span><% } %></td>
               <td class="actions-cell">
-                <a class="btn secondary" href="/personas/transportes/<%= t.id %>">Ver</a>
+                <a class="btn secondary icon-btn" href="/personas/transportes/<%= t.id %>" title="Ver" aria-label="Ver"><%- include('../partials/action-icon', { name: 'ver' }) %></a>
                 <% if (hasPermission('transportes', 'modificar')) { %>
-                  <a class="btn secondary" href="/personas/transportes/<%= t.id %>/edit">Editar</a>
+                  <a class="btn secondary icon-btn" href="/personas/transportes/<%= t.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
                 <% } %>
               </td>
             </tr>

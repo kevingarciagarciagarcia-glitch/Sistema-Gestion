@@ -39,11 +39,11 @@
             <td><%= o.seller_name || '—' %></td>
             <td>$<%= o.subtotal.toFixed(2) %></td>
             <td class="actions-cell no-toggle">
-              <a class="btn secondary" href="/pedidos/<%= o.id %>">Ver</a>
+              <a class="btn secondary icon-btn" href="/pedidos/<%= o.id %>" title="Ver" aria-label="Ver"><%- include('../partials/action-icon', { name: 'ver' }) %></a>
               <% if (!o.has_production_plan) { %>
-                <a class="btn secondary" href="/pedidos/<%= o.id %>/edit">Editar</a>
+                <a class="btn secondary icon-btn" href="/pedidos/<%= o.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
                 <form class="inline" method="post" action="/pedidos/<%= o.id %>/delete" data-confirm="¿Eliminar esta orden de pedido?">
-                  <button class="btn danger" type="submit">Eliminar</button>
+                  <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
                 </form>
               <% } else { %>
                 <span class="badge">En producción</span>

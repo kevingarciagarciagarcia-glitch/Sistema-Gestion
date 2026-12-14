@@ -41,12 +41,12 @@
                 <% } %>
               </td>
               <% if (canEdit) { %>
-                <td class="center"><a class="btn secondary" href="/produccion/codigos-arte/<%= art.id %>/edit">Editar</a></td>
+                <td class="center"><a class="btn secondary icon-btn" href="/produccion/codigos-arte/<%= art.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a></td>
               <% } %>
               <% if (canDelete) { %>
                 <td class="center">
                   <form class="inline" method="post" action="/produccion/codigos-arte/<%= art.id %>/delete" data-confirm="¿Eliminar el arte <%= art.code %>?">
-                    <button class="btn danger" type="submit">Eliminar</button>
+                    <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
                   </form>
                 </td>
               <% } %>

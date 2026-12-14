@@ -62,9 +62,9 @@
               <% } else { %>—<% } %>
             </td>
             <td class="actions-cell">
-              <a class="btn secondary" href="/personas/<%= p.id %>/edit">Editar</a>
+              <a class="btn secondary icon-btn" href="/personas/<%= p.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
               <form class="inline" method="post" action="/personas/<%= p.id %>/delete" data-confirm="¿Eliminar esta persona?">
-                <button class="btn danger" type="submit">Eliminar</button>
+                <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
               </form>
             </td>
           </tr>

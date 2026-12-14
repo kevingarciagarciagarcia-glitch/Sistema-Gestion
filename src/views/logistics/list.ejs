@@ -88,7 +88,7 @@
             </td>
             <td><span class="badge <%= o.status %>"><%= STATUS_LABELS[o.status] %></span></td>
             <td class="actions-cell">
-              <a class="btn secondary" href="/logistica/<%= o.id %>">Gestionar despacho</a>
+              <a class="btn secondary icon-btn" href="/logistica/<%= o.id %>" title="Gestionar despacho" aria-label="Gestionar despacho"><%- include('../partials/action-icon', { name: 'despacho' }) %></a>
             </td>
           </tr>
         <% }) %>

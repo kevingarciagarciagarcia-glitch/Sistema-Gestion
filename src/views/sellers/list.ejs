@@ -37,7 +37,7 @@
                 <span class="muted" title="No se puede eliminar: tiene órdenes registradas">En uso</span>
               <% } else { %>
                 <form class="inline" method="post" action="/pedidos/vendedores/<%= s.id %>/delete" data-confirm="¿Eliminar este vendedor?">
-                  <button class="btn danger" type="submit">Eliminar</button>
+                  <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
                 </form>
               <% } %>
             </td>

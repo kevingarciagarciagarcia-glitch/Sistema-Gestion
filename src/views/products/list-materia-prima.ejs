@@ -108,9 +108,9 @@
             </td>
             <td><%= p.min_stock %></td>
             <td class="actions-cell">
-              <a class="btn secondary" href="/inventario/productos/<%= p.id %>/edit">Editar</a>
+              <a class="btn secondary icon-btn" href="/inventario/productos/<%= p.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
               <form class="inline" method="post" action="/inventario/productos/<%= p.id %>/delete" data-confirm="¿Eliminar este producto?">
-                <button class="btn danger" type="submit">Eliminar</button>
+                <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
               </form>
             </td>
           </tr>
