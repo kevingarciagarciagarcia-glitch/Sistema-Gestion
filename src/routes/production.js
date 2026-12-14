@@ -24,14 +24,17 @@ import {
   nextArtCode,
   parseCodeSettings
 } from '../production/settings.js';
-import { INVENTORY_MESSAGE, isInventoryItem, itemProgress, orderProgress } from '../production/progress.js';
+import {
+  INVENTORY_MESSAGE, ORDER_STAGES, filterPlanOrders, isInventoryItem, itemProgress, orderProgress, parseOrderFilters
+} from '../production/progress.js';
 import { STATUSES, STATUS_LABELS, allowedManualStatuses, hasStarted, machineSlotLabel } from '../production/dispatch.js';
 import { applyManualStatus, detachItemOrders, orderGates, slotsByOrder } from '../production/dispatchStore.js';
 import { getParams, getShifts, nextShiftsByOrder, shiftsOfOrder } from '../production/shiftStore.js';
 import { DEFAULT_PARAMS, WEEKDAYS, crossesMidnight, formatQty, shiftOverlaps } from '../production/shiftPlan.js';
 import { MACHINE_TYPES } from '../production/machineSpecs.js';
-import { getTares, progressByOrders, recordsOf } from '../production/recordStore.js';
+import { getTares, orderInfos, progressByOrders, progressWithout, recordUsage, recordsOf, usageText } from '../production/recordStore.js';
 import { AREAS as RECORD_AREAS, PIECE_LABELS, SOURCE_LABELS, progressLabel } from '../production/records.js';
+import { RollbackError, rollbackItem } from '../production/rollbackStore.js';
 import { ART_MACHINES, ART_SIDES, MAX_ART_COLORS, MAX_DESIGN_BYTES, parseArtForm } from '../production/artFields.js';
 
 const router = Router();
@@ -308,7 +311,16 @@ router.get('/pedidos', requirePermission('ordenes_produccion', 'consultar'), asy
     order.planned_items = order.items.filter((item) => item.plan_id).length;
     order.progress = orderProgress(order.items.map((item) => item.progress));
   });
-  res.render('production/orders', { orders: orders.filter((order) => order.item_count > 0), inventoryMessage: INVENTORY_MESSAGE });
+  const filters = parseOrderFilters(req.query);
+  const result = filterPlanOrders(orders.filter((order) => order.item_count > 0), filters);
+  res.render('production/orders', {
+    orders: result.orders,
+    stageCounts: result.counts,
+    totalOrders: result.total,
+    stages: ORDER_STAGES,
+    filters,
+    inventoryMessage: INVENTORY_MESSAGE
+  });
 }));
 
 // Reversa la planificación de un ítem: borra sus órdenes de producción y lo deja libre
@@ -380,6 +392,37 @@ router.post('/pedidos/:orderId/items/:itemId/reversar', requirePermission('rever
   const labels = processes.map((p) => PROCESS_LABELS[p.process]).join(', ') || 'sin órdenes';
   await logActivity(req, `Reversó la planificación del ítem ${item.item_number} del pedido #${orderId} ("${item.client}"): ${labels}`);
   res.redirect(`${back}&ok=${encodeURIComponent(`Pedido #${orderId}, ítem ${item.item_number}: se reversó la planificación. Ya se puede volver a planificar.`)}`);
+}));
+
+// Retroceso total de un ítem (permiso especial «Eliminar historial de producción»): borra su
+// producción registrada y su planificación aunque ya haya empezado. Pide escribir ELIMINAR.
+router.post('/pedidos/:orderId/items/:itemId/retroceso', requirePermission('eliminar_historial_produccion', 'eliminar'), asyncHandler(async (req, res) => {
+  const orderId = Number(req.params.orderId);
+  const itemId = Number(req.params.itemId);
+  const back = req.body?.return_to === 'detalle'
+    ? `/produccion/pedidos/${orderId}/detalle?item=${itemId}`
+    : `/produccion/pedidos?abrir=${orderId}`;
+  if (String(req.body?.confirm || '').trim().toUpperCase() !== 'ELIMINAR') {
+    return errorRedirect(res, back, 'Para eliminar el historial de producción escribe ELIMINAR en la confirmación.');
+  }
+
+  const tx = await db.beginTransaction();
+  let result;
+  try {
+    result = await rollbackItem(tx, orderId, itemId);
+    await tx.commit();
+  } catch (error) {
+    await tx.rollback();
+    if (error instanceof RollbackError) return errorRedirect(res, back, error.message);
+    throw error;
+  }
+
+  const { item, processes, records, allocations } = result;
+  const labels = processes.map((p) => `${PROCESS_LABELS[p.process]} (${STATUS_LABELS[p.status]})`).join(', ') || 'sin órdenes';
+  await logActivity(req, `Eliminó el historial de producción del ítem ${item.item_number} del pedido #${orderId} ("${item.client}"): ${labels}; ${records} rollos/bultos y ${allocations} asignaciones de turno borrados`);
+  // El detalle ya no existe si el pedido se quedó sin planificación: se vuelve a la lista.
+  const target = back.includes('/detalle') ? `/produccion/pedidos?abrir=${orderId}` : back;
+  res.redirect(`${target}&ok=${encodeURIComponent(`Pedido #${orderId}, ítem ${item.item_number}: se eliminó su historial de producción (${records} rollos/bultos). Ya se puede volver a planificar.`)}`);
 }));
 
 // Detalle de solo lectura de lo ya planificado en un pedido (permiso especial).
@@ -937,6 +980,18 @@ router.get('/ordenes/:id', requirePermission('ordenes_produccion', 'consultar'),
   const orderShifts = await shiftsOfOrder(db, order.production_id);
   const orderRecords = await recordsOf(db, order.production_id);
   const recordProgress = (await progressByOrders(db, [order.production_id]))[order.production_id] || null;
+  // Eliminar registros: qué piezas ya usó un proceso siguiente y cómo quedaría la meta sin cada una.
+  const canDeleteRecords = hasPermission(req.user, 'eliminar_registro_produccion', 'eliminar');
+  let recordDeletion = {};
+  if (canDeleteRecords && orderRecords.length) {
+    const usage = await recordUsage(db, orderRecords.map((r) => r.id));
+    const info = (await orderInfos(db, [order.production_id]))[order.production_id];
+    const without = info ? progressWithout(info, orderRecords) : {};
+    recordDeletion = Object.fromEntries(orderRecords.map((r) => [r.id, {
+      usage: (usage[r.id] || []).map(usageText),
+      after: without[r.id] || null
+    }]));
+  }
   // OP apagada: su proceso anterior todavía no termina (ni llega al % configurado).
   const gate = ['pendiente', 'planificado'].includes(order.status) ? (await orderGates(db, [order.production_id]))[order.production_id] : null;
   res.render('production/form', {
@@ -949,6 +1004,8 @@ router.get('/ordenes/:id', requirePermission('ordenes_produccion', 'consultar'),
     canSeeRecords: hasPermission(req.user, 'registrar_produccion', 'consultar') || hasPermission(req.user, 'produccion_realizada', 'consultar'),
     canAdditional: hasPermission(req.user, 'registrar_rollo_adicional', 'agregar'),
     canTrace: hasPermission(req.user, 'produccion_realizada', 'consultar'),
+    canDeleteRecords,
+    recordDeletion,
     formatQty,
     order,
     rollMeasure,

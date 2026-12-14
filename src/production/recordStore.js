@@ -296,7 +296,12 @@ async function createRecord(tx, { info, machine, input, userId, additional = fal
 
   const slot = await currentSlot(tx, machine.id, nowMs);
   const operatorId = await resolveOperator(tx, input.operator_id, slot, machine.type);
-  const { next } = await tx.prepare('SELECT COALESCE(MAX(sequence), 0) + 1 AS next FROM production_records WHERE production_order_id = ?').get(info.id);
+  // También cuenta los números de piezas eliminadas, para no repetir un código ya impreso.
+  const { next } = await tx.prepare(`
+    SELECT GREATEST(COALESCE(MAX(r.sequence), 0), MAX(po.last_record_sequence)) + 1 AS next
+    FROM production_orders po LEFT JOIN production_records r ON r.production_order_id = po.id
+    WHERE po.id = ?
+  `).get(info.id);
   const sequence = Number(next);
   const code = pieceCode(info.process, info.number, sequence);
   const source = ['balanza', 'teclado', 'manual'].includes(input.source) ? input.source : 'teclado';
@@ -584,4 +589,79 @@ export async function traceOf(executor, recordId) {
     const o = order.find((x) => x.id === r.id);
     return { ...recordView(r), process: o?.process, order_code: o?.order_code, base: r.id === base.id };
   }).sort((a, b) => (rank[a.process] || 9) - (rank[b.process] || 9) || a.sequence - b.sequence);
+}
+
+// ---------------------------------------------------------------- Eliminar registro
+
+const ORDER_CODE_SQL = `COALESCE(eo.extrusion_code, io.impresion_code, se.sellado_code)`;
+const ORDER_CODE_JOINS = `
+  LEFT JOIN extrusion_orders eo ON eo.production_order_id = po.id
+  LEFT JOIN impresion_orders io ON io.production_order_id = po.id
+  LEFT JOIN sellado_orders se ON se.production_order_id = po.id
+`;
+
+// Uso de cada pieza en un proceso siguiente (solo piezas válidas): { recordId: [{ kind, code, order }] }.
+// Una pieza con uso no se puede eliminar: rompería la trazabilidad.
+export async function recordUsage(executor, recordIds) {
+  const out = {};
+  if (!recordIds.length) return out;
+  const rows = await executor.prepare(`
+    SELECT r.source_record_id AS id, 'impreso' AS kind, r.code, ${ORDER_CODE_SQL} AS order_code
+    FROM production_records r JOIN production_orders po ON po.id = r.production_order_id ${ORDER_CODE_JOINS}
+    WHERE r.source_record_id = ANY(?) AND r.status = 'valido'
+    UNION ALL
+    SELECT bs.roll_record_id, 'bulto', b.code, ${ORDER_CODE_SQL}
+    FROM bundle_sources bs JOIN production_records b ON b.id = bs.bundle_record_id
+    JOIN production_orders po ON po.id = b.production_order_id ${ORDER_CODE_JOINS}
+    WHERE bs.roll_record_id = ANY(?) AND b.status = 'valido'
+    UNION ALL
+    SELECT sri.roll_record_id, 'montado', NULL, ${ORDER_CODE_SQL}
+    FROM sealing_roll_inputs sri JOIN production_orders po ON po.id = sri.production_order_id ${ORDER_CODE_JOINS}
+    WHERE sri.roll_record_id = ANY(?) AND sri.consumed_at IS NULL
+  `).all(recordIds, recordIds, recordIds);
+  for (const r of rows) (out[r.id] ||= []).push({ kind: r.kind, code: r.code, order: r.order_code });
+  return out;
+}
+
+export const USAGE_LABELS = { impreso: 'Impreso en', bulto: 'Usado en el bulto', montado: 'Montado en la selladora de' };
+export const usageText = (u) => (u.kind === 'montado' ? `${USAGE_LABELS.montado} ${u.order}` : `${USAGE_LABELS[u.kind]} ${u.code} (${u.order})`);
+
+// Cómo queda la meta de la orden sin cada pieza válida: { recordId: { done, pct, reached } }.
+export function progressWithout(info, records) {
+  const out = {};
+  for (const r of records) {
+    if (r.status !== 'valido') continue;
+    const p = orderProgress(info, records.filter((x) => x.id !== r.id));
+    out[r.id] = { done: p.done, pct: p.pct, reached: p.reached };
+  }
+  return out;
+}
+
+// Elimina una pieza por completo (motivo obligatorio). No se puede si un proceso siguiente ya la
+// usó. Si la orden estaba terminada y deja de cumplir la meta, vuelve a la máquina (como al anular).
+export async function deleteRecord(tx, recordId, userId) {
+  const { record, machine } = await lockRecord(tx, recordId);
+  const usage = (await recordUsage(tx, [record.id]))[record.id];
+  if (usage?.length) fail(`No se puede eliminar ${record.code}: ${usage.map(usageText).join('; ')}. Elimina primero ese registro.`);
+
+  const info = (await orderInfos(tx, [record.production_order_id]))[record.production_order_id];
+  const before = orderProgress(info, await tx.prepare('SELECT id, status, net_kg, units FROM production_records WHERE production_order_id = ?').all(record.production_order_id));
+
+  // Piezas anuladas que apuntaban a esta (impresiones anuladas) pierden el enlace; las montadas
+  // ya consumidas y los enlaces de bultos se borran en cascada.
+  await tx.prepare(`UPDATE production_records SET source_record_id = NULL WHERE source_record_id = ? AND status = 'anulado'`).run(record.id);
+  await tx.prepare('UPDATE production_orders SET last_record_sequence = GREATEST(last_record_sequence, ?) WHERE id = ?').run(record.sequence, record.production_order_id);
+  await tx.prepare('DELETE FROM production_records WHERE id = ?').run(record.id);
+
+  const records = await tx.prepare('SELECT id, status, net_kg, units FROM production_records WHERE production_order_id = ?').all(record.production_order_id);
+  const after = orderProgress(info, records);
+  let reopened = false;
+  let blocked = null;
+  const order = await tx.prepare('SELECT status FROM production_orders WHERE id = ?').get(record.production_order_id);
+  if (record.status === 'valido' && order.status === 'terminada' && machine && !record.is_additional && !after.reached) {
+    const r = await reopenOrder(tx, machine, record.production_order_id);
+    reopened = r.reopened;
+    blocked = r.blocked;
+  }
+  return { record, info, before, after, reopened, blocked };
 }

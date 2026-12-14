@@ -15,7 +15,7 @@ import {
   orderProgress, pieceSlots, progressLabel, round2, toCsv
 } from '../production/records.js';
 import {
-  correctRecord, finishOrder, getTares, labelData, mountRoll, mountedRoll, orderInfos, peekCurrentSlot, pendingSourceRolls,
+  correctRecord, deleteRecord, finishOrder, getTares, labelData, mountRoll, mountedRoll, orderInfos, peekCurrentSlot, pendingSourceRolls,
   progressByOrders, recordView, recordsOf, registerAdditional, registerPiece, traceOf, voidRecord
 } from '../production/recordStore.js';
 
@@ -27,6 +27,7 @@ const canAdd = requirePermission('registrar_produccion', 'agregar');
 const canEdit = requirePermission('registrar_produccion', 'modificar');
 const canVoid = requirePermission('registrar_produccion', 'eliminar');
 const canAdditional = requirePermission('registrar_rollo_adicional', 'agregar');
+const canDelete = requirePermission('eliminar_registro_produccion', 'eliminar');
 const canSeeDone = requirePermission('produccion_realizada', 'consultar');
 const label = (m) => machineCode(m.type, m.number);
 
@@ -309,6 +310,21 @@ router.post('/pieza/:id/anular', canVoid, action(async (tx, req) => {
   return {
     log: logs,
     message: `${r.record.code} anulado.${r.reopened ? ` ${code} volvió a la máquina («En proceso»).` : ''}${r.blocked ? ` ${code} sigue terminada: ${r.blocked}` : ''}`
+  };
+}));
+
+// Eliminar una pieza desde la ficha de la orden: motivo obligatorio y doble confirmación (ELIMINAR).
+router.post('/pieza/:id/eliminar', canDelete, action(async (tx, req) => {
+  const { reason, error } = cleanReason(req.body.reason, 'el motivo de la eliminación');
+  if (error) throw new DispatchError(error);
+  if (String(req.body.confirm || '').trim().toUpperCase() !== 'ELIMINAR') throw new DispatchError('Escribe ELIMINAR para confirmar.');
+  const r = await deleteRecord(tx, Number(req.params.id) || 0, req.user.id);
+  const metaText = (p) => `${p.unit === 'kg' ? round2(p.done).toFixed(2) : p.done} / ${p.unit === 'kg' ? round2(p.goal).toFixed(2) : p.goal} ${p.unit}`;
+  const logs = [`Eliminó ${r.record.code} de ${r.info.code} (${Number(r.record.net_kg).toFixed(2)} kg neto${r.record.status === 'anulado' ? ', estaba anulado' : ''}). Meta: ${metaText(r.before)} → ${metaText(r.after)}. Motivo: ${reason}`];
+  if (r.reopened) logs.push(`${r.info.code} volvió a «En proceso» al eliminar ${r.record.code}`);
+  return {
+    log: logs,
+    message: `${r.record.code} eliminado. Meta de ${r.info.code}: ${metaText(r.after)}.${r.reopened ? ` ${r.info.code} volvió a la máquina («En proceso»).` : ''}${r.blocked ? ` ${r.info.code} sigue terminada: ${r.blocked}` : ''}`
   };
 }));
 

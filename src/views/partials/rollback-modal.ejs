@@ -1,0 +1,76 @@
+<%#
+  Ventana para confirmar «Eliminar historial de producción» (retroceso total de un ítem).
+  Se abre al enviar un formulario con data-rollback-confirm; lee del formulario:
+    data-item-number → 3
+    data-order-id    → 92
+    data-item-label  → «Funda 40x60»
+  Hay que escribir ELIMINAR para habilitar el botón; el texto viaja en el campo «confirm».
+%>
+<div class="rbk-overlay" id="rollback-modal" hidden>
+  <div class="rbk-modal" role="alertdialog" aria-modal="true" aria-labelledby="rbk-title">
+    <h2 id="rbk-title">🗑️ Eliminar historial de producción</h2>
+    <p>Ítem <strong data-rbk-item></strong> del pedido <strong data-rbk-order></strong><br><span class="muted" data-rbk-product></span></p>
+    <ul>
+      <li>Se borran <strong>todos los rollos y bultos registrados</strong>, lo producido en turnos y el historial de máquinas.</li>
+      <li>Se eliminan sus órdenes de producción y la planificación: el ítem queda <strong>por planificar</strong>.</li>
+      <li>No se puede deshacer. Los códigos eliminados no se vuelven a usar.</li>
+    </ul>
+    <label for="rbk-input">Escribe <strong>ELIMINAR</strong> para confirmar</label>
+    <input type="text" id="rbk-input" autocomplete="off" spellcheck="false">
+    <div class="rbk-actions">
+      <button type="button" class="btn secondary" data-rbk-cancel>Cancelar</button>
+      <button type="button" class="btn danger" data-rbk-accept disabled>Eliminar historial</button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .rbk-overlay { position: fixed; inset: 0; z-index: 220; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.55); padding: 1rem; }
+  .rbk-overlay[hidden] { display: none; }
+  .rbk-modal { width: min(480px, 100%); background: var(--card, #fff); border-radius: 14px; padding: 1.25rem 1.4rem; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); border-top: 5px solid #dc2626; }
+  .rbk-modal h2 { margin: 0 0 0.5rem; font-size: 1.2rem; color: #b91c1c; }
+  .rbk-modal ul { margin: 0.5rem 0 1rem; padding-left: 1.2rem; font-size: 0.88rem; color: #475569; display: grid; gap: 0.3rem; }
+  .rbk-modal input { width: 100%; margin-top: 0.3rem; text-transform: uppercase; }
+  .rbk-actions { display: flex; gap: 0.6rem; justify-content: flex-end; margin-top: 1rem; }
+  .rbk-actions .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+  .rollback-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.25rem 0.5rem; font-size: 1.15rem; line-height: 1; }
+  @media print { .rbk-overlay, .rollback-btn { display: none !important; } }
+</style>
+
+<script>
+  (function () {
+    const modal = document.getElementById('rollback-modal');
+    if (!modal) return;
+    const input = modal.querySelector('#rbk-input');
+    const accept = modal.querySelector('[data-rbk-accept]');
+    let form = null;
+
+    const close = () => { modal.hidden = true; form = null; };
+    document.addEventListener('submit', (e) => {
+      const target = e.target.closest && e.target.closest('form[data-rollback-confirm]');
+      if (!target) return;
+      e.preventDefault();
+      e.stopPropagation();
+      form = target;
+      modal.querySelector('[data-rbk-item]').textContent = form.dataset.itemNumber || '';
+      modal.querySelector('[data-rbk-order]').textContent = `#${form.dataset.orderId || ''}`;
+      modal.querySelector('[data-rbk-product]').textContent = form.dataset.itemLabel || '';
+      input.value = '';
+      accept.disabled = true;
+      accept.textContent = 'Eliminar historial';
+      modal.hidden = false;
+      input.focus();
+    }, true);
+    input.addEventListener('input', () => { accept.disabled = input.value.trim().toUpperCase() !== 'ELIMINAR'; });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !accept.disabled) accept.click(); });
+    accept.addEventListener('click', () => {
+      if (!form) return;
+      form.querySelector('input[name="confirm"]').value = input.value.trim().toUpperCase();
+      accept.disabled = true;
+      accept.textContent = 'Eliminando…';
+      HTMLFormElement.prototype.submit.call(form);
+    });
+    modal.addEventListener('click', (e) => { if (e.target === modal || e.target.closest('[data-rbk-cancel]')) close(); });
+    document.addEventListener('keydown', (e) => { if (!modal.hidden && e.key === 'Escape') { e.stopPropagation(); close(); } }, true);
+  })();
+</script>

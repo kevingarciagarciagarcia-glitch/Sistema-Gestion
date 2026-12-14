@@ -943,6 +943,8 @@ async function initSchema() {
   `);
 
   // Cliente y número de orden de pedido asociados a una hoja de movimiento.
+  // Último N° de pieza usado por la orden: al eliminar un registro su código no se reutiliza.
+  await exec('ALTER TABLE production_orders ADD COLUMN IF NOT EXISTS last_record_sequence INTEGER NOT NULL DEFAULT 0');
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS client_name TEXT');
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS order_number TEXT');
 

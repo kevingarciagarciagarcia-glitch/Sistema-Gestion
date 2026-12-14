@@ -6,6 +6,7 @@
   const WIDTH_SOURCE_LABELS = { ancho: 'ancho del pedido', largo: 'largo del pedido', manual: 'ingresado a mano' };
   const canOpen = hasPermission('ordenes_produccion', 'consultar');
   const canReverse = hasPermission('reversar_planificacion', 'eliminar');
+  const canRollback = hasPermission('eliminar_historial_produccion', 'eliminar');
   const planned = items.filter((item) => item.plan_id);
 %>
 
@@ -72,6 +73,14 @@
                 <button type="submit" class="btn danger rp-btn" data-reverse title="Reversar planificación" aria-label="Reversar planificación"><%- include('../partials/reverse-icon', { size: 28 }) %></button>
               </form>
             <% } %>
+          <% } %>
+          <% if (canRollback) { %>
+              <form method="post" action="/produccion/pedidos/<%= order.id %>/items/<%= item.id %>/retroceso" class="no-print" style="margin: 0;"
+                data-rollback-confirm data-item-number="<%= item.item_number %>" data-order-id="<%= order.id %>" data-item-label="<%= item.product %>">
+                <input type="hidden" name="confirm" value="">
+                <input type="hidden" name="return_to" value="detalle">
+                <button type="submit" class="btn danger rollback-btn" title="Eliminar historial de producción (retroceso total)" aria-label="Eliminar historial de producción">🗑️</button>
+              </form>
           <% } %>
         <% } else { %>
           <span class="badge">Sin planificar</span>
@@ -174,6 +183,7 @@
 </style>
 
 <% if (canReverse) { %><%- include('../partials/reverse-blocked-modal') %><%- include('../partials/reverse-confirm-modal') %><% } %>
+<% if (canRollback) { %><%- include('../partials/rollback-modal') %><% } %>
 
 <script>
   // Cada ítem planificado se muestra recogido; clic en su recuadro despliega el detalle.

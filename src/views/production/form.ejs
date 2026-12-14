@@ -8,6 +8,7 @@
   <a class="btn secondary" href="/produccion/<%= order.process %>">Volver</a>
 </div>
 <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
 
 <% if (!order.is_manual) { %>
   <div class="card" style="margin-bottom: 1rem;">
@@ -100,6 +101,11 @@
                   <td style="white-space: nowrap;">
                     <% if (r.status === 'valido') { %><a class="btn secondary" href="/produccion/registro/etiqueta/<%= r.id %>" target="_blank" rel="noopener" title="Reimprimir etiqueta">🖨</a><% } %>
                     <% if (canTrace) { %><a class="btn secondary" href="/produccion/registro/realizada?pieza=<%= encodeURIComponent(r.code) %>" title="Trazabilidad">🔗</a><% } %>
+                    <% if (canDeleteRecords && recordDeletion[r.id]) { const del = recordDeletion[r.id]; %>
+                      <button type="button" class="btn secondary rec-del-btn <%= del.usage.length ? 'locked' : '' %>" data-record-delete
+                        title="<%= del.usage.length ? 'No se puede eliminar: ya se usó en otro proceso' : 'Eliminar registro' %>" aria-label="Eliminar registro <%= r.code %>"
+                        data-record="<%= JSON.stringify({ id: r.id, code: r.code, label: `${pieceLabels[r.piece_type]} ${r.sequence}`, piece: r.piece_type, net: r.net_kg, units: r.units, machine: r.machine, date: new Date(r.created_at).toLocaleString('es-EC', { timeZone: 'America/Guayaquil', dateStyle: 'short', timeStyle: 'short' }), status: r.status, additional: r.is_additional, usage: del.usage, after: del.after }) %>"><%= del.usage.length ? '🔒' : '🗑️' %></button>
+                    <% } %>
                   </td>
                 </tr>
               <% }) %>
@@ -109,6 +115,14 @@
         </div>
       <% } else { %>
         <p class="muted">Todavía no hay piezas registradas.</p>
+      <% } %>
+      <% if (canDeleteRecords && orderRecords.length) { %>
+        <%- include('../partials/record-delete-modal', { orderMeta: {
+          code: order.extrusion_code || order.impresion_code || order.sellado_code || `OP ${order.production_id}`,
+          process: order.process, status: order.status,
+          unit: recordProgress ? recordProgress.unit : 'kg', goal: recordProgress ? recordProgress.goal : 0,
+          done: recordProgress ? recordProgress.done : 0, pct: recordProgress ? recordProgress.pct : null
+        } }) %>
       <% } %>
       <style>
         .rec-summary { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; margin-bottom: 0.6rem; }
