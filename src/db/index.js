@@ -556,6 +556,48 @@ async function initSchema() {
     await exec(`INSERT INTO production_sack_types (name, position) VALUES ('60x80', 1), ('60x90', 2), ('60x110', 3)`);
   }
 
+  // Extrusión: aditivos y materiales de la receta se administran en Configuración de Producción;
+  // cada material de la receta toma una materia prima de bodega, cuyo stock queda reservado.
+  await exec(`
+    CREATE TABLE IF NOT EXISTS production_additives (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      position INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS production_materials (
+      id SERIAL PRIMARY KEY,
+      key TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      position INTEGER NOT NULL DEFAULT 0,
+      active BOOLEAN NOT NULL DEFAULT true
+    );
+    ALTER TABLE extrusion_orders ADD COLUMN IF NOT EXISTS additives TEXT[];
+    UPDATE extrusion_orders SET additives = array_remove(ARRAY[
+      CASE WHEN additive_uv = 1 THEN 'UV' END,
+      CASE WHEN additive_oxo = 1 THEN 'OXO' END,
+      CASE WHEN additive_ab = 1 THEN 'AB' END,
+      CASE WHEN additive_tratado = 1 THEN 'Tratado' END
+    ], NULL) WHERE additives IS NULL;
+    ALTER TABLE extrusion_orders ALTER COLUMN additives SET DEFAULT '{}';
+    ALTER TABLE extrusion_recipe_lines ADD COLUMN IF NOT EXISTS product_id INTEGER REFERENCES products(id) ON DELETE SET NULL;
+    CREATE INDEX IF NOT EXISTS extrusion_recipe_lines_product_idx ON extrusion_recipe_lines (product_id) WHERE product_id IS NOT NULL;
+  `);
+  const { n: additiveCount } = await prepare('SELECT COUNT(*) AS n FROM production_additives').get();
+  if (Number(additiveCount) === 0) {
+    await exec(`INSERT INTO production_additives (name, position) VALUES ('UV', 1), ('OXO', 2), ('AB', 3), ('Tratado', 4) ON CONFLICT (name) DO NOTHING`);
+  }
+  const { n: materialCount } = await prepare('SELECT COUNT(*) AS n FROM production_materials').get();
+  if (Number(materialCount) === 0) {
+    await exec(`
+      INSERT INTO production_materials (key, name, position) VALUES
+        ('alta_virgen', 'Alta virgen', 1), ('baja_virgen', 'Baja virgen', 2), ('lineal_virgen', 'Lineal virgen', 3),
+        ('metaloceno', 'Metaloceno', 4), ('peletizado', 'Peletizado', 5), ('chicle', 'Chicle', 6),
+        ('reprocesado', 'Reprocesado', 7), ('fill1', 'Fill1', 8), ('carbonato', 'Carbonato', 9),
+        ('pigmento', 'Pigmento', 10), ('antiblock', 'Antiblock', 11)
+      ON CONFLICT (key) DO NOTHING
+    `);
+  }
+
   // Personas: tipo Extranjero, ciudad, datos comerciales y detalles de entrega del cliente.
   await exec(`
     ALTER TABLE people DROP CONSTRAINT IF EXISTS people_type_check;

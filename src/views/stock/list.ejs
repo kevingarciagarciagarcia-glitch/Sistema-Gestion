@@ -90,7 +90,7 @@
             <td><%- include('../partials/color-swatches', { colorText: it.has_printing ? it.printing_colors_text : '', colorHexByName }) %></td>
             <td><%= it.unit_name || '—' %></td>
             <td><%= it.stock_actual %></td>
-            <td><%- it.stock_solicitado > 0 ? `<span class="badge low">${it.stock_solicitado}</span>` : it.stock_solicitado %></td>
+            <td><%- it.stock_solicitado > 0 ? `<span class="badge low"${it.stock_reservado ? ` title="Incluye ${it.stock_reservado} reservados por recetas de Extrusión"` : ''}>${it.stock_solicitado}${it.stock_reservado ? ' 🔒' : ''}</span>` : it.stock_solicitado %></td>
             <td><%- it.stock_disponible < 0 ? `<span class="badge low">${it.stock_disponible}</span>` : it.stock_disponible %></td>
           </tr>
         <% }) %>

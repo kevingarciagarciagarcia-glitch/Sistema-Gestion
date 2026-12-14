@@ -3,6 +3,7 @@ import db from '../db/index.js';
 import { requirePermission, hasPermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { getColorHexMap } from '../colorPalette.js';
+import { reservedByProduct } from '../production/extrusionOptions.js';
 
 const router = Router();
 
@@ -152,10 +153,13 @@ router.get('/', requirePermission('stock', 'consultar'), asyncHandler(async (req
     ORDER BY p.name
   `).all(...mvParams, ...whereParams);
 
+  // Lo solicitado incluye la materia prima reservada por recetas de Extrusión sin terminar.
+  const reserved = await reservedByProduct(db);
   items.forEach((it) => {
     it.dimensions = buildDimensions(it);
     it.stock_actual = round(Number(it.stock_actual));
-    it.stock_solicitado = round(Number(it.stock_solicitado));
+    it.stock_reservado = reserved[it.id] || 0;
+    it.stock_solicitado = round(Number(it.stock_solicitado) + it.stock_reservado);
     it.stock_disponible = round(it.stock_actual - it.stock_solicitado);
   });
 

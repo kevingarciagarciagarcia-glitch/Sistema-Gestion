@@ -89,6 +89,72 @@
   <% } %>
 </div>
 
+<div class="card" id="aditivos" style="margin-top: 1rem;">
+  <h2 style="margin-top: 0;">Aditivos de Extrusión</h2>
+  <p class="muted" style="margin-top: 0;">Son las opciones del desplegable «Aditivos» de las órdenes de Extrusión (se pueden elegir varios). Quitar un aditivo no cambia las órdenes que ya lo usan.</p>
+  <table style="max-width: 520px;">
+    <thead><tr><th>Aditivo</th><th>Órdenes que lo usan</th><th></th></tr></thead>
+    <tbody>
+      <% additives.forEach((entry) => { %>
+        <tr>
+          <td><strong><%= entry.name %></strong></td>
+          <td><%= entry.used %></td>
+          <td class="actions-cell">
+            <% if (canModify) { %>
+              <form class="inline" method="post" action="/produccion/configuracion/aditivos/<%= entry.id %>/delete" data-confirm="¿Quitar el aditivo «<%= entry.name %>»?">
+                <button class="btn danger icon-btn" type="submit" title="Quitar" aria-label="Quitar"><%- include('../partials/action-icon', { name: 'quitar' }) %></button>
+              </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!additives.length) { %><tr><td colspan="3" class="muted">Sin elementos.</td></tr><% } %>
+    </tbody>
+  </table>
+  <% if (canModify) { %>
+    <form method="post" action="/produccion/configuracion/aditivos" style="display: flex; gap: 0.5rem; align-items: flex-end; margin-top: 1rem; flex-wrap: wrap;">
+      <div class="field" style="margin: 0;">
+        <label for="aditivos-name">Nuevo</label>
+        <input type="text" id="aditivos-name" name="name" maxlength="<%= maxOptionNameLength %>" placeholder="Ej.: Antiestático" required>
+      </div>
+      <button class="btn" type="submit">Agregar</button>
+    </form>
+  <% } %>
+</div>
+
+<div class="card" id="materiales" style="margin-top: 1rem;">
+  <h2 style="margin-top: 0;">Materiales de la receta de Extrusión</h2>
+  <p class="muted" style="margin-top: 0;">Son las opciones del desplegable «Materiales de la receta». En cada orden, a cada material se le asigna una materia prima de bodega con stock. Quitar un material no cambia las recetas que ya lo usan.</p>
+  <table style="max-width: 520px;">
+    <thead><tr><th>Material</th><th>Recetas que lo usan</th><th></th></tr></thead>
+    <tbody>
+      <% materials.forEach((entry) => { %>
+        <tr>
+          <td><strong><%= entry.name %></strong></td>
+          <td><%= entry.used %></td>
+          <td class="actions-cell">
+            <% if (canModify && materials.length > 1) { %>
+              <form class="inline" method="post" action="/produccion/configuracion/materiales/<%= entry.id %>/delete" data-confirm="¿Quitar el material «<%= entry.name %>»?">
+                <button class="btn danger icon-btn" type="submit" title="Quitar" aria-label="Quitar"><%- include('../partials/action-icon', { name: 'quitar' }) %></button>
+              </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!materials.length) { %><tr><td colspan="3" class="muted">Sin elementos.</td></tr><% } %>
+    </tbody>
+  </table>
+  <% if (canModify) { %>
+    <form method="post" action="/produccion/configuracion/materiales" style="display: flex; gap: 0.5rem; align-items: flex-end; margin-top: 1rem; flex-wrap: wrap;">
+      <div class="field" style="margin: 0;">
+        <label for="materiales-name">Nuevo</label>
+        <input type="text" id="materiales-name" name="name" maxlength="<%= maxOptionNameLength %>" placeholder="Ej.: Alta reciclada" required>
+      </div>
+      <button class="btn" type="submit">Agregar</button>
+    </form>
+  <% } %>
+</div>
+
 <div class="card" id="turnos" style="margin-top: 1rem;">
   <h2 style="margin-top: 0;">Turnos de trabajo</h2>
   <p class="muted" style="margin-top: 0;">

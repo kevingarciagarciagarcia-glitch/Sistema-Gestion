@@ -40,11 +40,12 @@ export function kgForRecipeMaterial(kgToProduce, percentage) {
   return (Number(kgToProduce) * Number(percentage)) / 100;
 }
 
-export function parseRecipe(rawRecipe, kgToProduce) {
+// allowedKeys: claves de los materiales configurados (por defecto, la lista inicial MATERIALS).
+export function parseRecipe(rawRecipe, kgToProduce, allowedKeys = null) {
   const rows = rawRecipe || [];
   const lines = [];
   const seen = new Set();
-  const allowedMaterials = new Set(MATERIALS.map((material) => material.key));
+  const allowedMaterials = new Set(allowedKeys || MATERIALS.map((material) => material.key));
 
   for (const row of rows) {
     if (row.enabled !== '1' && row.enabled !== 'true') continue;
@@ -54,13 +55,15 @@ export function parseRecipe(rawRecipe, kgToProduce) {
       return { error: 'Revisa los materiales y porcentajes de la receta.' };
     }
     if (seen.has(material)) return { error: 'No se puede repetir un material en la receta.' };
+    if (parseProductId(row.product_id) === undefined) return { error: 'Se recibió una materia prima no válida en la receta.' };
     seen.add(material);
     lines.push({
       material,
       percentage,
       kg: kgForRecipeMaterial(kgToProduce, percentage),
       brand: String(row.brand || '').trim() || null,
-      material_code: String(row.material_code || '').trim() || null
+      material_code: String(row.material_code || '').trim() || null,
+      product_id: parseProductId(row.product_id)
     });
   }
 
@@ -76,6 +79,13 @@ export function parseRecipe(rawRecipe, kgToProduce) {
     };
   }
   return { lines };
+}
+
+// Materia prima de bodega elegida para un material: id, null (sin asignar) o undefined (no válido).
+function parseProductId(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 ? id : undefined;
 }
 
 export function recipePercentageDifference(totalPercentage) {

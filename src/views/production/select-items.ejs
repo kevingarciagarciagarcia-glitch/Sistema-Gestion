@@ -116,7 +116,7 @@
           <p class="muted" style="margin-top: 0;">N° de OE y fecha se asignan automáticamente al guardar.</p>
           <div class="form-grid">
             <div class="field">
-              <label>Kg a fabricar <span class="muted">(pedido × 1.05)</span></label>
+              <label>Kg a fabricar <span class="kg-note" data-kg-note data-ordered="<%= Number(item.total_kg) || 0 %>"></span></label>
               <input name="extrusion[kg_to_produce]" type="number" min="0.01" step="any" value="<%= pre.kgToProduce %>" required data-kg>
             </div>
             <div class="field">
@@ -129,7 +129,7 @@
             </div>
             <div class="field">
               <label>Ancho del rollo</label>
-              <input name="extrusion[roll_width]" type="number" min="0.01" step="any" value="<%= pre.width %>" required data-width-input>
+              <input name="extrusion[roll_width]" type="number" min="0.01" step="any" value="<%= pre.width %>" required readonly class="is-locked" data-width-input>
             </div>
             <div class="field">
               <label>Kg por parada</label>
@@ -137,32 +137,29 @@
             </div>
           </div>
 
-          <h4>Aditivos</h4>
-          <div style="display: flex; gap: 1.2rem; flex-wrap: wrap;">
-            <% [['additive_uv', 'UV'], ['additive_oxo', 'OXO'], ['additive_ab', 'AB'], ['additive_tratado', 'Tratado']].forEach(([name, label]) => { %>
-              <label style="display: flex; gap: 0.4rem; align-items: center;"><input type="checkbox" name="extrusion[<%= name %>]" value="1"><%= label %></label>
-            <% }) %>
+          <h4>Aditivos y receta de material</h4>
+          <div class="extrusion-pickers">
+            <div class="field">
+              <label>Aditivos</label>
+              <select name="extrusion[additives]" multiple data-multi data-catalog="aditivos" data-placeholder="Sin aditivos" aria-label="Aditivos">
+                <% additives.forEach((name) => { %><option value="<%= name %>"><%= name %></option><% }) %>
+              </select>
+            </div>
+            <div class="field">
+              <label>Materiales de la receta</label>
+              <select multiple data-multi data-material-select data-catalog="materiales_receta" data-placeholder="Elige los materiales" aria-label="Materiales de la receta">
+                <% materials.forEach((material) => { %><option value="<%= material.key %>"><%= material.label %></option><% }) %>
+              </select>
+            </div>
           </div>
-
-          <h4>Receta de material</h4>
-          <div style="overflow-x: auto;">
-            <table class="recipe-table">
-              <thead><tr><th>Usar</th><th>Material</th><th>% de uso</th><th>Kg a usar</th><th>Marca</th><th>Código</th></tr></thead>
-              <tbody>
-                <% materials.forEach((material, index) => { %>
-                  <tr data-recipe-row>
-                    <td><input type="checkbox" name="extrusion[recipe][<%= index %>][enabled]" value="1" data-recipe-enabled></td>
-                    <td><%= material.label %><input type="hidden" name="extrusion[recipe][<%= index %>][material]" value="<%= material.key %>"></td>
-                    <td><input name="extrusion[recipe][<%= index %>][percentage]" type="number" min="0.01" max="100" step="any" data-recipe-pct disabled required></td>
-                    <td><output data-recipe-kg>—</output></td>
-                    <td><input name="extrusion[recipe][<%= index %>][brand]" data-recipe-extra disabled></td>
-                    <td><input name="extrusion[recipe][<%= index %>][material_code]" data-recipe-extra disabled></td>
-                  </tr>
-                <% }) %>
-              </tbody>
-              <tfoot><tr><th colspan="2">Total</th><th><output data-recipe-total>0.00</output> %</th><th colspan="3"><span data-recipe-message class="muted"></span></th></tr></tfoot>
-            </table>
-          </div>
+          <table class="recipe-table">
+            <thead><tr><th>Material</th><th>% de uso</th><th>Kg a usar</th><th>Materia prima de bodega</th></tr></thead>
+            <tbody data-recipe-body>
+              <tr data-recipe-empty><td colspan="4" class="muted">Elige en «Materiales de la receta» los que vas a usar.</td></tr>
+            </tbody>
+            <tfoot><tr><th>Total</th><th><output data-recipe-total>0.00</output> %</th><th colspan="2"><span data-recipe-message class="muted"></span></th></tr></tfoot>
+          </table>
+          <p class="muted" style="margin: 0.4rem 0 0; font-size: 0.82rem;">Solo aparece la materia prima con stock disponible. Al guardar, los kg de la receta quedan reservados en bodega hasta que la orden de Extrusión termine.</p>
           <div class="field" style="margin-top: 1rem;">
             <label>Indicaciones</label>
             <textarea name="extrusion[instructions]" rows="2"></textarea>
@@ -320,8 +317,13 @@
   .plan-error { color: var(--danger); font-size: 0.85rem; margin-right: auto; }
 </style>
 
+<script src="/js/multi-select.js"></script>
+<script src="/js/extrusion-recipe.js"></script>
+<script type="application/json" id="raw-materials-data"><%- JSON.stringify(rawMaterials).replace(/</g, '\\u003c') %></script>
 <script>
   (function () {
+    let RAW_MATERIALS = [];
+    try { RAW_MATERIALS = JSON.parse(document.getElementById('raw-materials-data').textContent); } catch { /* lista vacía */ }
     const PROCESS_ORDER = ['extrusion', 'impresion', 'sellado'];
     const PROCESS_NAMES = { extrusion: 'Extrusión', impresion: 'Impresión', sellado: 'Sellado' };
     const ART_FIELDS = ['reference', 'measure', 'printed_area', 'sealing', 'barcode', 'sides_to_print', 'roller', 'clises', 'machine', 'plate', 'client_name'];
@@ -376,48 +378,11 @@
       overlay._wizard = state;
       const form = overlay.querySelector('form');
 
-      // Receta
-      const kgInput = overlay.querySelector('[data-kg]');
-      const recipeRows = Array.from(overlay.querySelectorAll('[data-recipe-row]'));
-      state.updateRecipe = () => {
-        let total = 0;
-        let count = 0;
-        recipeRows.forEach((row) => {
-          const enabled = row.querySelector('[data-recipe-enabled]').checked;
-          const pctInput = row.querySelector('[data-recipe-pct]');
-          pctInput.disabled = !enabled;
-          row.querySelectorAll('[data-recipe-extra]').forEach((input) => { input.disabled = !enabled; });
-          const pct = Number(pctInput.value) || 0;
-          if (enabled) { total += pct; count += 1; }
-          row.querySelector('[data-recipe-kg]').textContent = enabled && pct > 0
-            ? (Number(kgInput.value || 0) * pct / 100).toFixed(2)
-            : '—';
-        });
-        overlay.querySelector('[data-recipe-total]').textContent = total.toFixed(2);
-        const difference = Math.round((100 - total) * 10000) / 10000;
-        const message = overlay.querySelector('[data-recipe-message]');
-        message.textContent = Math.abs(difference) < 0.0001
-          ? 'Receta completa'
-          : difference > 0 ? `Falta ${difference}%` : `Excede ${Math.abs(difference)}%`;
-        message.style.color = Math.abs(difference) < 0.0001 ? 'var(--success)' : 'var(--danger)';
-        return { total, count, difference };
-      };
-      recipeRows.forEach((row) => row.addEventListener('input', state.updateRecipe));
-      recipeRows.forEach((row) => row.addEventListener('change', state.updateRecipe));
-      kgInput.addEventListener('input', state.updateRecipe);
-
-      // Ancho del rollo
-      const widthSource = overlay.querySelector('[data-width-source]');
-      const widthInput = overlay.querySelector('[data-width-input]');
-      widthSource.addEventListener('change', () => {
-        if (widthSource.value === 'ancho') widthInput.value = widthSource.dataset.width;
-        else if (widthSource.value === 'largo') widthInput.value = widthSource.dataset.length;
-        else widthInput.focus();
+      // Datos de Extrusión: ancho bloqueado, aditivos y receta con materia prima de bodega.
+      state.recipe = window.ExtrusionRecipe.init(overlay.querySelector('[data-step="extrusion"]'), {
+        prefix: 'extrusion[recipe]', rawMaterials: RAW_MATERIALS
       });
-      widthInput.addEventListener('input', () => {
-        const preset = { ancho: widthSource.dataset.width, largo: widthSource.dataset.length }[widthSource.value];
-        if (preset !== undefined && widthInput.value !== preset) widthSource.value = 'manual';
-      });
+      state.updateRecipe = () => state.recipe.update();
 
       // Código de arte
       const artSelect = overlay.querySelector('[data-art-select]');
@@ -460,7 +425,7 @@
         });
         if (!ok) return;
         form.reset();
-        state.updateRecipe();
+        state.recipe.reset();
         fillArt();
         overlay.style.display = 'none';
       }));
@@ -509,7 +474,10 @@
       if (process === 'extrusion') {
         const recipe = overlay._wizard.updateRecipe();
         let message = '';
-        if (recipe.count === 0) message = 'Selecciona al menos un material para la receta.';
+        const width = Number(overlay.querySelector('[data-width-input]').value);
+        if (!(width > 0)) message = 'El ancho del rollo debe ser mayor que cero. Elige «Ingresar manualmente» para escribirlo.';
+        else if (recipe.count === 0) message = 'Selecciona al menos un material para la receta.';
+        else if (recipe.stockError) message = recipe.stockError;
         else if (Math.abs(recipe.difference) >= 0.0001) {
           message = recipe.difference > 0
             ? `A la receta le falta ${recipe.difference}% para completar el 100%.`

@@ -5,7 +5,6 @@ import { hasPermission, requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import {
-  MATERIALS,
   defaultKgToProduce,
   parseRecipe,
   productionDescription,
@@ -35,6 +34,10 @@ import { MACHINE_TYPES } from '../production/machineSpecs.js';
 import { getTares, orderInfos, progressByOrders, progressWithout, recordUsage, recordsOf, usageText } from '../production/recordStore.js';
 import { AREAS as RECORD_AREAS, PIECE_LABELS, SOURCE_LABELS, progressLabel } from '../production/records.js';
 import { RollbackError, rollbackItem } from '../production/rollbackStore.js';
+import {
+  MAX_OPTION_NAME_LENGTH, RecipeStockError, attachRawMaterials, cleanOptionName, extrusionChoices,
+  getAdditives, getMaterials, kgVsOrder, materialKeyFromName, materialLabels, parseAdditives, rawMaterialOptions
+} from '../production/extrusionOptions.js';
 import { ART_MACHINES, ART_SIDES, MAX_ART_COLORS, MAX_DESIGN_BYTES, parseArtForm } from '../production/artFields.js';
 
 const router = Router();
@@ -64,7 +67,8 @@ function validOptionalNonNegativeNumbers(values) {
   return values.every((value) => value === null || (Number.isFinite(value) && value >= 0));
 }
 
-function parseExtrusionInput(input = {}) {
+// choices: aditivos y materiales permitidos (extrusionChoices).
+function parseExtrusionInput(input = {}, choices = { additives: [], materials: [] }) {
   const kgToProduce = Number(input.kg_to_produce);
   const rollWidth = Number(input.roll_width);
   const rollWidthSource = String(input.roll_width_source || '');
@@ -74,8 +78,10 @@ function parseExtrusionInput(input = {}) {
   if (!ROLL_WIDTH_SOURCES.includes(rollWidthSource)) {
     return { error: 'Selecciona un origen válido para el ancho del rollo.' };
   }
-  const recipe = parseRecipe(input.recipe ? Object.values(input.recipe) : [], kgToProduce);
+  const recipe = parseRecipe(input.recipe ? Object.values(input.recipe) : [], kgToProduce, choices.materials.map((m) => m.key));
   if (recipe.error) return { error: recipe.error };
+  const additives = parseAdditives(input.additives, choices.additives);
+  if (additives.error) return { error: additives.error };
   const kgPerStop = numberOrNull(input.kg_per_stop);
   if (!validOptionalNonNegativeNumbers([kgPerStop])) {
     return { error: 'Kg por parada debe ser un valor igual o mayor que cero.' };
@@ -85,10 +91,7 @@ function parseExtrusionInput(input = {}) {
       kgToProduce,
       rollWidth,
       rollWidthSource,
-      additiveUv: input.additive_uv === '1' ? 1 : 0,
-      additiveOxo: input.additive_oxo === '1' ? 1 : 0,
-      additiveAb: input.additive_ab === '1' ? 1 : 0,
-      additiveTratado: input.additive_tratado === '1' ? 1 : 0,
+      additives: additives.additives,
       kgPerStop,
       instructions: String(input.instructions || '').trim() || null,
       recipeLines: recipe.lines
@@ -123,25 +126,43 @@ function parseSealingInput(input = {}, sackTypes = []) {
   };
 }
 
+// Guarda los datos de Extrusión. La materia prima elegida debe tener stock disponible
+// (lanza RecipeStockError); lo pedido queda reservado mientras la orden no termine.
 async function saveExtrusionData(tx, extrusionOrderId, data) {
+  const recipe = await attachRawMaterials(tx, data.recipeLines, extrusionOrderId);
+  if (recipe.error) throw new RecipeStockError(recipe.error);
+  // Las columnas antiguas (UV, OXO, AB, Tratado) se mantienen al día por compatibilidad.
+  const has = (name) => (data.additives.some((a) => a.toLowerCase() === name.toLowerCase()) ? 1 : 0);
   await tx.prepare(`
     UPDATE extrusion_orders
-    SET kg_to_produce = ?, roll_width = ?, roll_width_source = ?,
+    SET kg_to_produce = ?, roll_width = ?, roll_width_source = ?, additives = ?,
       additive_uv = ?, additive_oxo = ?, additive_ab = ?, additive_tratado = ?,
       kg_per_stop = ?, instructions = ?
     WHERE id = ?
   `).run(
-    data.kgToProduce, data.rollWidth, data.rollWidthSource,
-    data.additiveUv, data.additiveOxo, data.additiveAb, data.additiveTratado,
+    data.kgToProduce, data.rollWidth, data.rollWidthSource, data.additives,
+    has('UV'), has('OXO'), has('AB'), has('Tratado'),
     data.kgPerStop, data.instructions, extrusionOrderId
   );
   await tx.prepare('DELETE FROM extrusion_recipe_lines WHERE extrusion_order_id = ?').run(extrusionOrderId);
-  for (const line of data.recipeLines) {
+  for (const line of recipe.lines) {
     await tx.prepare(`
-      INSERT INTO extrusion_recipe_lines (extrusion_order_id, material, percentage, kg, brand, material_code)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(extrusionOrderId, line.material, line.percentage, line.kg, line.brand, line.material_code);
+      INSERT INTO extrusion_recipe_lines (extrusion_order_id, material, percentage, kg, brand, material_code, product_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(extrusionOrderId, line.material, line.percentage, line.kg, line.brand, line.material_code, line.product_id);
   }
+}
+
+// Líneas de receta con el nombre de la materia prima elegida.
+async function recipeLinesOf(extrusionOrderIds) {
+  if (!extrusionOrderIds.length) return [];
+  return db.prepare(`
+    SELECT l.*, p.name AS product_name, p.sku AS product_sku
+    FROM extrusion_recipe_lines l
+    LEFT JOIN products p ON p.id = l.product_id
+    WHERE l.extrusion_order_id = ANY(?)
+    ORDER BY l.id
+  `).all(extrusionOrderIds);
 }
 
 async function getProductionOrder(id) {
@@ -157,8 +178,7 @@ async function getProductionOrder(id) {
       eo.id AS extrusion_order_id, eo.extrusion_number, eo.extrusion_code, eo.extrusion_date,
       eo.product_description, eo.color, eo.kg_to_produce, eo.roll_width,
       eo.roll_width_source, eo.thickness, eo.fuelle_lateral, eo.fuelle_superior,
-      eo.fuelle_fondo, eo.additive_uv, eo.additive_oxo, eo.additive_ab,
-      eo.additive_tratado, eo.kg_per_stop, eo.instructions,
+      eo.fuelle_fondo, eo.additives, eo.kg_per_stop, eo.instructions,
       source_eo.extrusion_number AS source_extrusion_number,
       source_eo.extrusion_code AS source_extrusion_code,
       source_eo.id AS source_extrusion_order_id,
@@ -446,8 +466,7 @@ router.get('/pedidos/:orderId/detalle', requirePermission('detalle_planificacion
       eo.id AS extrusion_order_id, eo.extrusion_number, eo.extrusion_code, eo.extrusion_date, eo.product_description,
       eo.color, eo.kg_to_produce, eo.roll_width, eo.roll_width_source, eo.thickness,
       eo.fuelle_lateral, eo.fuelle_superior, eo.fuelle_fondo,
-      eo.additive_uv, eo.additive_oxo, eo.additive_ab, eo.additive_tratado,
-      eo.kg_per_stop, eo.instructions,
+      eo.additives, eo.kg_per_stop, eo.instructions,
       io.impresion_number, io.impresion_code, io.impresion_date, ac.code AS art_code, ac.reference AS art_reference,
       se.sellado_number, se.sellado_code, se.sellado_date, se.seal_type, se.sack_type, se.strokes_per_minute, se.observation
     FROM production_orders po
@@ -461,10 +480,8 @@ router.get('/pedidos/:orderId/detalle', requirePermission('detalle_planificacion
   `).all(order.id);
 
   const extrusionIds = productionOrders.map((po) => po.extrusion_order_id).filter(Boolean);
-  const recipeLines = extrusionIds.length
-    ? await db.prepare('SELECT * FROM extrusion_recipe_lines WHERE extrusion_order_id = ANY(?) ORDER BY id').all(extrusionIds)
-    : [];
-  const materialLabels = Object.fromEntries(MATERIALS.map((material) => [material.key, material.label]));
+  const recipeLines = await recipeLinesOf(extrusionIds);
+  const labels = await materialLabels(db);
 
   const planSlots = await slotsByOrder(db, productionOrders.map((po) => po.production_id));
   productionOrders.forEach((po) => {
@@ -485,10 +502,11 @@ router.get('/pedidos/:orderId/detalle', requirePermission('detalle_planificacion
       thickness: extrusion.thickness
     }) : null;
     item.kgToProduce = extrusion?.kg_to_produce ?? null;
+    item.kgNote = extrusion ? kgVsOrder(item.total_kg, extrusion.kg_to_produce).text : null;
     item.orders.forEach((po) => {
       po.recipe = recipeLines
         .filter((line) => line.extrusion_order_id === po.extrusion_order_id)
-        .map((line) => ({ ...line, label: materialLabels[line.material] || line.material }));
+        .map((line) => ({ ...line, label: labels[line.material] || line.material }));
     });
   });
 
@@ -535,9 +553,17 @@ router.get('/pedidos/:orderId', requirePermission('ordenes_produccion', 'agregar
     };
   });
   const artCodes = await db.prepare('SELECT * FROM art_codes ORDER BY code').all();
+  const choices = await extrusionChoices(db);
 
   res.render('production/select-items', {
-    order, items: items.filter((item) => !item.is_inventory), artCodes, materials: MATERIALS, sackTypes: await getSackTypes(db), inventoryMessage: INVENTORY_MESSAGE
+    order,
+    items: items.filter((item) => !item.is_inventory),
+    artCodes,
+    additives: choices.additives,
+    materials: choices.materials,
+    rawMaterials: await rawMaterialOptions(db),
+    sackTypes: await getSackTypes(db),
+    inventoryMessage: INVENTORY_MESSAGE
   });
 }));
 
@@ -563,7 +589,7 @@ router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produc
   }
 
   // Se validan todas las ventanas antes de guardar: o se crea todo, o nada.
-  const extrusion = parseExtrusionInput(req.body.extrusion);
+  const extrusion = parseExtrusionInput(req.body.extrusion, await extrusionChoices(db));
   if (extrusion.error) return errorRedirect(res, back, `Extrusión: ${extrusion.error}`);
 
   let artCodeId = null;
@@ -650,6 +676,7 @@ router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produc
   } catch (error) {
     await tx.rollback();
     if (error.code === '23505') return errorRedirect(res, back, 'Este ítem ya tiene sus procesos definidos.');
+    if (error instanceof RecipeStockError) return errorRedirect(res, back, `Extrusión: ${error.message}`);
     throw error;
   }
 
@@ -960,9 +987,12 @@ router.get('/ordenes/:id', requirePermission('ordenes_produccion', 'consultar'),
     );
   }
 
-  const recipeLines = order.process === 'extrusion'
-    ? await db.prepare('SELECT * FROM extrusion_recipe_lines WHERE extrusion_order_id = ? ORDER BY id')
-      .all(order.extrusion_order_id)
+  const recipeLines = order.process === 'extrusion' ? await recipeLinesOf([order.extrusion_order_id]) : [];
+  const choices = order.process === 'extrusion'
+    ? await extrusionChoices(db, { additives: order.additives || [], materialKeys: recipeLines.map((l) => l.material) })
+    : { additives: [], materials: [] };
+  const rawMaterials = order.process === 'extrusion'
+    ? await rawMaterialOptions(db, { excludeExtrusionOrderId: order.extrusion_order_id, keepIds: recipeLines.map((l) => l.product_id).filter(Boolean) })
     : [];
   const artCodes = order.process === 'impresion'
     ? await db.prepare('SELECT id, code, reference FROM art_codes ORDER BY code').all()
@@ -980,6 +1010,10 @@ router.get('/ordenes/:id', requirePermission('ordenes_produccion', 'consultar'),
   const orderShifts = await shiftsOfOrder(db, order.production_id);
   const orderRecords = await recordsOf(db, order.production_id);
   const recordProgress = (await progressByOrders(db, [order.production_id]))[order.production_id] || null;
+  // Kg del pedido frente a los kg a fabricar (de la Extrusión propia o la de origen).
+  const kgGoal = order.process === 'extrusion' ? order.kg_to_produce : order.source_kg_to_produce;
+  const kgNote = order.total_kg === null || order.total_kg === undefined || kgGoal === null || kgGoal === undefined
+    ? null : kgVsOrder(order.total_kg, kgGoal).text;
   // Eliminar registros: qué piezas ya usó un proceso siguiente y cómo quedaría la meta sin cada una.
   const canDeleteRecords = hasPermission(req.user, 'eliminar_registro_produccion', 'eliminar');
   let recordDeletion = {};
@@ -1011,7 +1045,10 @@ router.get('/ordenes/:id', requirePermission('ordenes_produccion', 'consultar'),
     rollMeasure,
     recipeLines,
     artCodes,
-    materials: MATERIALS,
+    additives: choices.additives,
+    materials: choices.materials,
+    rawMaterials,
+    kgNote,
     statuses: allowedManualStatuses(order.status, slot ? slot.position : null),
     machineSlot: slot ? machineSlotLabel(slot.machine, slot.position) : null,
     lockedReason: gate?.enabled === false ? gate.reason : null,
@@ -1039,7 +1076,9 @@ router.post('/ordenes/:id', requirePermission('ordenes_produccion', 'modificar')
   }
 
   if (order.process === 'extrusion') {
-    const extrusion = parseExtrusionInput(req.body);
+    const currentLines = await recipeLinesOf([order.extrusion_order_id]);
+    const choices = await extrusionChoices(db, { additives: order.additives || [], materialKeys: currentLines.map((l) => l.material) });
+    const extrusion = parseExtrusionInput(req.body, choices);
     if (extrusion.error) return errorRedirect(res, `/produccion/ordenes/${order.production_id}`, extrusion.error);
 
     const tx = await db.beginTransaction();
@@ -1049,6 +1088,7 @@ router.post('/ordenes/:id', requirePermission('ordenes_produccion', 'modificar')
       await tx.commit();
     } catch (error) {
       await tx.rollback();
+      if (error instanceof RecipeStockError) return errorRedirect(res, `/produccion/ordenes/${order.production_id}`, error.message);
       throw error;
     }
     await logActivity(req, `Actualizó la orden de Extrusión #${order.extrusion_number}`);
@@ -1175,6 +1215,9 @@ router.get('/configuracion', requirePermission('config_produccion', 'consultar')
   res.render('production/settings', {
     processes,
     sackTypes,
+    additives: await getAdditives(db),
+    materials: await getMaterials(db),
+    maxOptionNameLength: MAX_OPTION_NAME_LENGTH,
     shifts: shifts.map((s) => ({ ...s, crosses: crossesMidnight(s) })),
     shiftWarnings: shiftOverlaps(shifts),
     shiftParams: await getParams(db),
@@ -1263,6 +1306,74 @@ router.post('/configuracion/sacos/:id/delete', requirePermission('config_producc
   await db.prepare('DELETE FROM production_sack_types WHERE id = ?').run(sack.id);
   await logActivity(req, `Quitó el tipo de saco «${sack.name}»`);
   res.redirect(`${back}?ok=${encodeURIComponent(`Tipo de saco «${sack.name}» quitado. Las órdenes que ya lo usan lo conservan.`)}`);
+}));
+
+// Aditivos de Extrusión: lista de opciones del desplegable «Aditivos».
+router.post('/configuracion/aditivos', requirePermission('config_produccion', 'modificar'), asyncHandler(async (req, res) => {
+  const back = '/produccion/configuracion';
+  const name = cleanOptionName(req.body.name);
+  if (!name) return errorRedirect(res, back, `Escribe el aditivo (hasta ${MAX_OPTION_NAME_LENGTH} caracteres).`);
+  if (await db.prepare('SELECT id FROM production_additives WHERE lower(name) = lower(?)').get(name)) {
+    return errorRedirect(res, back, `El aditivo «${name}» ya existe.`);
+  }
+  await db.prepare(`
+    INSERT INTO production_additives (name, position)
+    VALUES (?, (SELECT COALESCE(MAX(position), 0) + 1 FROM production_additives))
+  `).run(name);
+  await logActivity(req, `Agregó el aditivo de extrusión «${name}»`);
+  res.redirect(`/produccion/configuracion?ok=${encodeURIComponent(`Aditivo «${name}» agregado.`)}#aditivos`);
+}));
+
+router.post('/configuracion/aditivos/:id/delete', requirePermission('config_produccion', 'modificar'), asyncHandler(async (req, res) => {
+  const additive = await db.prepare('SELECT * FROM production_additives WHERE id = ?').get(req.params.id);
+  if (!additive) return res.redirect('/produccion/configuracion#aditivos');
+  await db.prepare('DELETE FROM production_additives WHERE id = ?').run(additive.id);
+  await logActivity(req, `Quitó el aditivo de extrusión «${additive.name}»`);
+  res.redirect(`/produccion/configuracion?ok=${encodeURIComponent(`Aditivo «${additive.name}» quitado. Las órdenes que ya lo usan lo conservan.`)}#aditivos`);
+}));
+
+// Materiales de la receta de Extrusión. Un material que se quita solo se oculta: las recetas guardadas lo conservan.
+router.post('/configuracion/materiales', requirePermission('config_produccion', 'modificar'), asyncHandler(async (req, res) => {
+  const back = '/produccion/configuracion';
+  const name = cleanOptionName(req.body.name);
+  if (!name) return errorRedirect(res, back, `Escribe el material (hasta ${MAX_OPTION_NAME_LENGTH} caracteres).`);
+  const existing = await db.prepare('SELECT * FROM production_materials WHERE lower(name) = lower(?)').get(name);
+  if (existing?.active) return errorRedirect(res, back, `El material «${name}» ya existe.`);
+  if (existing) {
+    await db.prepare(`
+      UPDATE production_materials SET active = true, name = ?, position = (SELECT COALESCE(MAX(position), 0) + 1 FROM production_materials)
+      WHERE id = ?
+    `).run(name, existing.id);
+  } else {
+    const keys = (await db.prepare('SELECT key FROM production_materials').all()).map((m) => m.key);
+    await db.prepare(`
+      INSERT INTO production_materials (key, name, position)
+      VALUES (?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM production_materials))
+    `).run(materialKeyFromName(name, keys), name);
+  }
+  await logActivity(req, `Agregó el material de receta «${name}»`);
+  res.redirect(`/produccion/configuracion?ok=${encodeURIComponent(`Material «${name}» agregado.`)}#materiales`);
+}));
+
+router.post('/configuracion/materiales/:id/delete', requirePermission('config_produccion', 'modificar'), asyncHandler(async (req, res) => {
+  const back = '/produccion/configuracion';
+  const material = await db.prepare('SELECT * FROM production_materials WHERE id = ? AND active').get(req.params.id);
+  if (!material) return res.redirect(back);
+  const { n } = await db.prepare('SELECT COUNT(*) AS n FROM production_materials WHERE active').get();
+  if (Number(n) <= 1) return errorRedirect(res, back, 'Debe quedar al menos un material para la receta de Extrusión.');
+  await db.prepare('UPDATE production_materials SET active = false WHERE id = ?').run(material.id);
+  await logActivity(req, `Quitó el material de receta «${material.name}»`);
+  res.redirect(`/produccion/configuracion?ok=${encodeURIComponent(`Material «${material.name}» quitado. Las recetas que ya lo usan lo conservan.`)}#materiales`);
+}));
+
+// Materia prima con stock disponible para la receta (se vuelve a pedir al abrir el desplegable).
+router.get('/materias-primas', asyncHandler(async (req, res) => {
+  const allowed = ['consultar', 'agregar', 'modificar'].some((action) => hasPermission(req.user, 'ordenes_produccion', action));
+  if (!allowed) return res.status(403).json({ error: 'Sin permiso.' });
+  const exclude = Number(req.query.excluir) || null;
+  const keepIds = String(req.query.mantener || '').split(',').map(Number).filter((id) => Number.isInteger(id) && id > 0);
+  res.set('Cache-Control', 'no-store');
+  res.json(await rawMaterialOptions(db, { excludeExtrusionOrderId: exclude, keepIds }));
 }));
 
 export default router;

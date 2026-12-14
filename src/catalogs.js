@@ -46,7 +46,10 @@ export const CATALOGS = {
     label: `${a.code} · ${a.reference}`,
     attrs: Object.fromEntries(ART_FIELDS.map((f) => [dataName(f), a[f] ?? '']))
   })),
-  tipos_saco: async (db) => (await db.prepare('SELECT name FROM production_sack_types ORDER BY position, id').all()).map((s) => ({ value: s.name, label: s.name }))
+  tipos_saco: async (db) => (await db.prepare('SELECT name FROM production_sack_types ORDER BY position, id').all()).map((s) => ({ value: s.name, label: s.name })),
+  // Extrusión: aditivos y materiales de la receta (Configuración de Producción).
+  aditivos: async (db) => (await db.prepare('SELECT name FROM production_additives ORDER BY position, id').all()).map((a) => ({ value: a.name, label: a.name })),
+  materiales_receta: async (db) => (await db.prepare('SELECT key, name FROM production_materials WHERE active ORDER BY position, id').all()).map((m) => ({ value: m.key, label: m.name }))
 };
 
 export const CATALOG_NAMES = Object.keys(CATALOGS);
@@ -60,7 +63,7 @@ export const CATALOG_PAGES = {
   '/pedidos/vendedores': ['vendedores'],
   '/administracion/perfiles': ['perfiles'],
   '/produccion/codigos-arte': ['artes'],
-  '/produccion/configuracion': ['tipos_saco']
+  '/produccion/configuracion': ['tipos_saco', 'aditivos', 'materiales_receta']
 };
 
 export async function loadCatalogs(db, names, user) {
