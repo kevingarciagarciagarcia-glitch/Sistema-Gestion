@@ -11,6 +11,7 @@ import {
   todayInEcuador, transportPaymentLabel
 } from '../orderDetails.js';
 import { MAX_IMAGE_BYTES, imageIdOrNull, parseImageUpload } from '../orderImages.js';
+import { validateFirstCode } from '../productCodes.js';
 import { PRODUCT_TYPES, PRODUCT_TYPE_LABELS, createLabel, getLabels, labelExists, parseCustomProduct } from '../productLabels.js';
 
 const router = Router();
@@ -510,31 +511,53 @@ function bumpCode(code) {
   return m ? `${m[1]}${String(Number(m[2]) + 1).padStart(m[2].length, '0')}` : null;
 }
 
+function terminadoCategory(id) {
+  return db.prepare(`
+    SELECT c.id, c.name FROM categories c JOIN categories top ON top.id = c.parent_id
+    WHERE c.id = ? AND top.name = 'Producto Terminado'
+  `).get(id);
+}
+
+// Siguiente código de la categoría (la ventana lo pide al elegirla). nextCode = null → es el primer
+// producto de la categoría y la persona escribe el código inicial.
+router.get('/productos/siguiente-codigo', asyncHandler(async (req, res) => {
+  if (!canEditOrders(req)) return res.status(403).json({ error: 'No tienes permiso para crear productos desde la orden de pedido' });
+  const category = await terminadoCategory(Number(req.query.categoria) || 0);
+  if (!category) return res.status(404).json({ error: 'La categoría elegida no es de Producto Terminado' });
+  const skus = (await db.prepare('SELECT sku FROM products WHERE category_id = ?').all(category.id)).map((r) => r.sku);
+  res.set('Cache-Control', 'no-store');
+  res.json({ nextCode: nextCodeForExistingSkus(skus) });
+}));
+
 router.post('/productos', asyncHandler(async (req, res) => {
   if (!canEditOrders(req)) return res.status(403).json({ error: 'No tienes permiso para crear productos desde la orden de pedido' });
   const { product: p, error } = parseCustomProduct(req.body);
   if (error) return res.status(400).json({ error });
 
-  const category = await db.prepare(`
-    SELECT c.id, c.name FROM categories c JOIN categories top ON top.id = c.parent_id
-    WHERE c.id = ? AND top.name = 'Producto Terminado'
-  `).get(p.category_id);
+  const category = await terminadoCategory(p.category_id);
   if (!category) return res.status(400).json({ error: 'La categoría elegida no es de Producto Terminado' });
   if (!(await db.prepare('SELECT 1 FROM units WHERE id = ?').get(p.unit_id))) return res.status(400).json({ error: 'La unidad de medida elegida ya no existe' });
   if (p.label_id && !(await labelExists(db, p.label_id))) return res.status(400).json({ error: 'La etiqueta elegida ya no existe' });
   if (p.printing_image_id && !(await db.prepare('SELECT 1 FROM sales_item_images WHERE id = ?').get(p.printing_image_id))) p.printing_image_id = null;
 
   // El código sigue la numeración de la categoría; se calcula aquí para no repetir uno ya usado.
+  // Primer producto de la categoría: se usa el código inicial que escribió la persona.
   const skus = (await db.prepare('SELECT sku FROM products WHERE category_id = ?').all(category.id)).map((r) => r.sku);
   let sku = nextCodeForExistingSkus(skus);
-  if (!sku) {
-    return res.status(400).json({ error: `«${category.name}» todavía no tiene productos con código para continuar la numeración. Crea el primero en Inventario › Producto Terminado.` });
+  const firstOfCategory = !sku;
+  if (firstOfCategory) {
+    const first = validateFirstCode(req.body.product_code);
+    if (first.error) return res.status(400).json({ error: first.error, field: 'product_code' });
+    if (await db.prepare('SELECT 1 FROM products WHERE upper(sku) = ?').get(first.code)) {
+      return res.status(409).json({ error: `El código «${first.code}» ya lo usa otro producto. Elige otro código inicial.`, field: 'product_code' });
+    }
+    sku = first.code;
   }
 
   const tx = await db.beginTransaction();
   let id;
   try {
-    for (let attempt = 0; ; attempt++) {
+    for (let attempt = 0; !firstOfCategory; attempt++) {
       if (await tx.prepare('SELECT 1 FROM products WHERE sku = ?').get(sku)) {
         if (attempt >= 50) throw new Error('No se encontró un código libre');
         sku = bumpCode(sku);
@@ -564,7 +587,7 @@ router.post('/productos', asyncHandler(async (req, res) => {
     throw err;
   }
 
-  await logActivity(req, `Creó el producto "${sku} — ${p.name}" (${PRODUCT_TYPE_LABELS[p.product_type]}) desde la orden de pedido`);
+  await logActivity(req, `Creó el producto "${sku} — ${p.name}" (${PRODUCT_TYPE_LABELS[p.product_type]}) desde la orden de pedido${firstOfCategory ? ` (código inicial de «${category.name}»)` : ''}`);
   const saved = await db.prepare(`${INVENTORY_PRODUCT_SELECT} AND p.id = ?`).get(id);
   res.json({ item: inventoryItemFromProduct(saved, await getColorHexMap()), nextCode: bumpCode(sku) });
 }));

@@ -141,6 +141,10 @@
 </div>
 
 <style>
+  /* Código inicial editable (primer producto de una categoría nueva). */
+  #cm_code.cm-code-first { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: 0.03em; }
+  .cm-code-hint { display: block; margin-top: 0.35rem; font-size: 0.78rem; line-height: 1.35; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 0.4rem 0.55rem; }
+  .cm-code-hint[hidden] { display: none; }
   .printing-image-box { display: flex; flex-direction: column; gap: 0.5rem; }
   .printing-image-drop {
     display: flex; align-items: center; gap: 0.6rem; padding: 0.75rem 1rem; border: 2px dashed var(--border, #cbd5e1);
@@ -181,8 +185,9 @@
           </select>
         </div>
         <div class="field">
-          <label for="cm_code">Código</label>
-          <input type="text" id="cm_code" readonly placeholder="Selecciona una categoría" style="background: var(--bg); cursor: not-allowed;">
+          <label for="cm_code">Código <span id="cm_code_required" style="color:#b91c1c" hidden>*</span></label>
+          <input type="text" id="cm_code" readonly placeholder="Selecciona una categoría" maxlength="30" autocomplete="off" spellcheck="false" style="background: var(--bg); cursor: not-allowed;">
+          <span id="cm_code_hint" class="cm-code-hint" hidden>✨ Primer producto de esta categoría: escribe el <strong>código inicial</strong> terminado en número (por ejemplo, <strong>BOL-001</strong>). Los siguientes seguirán la secuencia.</span>
         </div>
         <div class="field">
           <label for="cm_product_type">Tipo de producto <span style="color:#b91c1c">*</span></label>
@@ -949,20 +954,66 @@
     return { prefix: m[1], number: parseInt(m[2], 10), width: m[2].length };
   }
 
-  function updateCmCode() {
-    const categoryId = cmCategory.value;
-    const baseCode = categoryId ? NEXT_CODE_BY_CATEGORY[categoryId] : null;
+  const cmCodeHint = document.getElementById('cm_code_hint');
+  const cmCodeRequired = document.getElementById('cm_code_required');
+  const FIRST_CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]*\d$/;
+  let cmCodeIsFirst = false;
+  let cmCodeRequest = 0;
+
+  // Código fijo (sigue la numeración) o editable (primer producto de una categoría nueva).
+  function setCmCodeEditable(editable, placeholder) {
+    cmCodeIsFirst = editable;
+    cmCode.readOnly = !editable;
+    cmCode.style.background = editable ? '' : 'var(--bg)';
+    cmCode.style.cursor = editable ? '' : 'not-allowed';
+    cmCode.classList.toggle('cm-code-first', editable);
+    cmCodeHint.hidden = !editable;
+    cmCodeRequired.hidden = !editable;
+    if (placeholder !== undefined) cmCode.placeholder = placeholder;
+  }
+
+  function showCmCode(categoryId, baseCode) {
     if (!baseCode) {
-      cmCode.value = '';
-      cmCode.placeholder = categoryId ? 'Sin productos previos en esta categoría' : 'Selecciona una categoría';
+      // Categoría sin productos: la persona define el código inicial de la secuencia.
+      if (!cmCodeIsFirst) cmCode.value = '';
+      setCmCodeEditable(true, 'Ej.: BOL-001');
       return;
     }
+    setCmCodeEditable(false);
     const parts = parseCodeParts(baseCode);
     const used = usedCodeCounts[categoryId] || 0;
     cmCode.value = parts ? `${parts.prefix}${String(parts.number + used).padStart(parts.width, '0')}` : baseCode;
   }
 
+  // Al elegir la categoría se pide el siguiente código al servidor (puede ser una categoría
+  // creada en otra pestaña o tener productos nuevos); sin conexión se usa lo que trajo la página.
+  async function updateCmCode() {
+    const categoryId = cmCategory.value;
+    const request = ++cmCodeRequest;
+    if (!categoryId) {
+      cmCode.value = '';
+      setCmCodeEditable(false, 'Selecciona una categoría');
+      return;
+    }
+    showCmCode(categoryId, NEXT_CODE_BY_CATEGORY[categoryId] || null);
+    try {
+      const res = await fetch(`/pedidos/productos/siguiente-codigo?categoria=${encodeURIComponent(categoryId)}`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (request !== cmCodeRequest || cmCategory.value !== categoryId) return;
+      NEXT_CODE_BY_CATEGORY[categoryId] = data.nextCode || null;
+      usedCodeCounts[categoryId] = 0;
+      showCmCode(categoryId, data.nextCode || null);
+    } catch (e) { /* se queda con el código calculado por la página */ }
+  }
+
   cmCategory.addEventListener('change', updateCmCode);
+  cmCode.addEventListener('input', () => {
+    if (!cmCodeIsFirst) return;
+    const start = cmCode.selectionStart;
+    cmCode.value = cmCode.value.toUpperCase().replace(/\s+/g, '');
+    cmCode.setSelectionRange(start, start);
+  });
   // Unidad sugerida según el tipo: Funda y Lámina en Millar, Rollo en Kilogramo (se puede cambiar).
   cmProductType.addEventListener('change', () => {
     const wanted = cmProductType.value === 'rollo' ? 'kilogramo' : (cmProductType.value ? 'millar' : '');
@@ -1093,7 +1144,7 @@
     cmProduct.value = '';
     cmCategory.value = '';
     cmCode.value = '';
-    cmCode.placeholder = 'Selecciona una categoría';
+    setCmCodeEditable(false, 'Selecciona una categoría');
     cmProductType.value = '';
     cmUnit.value = '';
     delete cmUnit.dataset.touched;
@@ -1234,7 +1285,12 @@
 
     // Validaciones antes de guardar en Inventario › Producto Terminado
     if (!editingProduct && !cmCategory.value) { alert('Selecciona la categoría del producto'); cmCategory.focus(); return; }
-    if (!editingProduct && !cmCode.value) { alert('Esta categoría todavía no tiene productos con código para continuar la numeración. Crea el primero en Inventario › Producto Terminado.'); cmCategory.focus(); return; }
+    if (!editingProduct && cmCodeIsFirst) {
+      const code = cmCode.value.trim().toUpperCase();
+      if (!code) { alert('Es el primer producto de esta categoría: escribe el código inicial (por ejemplo, BOL-001).'); cmCode.focus(); return; }
+      if (!FIRST_CODE_PATTERN.test(code)) { alert('El código inicial debe usar letras, números, guion, punto o barra, y terminar en número (por ejemplo, BOL-001) para continuar la secuencia.'); cmCode.focus(); return; }
+      cmCode.value = code;
+    } else if (!editingProduct && !cmCode.value) { alert('No se pudo calcular el código de esta categoría. Vuelve a elegir la categoría.'); cmCategory.focus(); return; }
     if (!cmProductType.value) { alert('Selecciona el tipo de producto (Funda, Rollo o Lámina)'); cmProductType.focus(); return; }
     if (!cmUnit.value) { alert('Selecciona la unidad de medida'); cmUnit.focus(); return; }
     if (fields.has_fuelle && !fields.fuelle_type) { alert('Selecciona el tipo de fuelle'); cmFuelleType.focus(); return; }
@@ -1244,6 +1300,7 @@
     const body = new URLSearchParams();
     const add = (k, v) => body.append(k, v === null || v === undefined ? '' : String(v));
     add('name', name); add('category_id', cmCategory.value); add('unit_id', cmUnit.value); add('product_type', cmProductType.value);
+    if (!editingProduct && cmCodeIsFirst) add('product_code', cmCode.value);
     add('has_label', label.hasLabel ? '1' : ''); add('label_id', label.labelId || '');
     ['color', 'width', 'length', 'thickness', 'has_fuelle', 'fuelle_type', 'fuelle_measure_1', 'fuelle_measure_2', 'has_printing',
      'printing_type', 'printing_side', 'printing_colors', 'printing_colors_text', 'printing_reference', 'printing_image_id']
@@ -1261,7 +1318,10 @@
         body: body.toString()
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.item) throw new Error(data.error || 'No se pudo guardar el producto en el inventario');
+      if (!response.ok || !data.item) {
+        if (data.field === 'product_code') cmCode.focus();
+        throw new Error(data.error || 'No se pudo guardar el producto en el inventario');
+      }
       const it = data.item;
       if (editing) {
         // Se actualiza el producto en la lista del buscador y en esta línea (conserva Producir / Stock).
