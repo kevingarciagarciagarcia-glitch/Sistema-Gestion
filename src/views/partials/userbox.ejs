@@ -3,8 +3,9 @@
     <a href="/administracion/perfiles" style="font-size: 0.85rem; color: var(--muted); text-decoration: none; white-space: nowrap;">🛡️ Administración</a>
   <% } %>
   <% if (hasPermission('mensajes', 'consultar')) { %>
-    <a href="/mensajes" class="msg-link" title="Mensajes">💬 Mensajes <span class="msg-badge" id="msgBadge" hidden></span></a>
-    <script src="/js/messages-badge.js" defer></script>
+    <a href="/mensajes" class="msg-link" title="Mensajes">💬 Mensajes <span class="msg-badge msg-badge-total" hidden></span></a>
+    <script src="/js/chat-render.js" defer></script>
+    <script src="/js/chat-widget.js" defer></script>
   <% } %>
   <span style="font-size: 0.85rem; color: var(--muted); white-space: nowrap;"><%= currentUser?.full_name || currentUser?.username %></span>
   <form method="post" action="/logout" style="margin: 0;">

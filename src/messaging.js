@@ -13,13 +13,35 @@ export function cleanMessageBody(raw) {
   return { body };
 }
 
-// Una conversación entre dos usuarios se guarda siempre con el id menor primero.
-export function orderedPair(userId, otherId) {
+// Clave única de la conversación directa entre dos usuarios: «idMenor:idMayor».
+export function directKey(userId, otherId) {
   const a = Number(userId);
   const b = Number(otherId);
   if (!Number.isInteger(a) || !Number.isInteger(b) || a <= 0 || b <= 0) return null;
   if (a === b) return null;
-  return a < b ? [a, b] : [b, a];
+  return a < b ? `${a}:${b}` : `${b}:${a}`;
+}
+
+export const MAX_GROUP_NAME_LENGTH = 80;
+
+export function cleanGroupName(raw) {
+  const name = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!name) return { error: 'Escribe el nombre del grupo.' };
+  if (name.length > MAX_GROUP_NAME_LENGTH) {
+    return { error: `El nombre del grupo no puede pasar de ${MAX_GROUP_NAME_LENGTH} caracteres.` };
+  }
+  return { name };
+}
+
+// Ids de usuario elegidos en un formulario (uno o varios), sin repetidos ni el propio usuario.
+export function parseMemberIds(raw, meId) {
+  const list = Array.isArray(raw) ? raw : (raw === undefined || raw === null || raw === '' ? [] : [raw]);
+  const ids = [];
+  for (const value of list) {
+    const id = parseId(value);
+    if (id && id !== Number(meId) && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
 }
 
 // Id de un parámetro de URL o de consulta: entero positivo, o null.

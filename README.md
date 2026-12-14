@@ -83,10 +83,12 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 
 ### Módulo: Mensajería (`/mensajes`)
 
-- **Chat 1 a 1 entre usuarios**: a la izquierda, la lista de conversaciones (la más reciente primero, con la vista previa del último mensaje y los no leídos); a la derecha, la conversación abierta. **Nueva conversación** permite elegir a cualquier usuario activo que tenga acceso a la Mensajería.
+- **Chats 1 a 1 y grupos** entre usuarios: a la izquierda, la lista de conversaciones (la más reciente primero, con la vista previa del último mensaje y los no leídos); a la derecha, la conversación abierta. **Nuevo chat** permite elegir a cualquier usuario activo con acceso a la Mensajería.
+- **Grupos** (👥): se crean con un nombre y sus miembros; quien lo crea queda como administrador. En **Miembros**, el administrador puede agregar y quitar miembros y renombrar el grupo, y cualquiera puede **salir del grupo** (si sale el último administrador, pasa a serlo el miembro más antiguo; si el grupo queda vacío, se elimina). En los grupos cada mensaje muestra quién lo envió. Quien entra a un grupo no ve como no leídos los mensajes anteriores.
 - Los mensajes se envían sin recargar la página (Enter envía, Shift+Enter hace un salto de línea; máximo 2000 caracteres) y los nuevos aparecen solos cada pocos segundos. La hora se muestra en la zona de Ecuador.
-- En el menú lateral de todos los módulos aparece **💬 Mensajes** con un contador rojo de no leídos que se actualiza solo.
-- Permisos: ventana **Mensajes** con **Consultar** (ver y leer) y **Agregar** (enviar). El Administrador tiene acceso siempre; para los demás perfiles hay que marcarla en Administración › Perfiles. Con un usuario desactivado o sin acceso, el historial queda en solo lectura.
+- **Chat flotante**: en todas las pantallas aparece un botón 💬 en la esquina inferior derecha (con el contador de no leídos) que abre una ventana pequeña con las conversaciones y el chat, sin salir de lo que se está haciendo. Sigue abierta al cambiar de página. ↗ abre la conversación en la página de Mensajes.
+- En el menú lateral aparece **💬 Mensajes** con el contador de no leídos.
+- Permisos: ventana **Mensajes** con **Consultar** (ver y leer) y **Agregar** (enviar, crear y administrar grupos). El Administrador tiene acceso siempre; para los demás perfiles hay que marcarla en Administración › Perfiles. Un chat 1 a 1 con un usuario desactivado o sin acceso queda en solo lectura.
 
 Futuros módulos (compras, etc.) se agregarán como tarjetas nuevas en la pantalla de inicio, cada uno bajo su propio prefijo de URL. Si un perfil no tiene acceso a la página principal de un módulo, su tarjeta abre la primera ventana permitida.
 
@@ -133,8 +135,8 @@ src/
   peopleImport.js        # Plantilla e importación Excel de clientes (todo o nada, errores por celda)
   personFields.js        # Validación del formulario de Personas
   transportFields.js     # Validación del formulario de Transporte
-  messaging.js           # Reglas de la Mensajería (texto del mensaje, par de usuarios, hora local, vista previa)
-  messagingStore.js      # Mensajería en la base (conversaciones, mensajes, no leídos)
+  messaging.js           # Reglas de la Mensajería (texto del mensaje, nombre y miembros de grupo, hora local)
+  messagingStore.js      # Mensajería en la base (chats, grupos, miembros, mensajes, no leídos)
   production/
     rules.js             # Reglas de producción: receta al 100 %, kg × 1.05, descripción «Rollo», medida del rollo
     settings.js          # Códigos automáticos (prefijo + número) y tipos de saco

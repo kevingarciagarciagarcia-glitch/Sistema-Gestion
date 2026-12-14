@@ -9,27 +9,43 @@
 <div class="chat-layout">
   <section class="card chat-list">
     <form class="chat-new" method="get" action="/mensajes">
-      <label for="chatNewUser">Nueva conversación</label>
+      <label for="chatNewUser">Nuevo chat</label>
       <div class="chat-new-row">
         <select id="chatNewUser" name="con" required>
           <option value="">Elige un usuario…</option>
           <% users.forEach(u => { %>
-            <option value="<%= u.id %>" <%= other && other.id === u.id ? 'selected' : '' %>><%= u.name %> (<%= u.username %>)</option>
+            <option value="<%= u.id %>"><%= u.name %> (<%= u.username %>)</option>
           <% }) %>
         </select>
         <button class="btn" type="submit">Abrir</button>
       </div>
     </form>
 
-    <ul class="chat-conversations" id="chatConversations" data-current="<%= other ? other.id : '' %>">
+    <% if (canCreate) { %>
+      <details class="chat-group-new" <%= showGroupForm ? 'open' : '' %>>
+        <summary>👥 Nuevo grupo</summary>
+        <form method="post" action="/mensajes/grupos">
+          <input type="text" name="name" maxlength="<%= maxGroupName %>" placeholder="Nombre del grupo" required>
+          <div class="chat-user-picks">
+            <% if (users.length === 0) { %><span class="muted">No hay otros usuarios con acceso a la Mensajería.</span><% } %>
+            <% users.forEach(u => { %>
+              <label><input type="checkbox" name="members" value="<%= u.id %>"> <%= u.name %></label>
+            <% }) %>
+          </div>
+          <button class="btn" type="submit">Crear grupo</button>
+        </form>
+      </details>
+    <% } %>
+
+    <ul class="chat-conversations" id="chatConversations" data-current="<%= conversation ? conversation.id : '' %>">
       <% if (conversations.length === 0) { %>
         <li class="empty">Todavía no tienes conversaciones.</li>
       <% } %>
       <% conversations.forEach(c => { %>
         <li>
-          <a href="/mensajes/u/<%= c.otherId %>" class="<%= other && other.id === c.otherId ? 'active' : '' %>">
+          <a href="/mensajes/c/<%= c.id %>" class="<%= conversation && conversation.id === c.id ? 'active' : '' %>">
             <span class="chat-conv-top">
-              <strong><%= c.name %></strong>
+              <strong><%= c.isGroup ? '👥 ' : '' %><%= c.name %></strong>
               <span class="muted"><%= c.time %></span>
             </span>
             <span class="chat-conv-bottom">
@@ -43,39 +59,81 @@
   </section>
 
   <section class="card chat-panel">
-    <% if (!other) { %>
-      <p class="empty">Elige una conversación o empieza una nueva.</p>
+    <% if (!conversation) { %>
+      <p class="empty">Elige una conversación, abre un chat nuevo o crea un grupo.</p>
     <% } else { %>
       <header class="chat-header">
-        <strong><%= other.name %></strong>
-        <span class="muted">@<%= other.username %><%= other.is_active ? '' : ' · inactivo' %></span>
+        <div>
+          <strong><%= conversation.isGroup ? '👥 ' : '' %><%= conversation.name %></strong>
+          <span class="muted"><%= conversation.subtitle %></span>
+        </div>
+        <% if (conversation.isGroup) { %>
+          <details class="chat-members">
+            <summary>Miembros</summary>
+            <div class="chat-members-panel">
+              <ul>
+                <% conversation.members.forEach(m => { %>
+                  <li>
+                    <span><%= m.name %><%= m.is_admin ? ' · admin' : '' %><%= m.is_active ? '' : ' · inactivo' %></span>
+                    <% if (conversation.isAdmin && m.id !== currentUser.id) { %>
+                      <form class="inline" method="post" action="/mensajes/c/<%= conversation.id %>/miembros/<%= m.id %>/quitar" data-confirm="¿Quitar a <%= m.name %> del grupo?">
+                        <button class="btn secondary chat-small-btn" type="submit">Quitar</button>
+                      </form>
+                    <% } %>
+                  </li>
+                <% }) %>
+              </ul>
+              <% if (conversation.isAdmin) { %>
+                <% const memberIds = conversation.members.map(m => m.id); const candidates = users.filter(u => !memberIds.includes(u.id)); %>
+                <% if (candidates.length) { %>
+                  <form method="post" action="/mensajes/c/<%= conversation.id %>/miembros" class="chat-members-form">
+                    <select name="members" required>
+                      <option value="">Agregar miembro…</option>
+                      <% candidates.forEach(u => { %><option value="<%= u.id %>"><%= u.name %></option><% }) %>
+                    </select>
+                    <button class="btn chat-small-btn" type="submit">Agregar</button>
+                  </form>
+                <% } %>
+                <form method="post" action="/mensajes/c/<%= conversation.id %>/nombre" class="chat-members-form">
+                  <input type="text" name="name" value="<%= conversation.name %>" maxlength="<%= maxGroupName %>" required>
+                  <button class="btn secondary chat-small-btn" type="submit">Renombrar</button>
+                </form>
+              <% } %>
+              <form method="post" action="/mensajes/c/<%= conversation.id %>/salir" data-confirm="¿Salir del grupo «<%= conversation.name %>»?">
+                <button class="btn danger chat-small-btn" type="submit">Salir del grupo</button>
+              </form>
+            </div>
+          </details>
+        <% } %>
       </header>
 
-      <div class="chat-messages" id="chatMessages" data-user="<%= other.id %>" data-last="<%= messages.length ? messages.at(-1).id : 0 %>">
+      <div class="chat-messages" id="chatMessages" data-conv="<%= conversation.id %>" data-group="<%= conversation.isGroup ? 1 : 0 %>">
         <% if (messages.length === 0) { %>
           <p class="empty" id="chatEmpty">Aún no hay mensajes. Escribe el primero.</p>
         <% } %>
         <% messages.forEach(m => { %>
           <div class="chat-msg <%= m.mine ? 'mine' : 'theirs' %>" data-id="<%= m.id %>">
+            <% if (conversation.isGroup && !m.mine) { %><span class="chat-sender"><%= m.sender %></span><% } %>
             <div class="chat-bubble"><%= m.body %></div>
             <time datetime="<%= m.at %>"><%= m.time %></time>
           </div>
         <% }) %>
       </div>
 
-      <% if (canReply) { %>
-        <form class="chat-form" id="chatForm" method="post" action="/mensajes/u/<%= other.id %>">
+      <% if (conversation.canSend) { %>
+        <form class="chat-form" id="chatForm" method="post" action="/mensajes/c/<%= conversation.id %>">
           <textarea name="body" id="chatBody" rows="2" maxlength="<%= maxLength %>" placeholder="Escribe un mensaje… (Enter envía, Shift+Enter nueva línea)" required></textarea>
           <button class="btn" type="submit">Enviar</button>
         </form>
         <div class="chat-error" id="chatError" hidden></div>
       <% } else { %>
-        <p class="muted chat-readonly">Solo lectura: no puedes enviar mensajes a este usuario.</p>
+        <p class="muted chat-readonly">Solo lectura: no puedes enviar mensajes en esta conversación.</p>
       <% } %>
     <% } %>
   </section>
 </div>
 
+<script src="/js/chat-render.js"></script>
 <script src="/js/messages.js" defer></script>
 
 <%- include('../partials/footer') %>

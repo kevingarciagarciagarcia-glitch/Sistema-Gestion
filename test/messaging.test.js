@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  cleanMessageBody, displayName, formatMessageTime, MAX_MESSAGE_LENGTH, orderedPair, parseId, previewText
+  cleanGroupName, cleanMessageBody, directKey, displayName, formatMessageTime, MAX_GROUP_NAME_LENGTH, MAX_MESSAGE_LENGTH,
+  parseId, parseMemberIds, previewText
 } from '../src/messaging.js';
 
 test('message bodies are trimmed and keep inner line breaks', () => {
@@ -15,12 +16,25 @@ test('empty or too long messages are rejected', () => {
   assert.equal(cleanMessageBody('a'.repeat(MAX_MESSAGE_LENGTH)).body.length, MAX_MESSAGE_LENGTH);
 });
 
-test('a conversation pair always stores the lower user id first', () => {
-  assert.deepEqual(orderedPair(7, 3), [3, 7]);
-  assert.deepEqual(orderedPair('3', '7'), [3, 7]);
-  assert.equal(orderedPair(4, 4), null);
-  assert.equal(orderedPair(0, 2), null);
-  assert.equal(orderedPair('x', 2), null);
+test('a direct conversation key always puts the lower user id first', () => {
+  assert.equal(directKey(7, 3), '3:7');
+  assert.equal(directKey('3', '7'), '3:7');
+  assert.equal(directKey(4, 4), null);
+  assert.equal(directKey(0, 2), null);
+  assert.equal(directKey('x', 2), null);
+});
+
+test('group names are required, trimmed and limited in length', () => {
+  assert.deepEqual(cleanGroupName('  Planta   turno día '), { name: 'Planta turno día' });
+  assert.ok(cleanGroupName('   ').error);
+  assert.ok(cleanGroupName('a'.repeat(MAX_GROUP_NAME_LENGTH + 1)).error);
+});
+
+test('group members come without duplicates and without the creator', () => {
+  assert.deepEqual(parseMemberIds(['2', '5', '2', '1', 'x', '0'], 1), [2, 5]);
+  assert.deepEqual(parseMemberIds('4', 1), [4]);
+  assert.deepEqual(parseMemberIds(undefined, 1), []);
+  assert.deepEqual(parseMemberIds('', 1), []);
 });
 
 test('ids from the URL must be positive integers', () => {
