@@ -1,5 +1,7 @@
 import pg from 'pg';
 import { hashPassword } from '../password.js';
+import { currentRequestUser } from '../requestContext.js';
+import { ORDER_EVENTS_SQL } from './orderEventsSchema.js';
 
 const { Pool } = pg;
 
@@ -47,6 +49,18 @@ async function exec(sql) {
 async function beginTransaction() {
   const client = await pool.connect();
   await client.query('BEGIN');
+  // Quién hace el cambio, para el historial de estados de los pedidos (orderEventsSchema.js).
+  const user = currentRequestUser();
+  if (user?.userId) {
+    try {
+      await client.query("SELECT set_config('app.user_id', $1, true), set_config('app.username', $2, true)",
+        [String(user.userId), user.username || '']);
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      client.release();
+      throw err;
+    }
+  }
   return {
     prepare: (sql) => prepare(sql, client),
     async commit() {
@@ -955,6 +969,8 @@ async function initSchema() {
   for (const table of TIMEZONE_TABLES) {
     await exec(`ALTER TABLE ${table} ALTER COLUMN created_at SET DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')`);
   }
+
+  await exec(ORDER_EVENTS_SQL);
 
   const FIXED_CATEGORIES = ['Materia Prima', 'Producto Terminado', 'Producto en Producción', 'Suministros Varios'];
   const existingCategoryNames = (await prepare('SELECT name FROM categories').all()).map((c) => c.name);

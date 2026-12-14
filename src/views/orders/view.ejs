@@ -10,6 +10,11 @@
     <a class="btn secondary" href="/pedidos">Volver</a>
   </div>
 </div>
+<div class="order-stages" style="display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem;">
+  <span><span class="muted">Producción:</span> <span class="stage-pill" style="background: <%= stages.production.color %>;"><%= stages.production.label %></span></span>
+  <span><span class="muted">Despacho:</span> <span class="stage-pill" style="background: <%= stages.dispatch.color %>;"><%= stages.dispatch.label %></span></span>
+  <a href="#historial" style="font-size: 0.88rem;">Ver historial</a>
+</div>
 <% if (isProductionLocked) { %><div class="alert">Este pedido está bloqueado porque ya tiene procesos de producción definidos.</div><% } %>
 
 <div class="card">
@@ -77,13 +82,30 @@
   </div>
 </div>
 
+<div class="card order-history" id="historial">
+  <h2 style="margin-top: 0;">Historial de estados</h2>
+  <% if (events.length === 0) { %>
+    <p class="muted" style="margin: 0;">Todavía no hay cambios registrados para este pedido.</p>
+  <% } else { %>
+    <ul class="timeline">
+      <% events.forEach(ev => { %>
+        <li class="tone-<%= ev.tone %><%= ev.important ? ' highlight' : '' %>">
+          <span class="tl-icon"><%= ev.icon %></span>
+          <span class="tl-text"><%= ev.text %></span>
+          <span class="tl-meta"><%= ev.time %><% if (ev.by) { %><br><%= ev.by %><% } %></span>
+        </li>
+      <% }) %>
+    </ul>
+  <% } %>
+</div>
+
 <style>
   .printing-image-thumb { display: inline-block; margin-top: 0.4rem; }
   .printing-image-thumb img { max-width: 110px; max-height: 110px; object-fit: contain; border: 1px solid var(--border, #e2e8f0); border-radius: 6px; background: #fff; display: block; }
   @media print {
     @page { size: A4 portrait; margin: 8mm; }
     html, body { width: 100%; }
-    header.topbar, .toolbar, .sidebar, .sidebar-open-btn { display: none !important; }
+    header.topbar, .toolbar, .sidebar, .sidebar-open-btn, .order-stages, .order-history { display: none !important; }
     main { padding: 0; max-width: none; width: 100%; }
     .card { width: 100%; }
     .card div[style*="overflow"] { overflow: visible !important; height: auto !important; max-height: none !important; width: 100% !important; }
