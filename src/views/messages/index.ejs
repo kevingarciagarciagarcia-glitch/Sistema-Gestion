@@ -1,0 +1,81 @@
+<%- include('../partials/messages-header', { currentPage: 'mensajes' }) %>
+
+<h1>Mensajes</h1>
+
+<% if (query.error) { %>
+  <div class="alert error"><%= query.error %></div>
+<% } %>
+
+<div class="chat-layout">
+  <section class="card chat-list">
+    <form class="chat-new" method="get" action="/mensajes">
+      <label for="chatNewUser">Nueva conversación</label>
+      <div class="chat-new-row">
+        <select id="chatNewUser" name="con" required>
+          <option value="">Elige un usuario…</option>
+          <% users.forEach(u => { %>
+            <option value="<%= u.id %>" <%= other && other.id === u.id ? 'selected' : '' %>><%= u.name %> (<%= u.username %>)</option>
+          <% }) %>
+        </select>
+        <button class="btn" type="submit">Abrir</button>
+      </div>
+    </form>
+
+    <ul class="chat-conversations" id="chatConversations" data-current="<%= other ? other.id : '' %>">
+      <% if (conversations.length === 0) { %>
+        <li class="empty">Todavía no tienes conversaciones.</li>
+      <% } %>
+      <% conversations.forEach(c => { %>
+        <li>
+          <a href="/mensajes/u/<%= c.otherId %>" class="<%= other && other.id === c.otherId ? 'active' : '' %>">
+            <span class="chat-conv-top">
+              <strong><%= c.name %></strong>
+              <span class="muted"><%= c.time %></span>
+            </span>
+            <span class="chat-conv-bottom">
+              <span class="chat-preview"><%= c.preview %></span>
+              <% if (c.unread > 0) { %><span class="msg-badge"><%= c.unread %></span><% } %>
+            </span>
+          </a>
+        </li>
+      <% }) %>
+    </ul>
+  </section>
+
+  <section class="card chat-panel">
+    <% if (!other) { %>
+      <p class="empty">Elige una conversación o empieza una nueva.</p>
+    <% } else { %>
+      <header class="chat-header">
+        <strong><%= other.name %></strong>
+        <span class="muted">@<%= other.username %><%= other.is_active ? '' : ' · inactivo' %></span>
+      </header>
+
+      <div class="chat-messages" id="chatMessages" data-user="<%= other.id %>" data-last="<%= messages.length ? messages.at(-1).id : 0 %>">
+        <% if (messages.length === 0) { %>
+          <p class="empty" id="chatEmpty">Aún no hay mensajes. Escribe el primero.</p>
+        <% } %>
+        <% messages.forEach(m => { %>
+          <div class="chat-msg <%= m.mine ? 'mine' : 'theirs' %>" data-id="<%= m.id %>">
+            <div class="chat-bubble"><%= m.body %></div>
+            <time datetime="<%= m.at %>"><%= m.time %></time>
+          </div>
+        <% }) %>
+      </div>
+
+      <% if (canReply) { %>
+        <form class="chat-form" id="chatForm" method="post" action="/mensajes/u/<%= other.id %>">
+          <textarea name="body" id="chatBody" rows="2" maxlength="<%= maxLength %>" placeholder="Escribe un mensaje… (Enter envía, Shift+Enter nueva línea)" required></textarea>
+          <button class="btn" type="submit">Enviar</button>
+        </form>
+        <div class="chat-error" id="chatError" hidden></div>
+      <% } else { %>
+        <p class="muted chat-readonly">Solo lectura: no puedes enviar mensajes a este usuario.</p>
+      <% } %>
+    <% } %>
+  </section>
+</div>
+
+<script src="/js/messages.js" defer></script>
+
+<%- include('../partials/footer') %>

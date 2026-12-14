@@ -38,6 +38,7 @@ import planShiftsRouter from './routes/plan-shifts.js';
 import shiftSettingsRouter from './routes/shift-settings.js';
 import productionRecordsRouter from './routes/production-records.js';
 import tareSettingsRouter from './routes/tare-settings.js';
+import messagesRouter from './routes/messages.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -118,6 +119,7 @@ app.use('/logistica', requireAuth, logisticsRouter);
 app.use('/personas/transportes', requireAuth, transportsRouter);
 app.use('/personas/departamentos', requireAuth, departmentsRouter);
 app.use('/personas', requireAuth, peopleRouter);
+app.use('/mensajes', requireAuth, messagesRouter);
 
 app.use((err, req, res, next) => {
   console.error(err);

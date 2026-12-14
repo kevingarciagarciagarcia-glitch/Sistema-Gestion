@@ -4,7 +4,7 @@ Proyecto personal para practicar programación: una aplicación web modular cons
 
 ## Estado
 
-✅ Funcional — módulos implementados: **Inventario**, **Pedidos**, **Producción**, **Logística**, **Personas** y **Administración**.
+✅ Funcional — módulos implementados: **Inventario**, **Pedidos**, **Producción**, **Logística**, **Personas**, **Mensajería** y **Administración**.
 
 ## Descripción
 
@@ -81,6 +81,13 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 - **Carga masiva de clientes**: se descarga una plantilla Excel (con ejemplos, listas desplegables e instrucciones) y se sube llena. Si alguna celda está vacía o tiene un formato no válido no se guarda nada y se indica la hoja, fila, celda y columna por corregir; al guardar se informa cuántos clientes y sucursales se cargaron.
 - **Transporte** (`/personas/transportes`): registro de transportistas con código automático (`TR-00001`…), RUC o cédula (opcional), nombre, contacto y teléfono, **enlace de la ubicación** (por ejemplo, Google Maps), horario de atención, frecuencia de salidas (días, horas de recepción y horas de salida), destinos (rutas), precios por tipo de cobro (unidad de medida y valor) y mercadería asegurada. La lista se filtra por transporte, destino y texto. Los transportes se eligen en la orden de pedido (forma de entrega). La dirección anterior `/logistica/transportes` redirige aquí.
 
+### Módulo: Mensajería (`/mensajes`)
+
+- **Chat 1 a 1 entre usuarios**: a la izquierda, la lista de conversaciones (la más reciente primero, con la vista previa del último mensaje y los no leídos); a la derecha, la conversación abierta. **Nueva conversación** permite elegir a cualquier usuario activo que tenga acceso a la Mensajería.
+- Los mensajes se envían sin recargar la página (Enter envía, Shift+Enter hace un salto de línea; máximo 2000 caracteres) y los nuevos aparecen solos cada pocos segundos. La hora se muestra en la zona de Ecuador.
+- En el menú lateral de todos los módulos aparece **💬 Mensajes** con un contador rojo de no leídos que se actualiza solo.
+- Permisos: ventana **Mensajes** con **Consultar** (ver y leer) y **Agregar** (enviar). El Administrador tiene acceso siempre; para los demás perfiles hay que marcarla en Administración › Perfiles. Con un usuario desactivado o sin acceso, el historial queda en solo lectura.
+
 Futuros módulos (compras, etc.) se agregarán como tarjetas nuevas en la pantalla de inicio, cada uno bajo su propio prefijo de URL. Si un perfil no tiene acceso a la página principal de un módulo, su tarjeta abre la primera ventana permitida.
 
 ### Tecnologías
@@ -126,6 +133,8 @@ src/
   peopleImport.js        # Plantilla e importación Excel de clientes (todo o nada, errores por celda)
   personFields.js        # Validación del formulario de Personas
   transportFields.js     # Validación del formulario de Transporte
+  messaging.js           # Reglas de la Mensajería (texto del mensaje, par de usuarios, hora local, vista previa)
+  messagingStore.js      # Mensajería en la base (conversaciones, mensajes, no leídos)
   production/
     rules.js             # Reglas de producción: receta al 100 %, kg × 1.05, descripción «Rollo», medida del rollo
     settings.js          # Códigos automáticos (prefijo + número) y tipos de saco
@@ -164,6 +173,7 @@ src/
     logistics.js                                # Módulo Logística → Despachos con egreso automático ("/logistica")
     transports.js                               # Módulo Personas → Transporte ("/personas/transportes")
     people.js                                   # Módulo Personas, incluida la carga masiva de clientes ("/personas")
+    messages.js                                 # Módulo Mensajería ("/mensajes")
     admin-activity.js, admin-company.js         # Administración → Log de actividades y Config. Empresa
   views/              # Plantillas EJS por módulo (login, home, 403, admin/, inventario, pedidos, producción, logística y personas)
 test/                 # Pruebas unitarias (npm test, con node --test)

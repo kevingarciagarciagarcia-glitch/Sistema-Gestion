@@ -90,6 +90,16 @@ export const MODULES = [
     ]
   },
   {
+    key: 'mensajeria',
+    label: 'Mensajería',
+    icon: '💬',
+    description: 'Chat entre los usuarios del sistema.',
+    homeUrl: '/mensajes',
+    windows: [
+      { key: 'mensajes', label: 'Mensajes', url: '/mensajes', actions: ['consultar', 'agregar'] }
+    ]
+  },
+  {
     key: 'administracion',
     label: 'Administración',
     icon: '🛡️',

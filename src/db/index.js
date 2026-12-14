@@ -948,6 +948,36 @@ async function initSchema() {
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS client_name TEXT');
   await exec('ALTER TABLE movement_batches ADD COLUMN IF NOT EXISTS order_number TEXT');
 
+  // Mensajería: conversaciones 1 a 1 entre usuarios (user_a < user_b), sus mensajes y
+  // hasta qué mensaje leyó cada usuario (para contar los no leídos).
+  await exec(`
+    CREATE TABLE IF NOT EXISTS conversations (
+      id SERIAL PRIMARY KEY,
+      user_a INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      user_b INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      last_message_at TIMESTAMPTZ,
+      UNIQUE (user_a, user_b),
+      CHECK (user_a < user_b)
+    );
+
+    CREATE TABLE IF NOT EXISTS messages (
+      id SERIAL PRIMARY KEY,
+      conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      sender_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      body TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS messages_conversation_idx ON messages (conversation_id, id);
+
+    CREATE TABLE IF NOT EXISTS conversation_reads (
+      conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      last_read_message_id INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (conversation_id, user_id)
+    );
+  `);
+
   // Para bases ya existentes: created_at se guardaba en UTC. Se ajusta el DEFAULT a la
   // zona horaria de Ecuador (America/Guayaquil, UTC-5) para que los nuevos registros
   // reflejen la hora local correcta.
