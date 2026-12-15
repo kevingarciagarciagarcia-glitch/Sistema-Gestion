@@ -35,6 +35,12 @@ async function getCompany() {
   return (await db.prepare('SELECT * FROM company_settings WHERE id = 1').get()) || {};
 }
 
+// Vendedor con su firma de presentación (imagen, cargo y contacto) para el PDF.
+async function sellerForPdf(sellerId) {
+  if (!sellerId) return null;
+  return db.prepare('SELECT name, title, phone, email, signature_data, signature_mime FROM sellers WHERE id = ?').get(sellerId);
+}
+
 async function getProforma(id) {
   const proforma = await db.prepare(`
     SELECT p.*, s.name AS seller_name, s.user_id AS seller_user_id, o.id AS order_id,
@@ -172,6 +178,7 @@ router.get('/', requirePermission('proformas', 'consultar'), asyncHandler(async 
   res.render('proformas/list', {
     proformas, counts, toApprove, total: rows.length, statuses: [...PROFORMA_STATUSES, EXPIRED_STATUS],
     canConvert: hasPermission(req.user, 'proformas_pasar_pedido', 'agregar'),
+    mySeller: await sellerOfUser(req.user?.id),
     filters: { q, estado, desde, hasta }, money
   });
 }));
@@ -302,7 +309,7 @@ router.get('/:id(\\d+)', requirePermission('proformas', 'consultar'), asyncHandl
 
 async function sendPdf(res, proforma, { download = false } = {}) {
   const company = await getCompany();
-  const seller = proforma.seller_id ? await db.prepare('SELECT name FROM sellers WHERE id = ?').get(proforma.seller_id) : null;
+  const seller = await sellerForPdf(proforma.seller_id);
   const pdf = await renderProformaPdf({ proforma, items: proforma.items, company, seller });
   res.set({
     'Content-Type': 'application/pdf',
@@ -379,7 +386,7 @@ router.post('/:id(\\d+)/correo', requirePermission('proformas', 'consultar'), as
   const message = String(req.body.message || '').trim().slice(0, 5000);
 
   const company = await getCompany();
-  const seller = proforma.seller_id ? await db.prepare('SELECT name FROM sellers WHERE id = ?').get(proforma.seller_id) : null;
+  const seller = await sellerForPdf(proforma.seller_id);
   const pdf = await renderProformaPdf({ proforma, items: proforma.items, company, seller });
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const recipients = [...to, ...cc].join(', ');

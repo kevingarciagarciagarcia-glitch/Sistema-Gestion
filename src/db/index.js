@@ -865,9 +865,19 @@ async function initSchema() {
     ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS website TEXT;
     ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS bank_accounts TEXT;
     ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS proforma_terms TEXT;
+    -- Colores de los documentos PDF elegidos a mano; vacíos = se toman del logo.
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS pdf_color_primary TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS pdf_color_accent TEXT;
 
     -- Aprobación: cada vendedor se vincula a su usuario del sistema; solo ese usuario aprueba sus proformas.
     ALTER TABLE sellers ADD COLUMN IF NOT EXISTS user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL;
+    -- Firma de presentación de cada vendedor (sale en el PDF de sus proformas en lugar de la firma de la empresa).
+    ALTER TABLE sellers ADD COLUMN IF NOT EXISTS title TEXT;
+    ALTER TABLE sellers ADD COLUMN IF NOT EXISTS phone TEXT;
+    ALTER TABLE sellers ADD COLUMN IF NOT EXISTS email TEXT;
+    ALTER TABLE sellers ADD COLUMN IF NOT EXISTS signature_data BYTEA;
+    ALTER TABLE sellers ADD COLUMN IF NOT EXISTS signature_mime TEXT;
+    ALTER TABLE sellers ADD COLUMN IF NOT EXISTS signature_updated_at TEXT;
     ALTER TABLE proformas ADD COLUMN IF NOT EXISTS approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
     ALTER TABLE proformas ADD COLUMN IF NOT EXISTS approved_at TEXT;
     -- Descuento por producto (%): la línea vale cantidad x precio x (1 - descuento). Pasa de la proforma a la orden.

@@ -4,6 +4,7 @@ import db from '../db/index.js';
 import { requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
+import { buildTheme, colorsFromLogo, documentColors, isHexColor } from '../pdfTheme.js';
 
 const router = Router();
 
@@ -86,14 +87,24 @@ async function getSettings() {
            large_taxpayer, exporter, exporter_type, rimpe, withholding_agent, city, phones, address,
            decimals, notification_email, default_warranty, default_payment_terms, updated_at, dispatch_warehouse_id,
            proforma_prefix, proforma_validity_days, iva_rate, company_email, website, bank_accounts, proforma_terms,
+           pdf_color_primary, pdf_color_accent,
            logo_data IS NOT NULL AS has_logo, signature_data IS NOT NULL AS has_signature
     FROM company_settings WHERE id = 1
   `).get();
 }
 
+// Colores de los PDF: los del logo (automático) y los que se usan ahora, para mostrarlos en el formulario.
+async function pdfColorsInfo(settings) {
+  const logo = await db.prepare('SELECT logo_data, logo_mime FROM company_settings WHERE id = 1').get();
+  const fromLogo = logo?.logo_data ? colorsFromLogo(logo.logo_data, logo.logo_mime) : null;
+  const current = documentColors({ ...settings, logo_data: logo?.logo_data, logo_mime: logo?.logo_mime });
+  return { fromLogo, current, theme: buildTheme(current) };
+}
+
 async function renderForm(res, settings, { error = null, saved = false } = {}) {
   res.render('admin/company-settings', {
     settings,
+    pdfColors: await pdfColorsInfo(settings),
     warehouses: await db.prepare('SELECT id, name FROM warehouses ORDER BY name').all(),
     error,
     saved,
@@ -165,7 +176,10 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
     company_email: cleanText(body.company_email),
     website: cleanText(body.website),
     bank_accounts: cleanText(body.bank_accounts)?.slice(0, 1000) ?? null,
-    proforma_terms: cleanText(body.proforma_terms)?.slice(0, 3000) ?? null
+    proforma_terms: cleanText(body.proforma_terms)?.slice(0, 3000) ?? null,
+    // «Automático» guarda vacío: los PDF toman los colores del logo vigente.
+    pdf_color_primary: body.pdf_colors_mode === 'manual' ? String(body.pdf_color_primary || '').toLowerCase() : null,
+    pdf_color_accent: body.pdf_colors_mode === 'manual' ? String(body.pdf_color_accent || '').toLowerCase() : null
   };
 
   // Para volver a mostrar el formulario con lo que el usuario escribió si algo falla.
@@ -193,6 +207,9 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
   if (values.company_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.company_email)) {
     return fail('El email de ventas no es válido.');
   }
+  if (body.pdf_colors_mode === 'manual' && !(isHexColor(values.pdf_color_primary) && isHexColor(values.pdf_color_accent))) {
+    return fail('Elige el color principal y el secundario de los documentos PDF.');
+  }
   if (values.dispatch_warehouse_id && !await db.prepare('SELECT id FROM warehouses WHERE id = ?').get(values.dispatch_warehouse_id)) {
     return fail('Selecciona una bodega de despacho válida.');
   }
@@ -215,7 +232,7 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
         withholding_agent = ?, city = ?, phones = ?, address = ?, decimals = ?, notification_email = ?,
         default_warranty = ?, default_payment_terms = ?, dispatch_warehouse_id = ?,
         proforma_prefix = ?, proforma_validity_days = ?, iva_rate = ?, company_email = ?, website = ?,
-        bank_accounts = ?, proforma_terms = ?, updated_at = ?
+        bank_accounts = ?, proforma_terms = ?, pdf_color_primary = ?, pdf_color_accent = ?, updated_at = ?
     WHERE id = 1
   `).run(
     values.ruc, values.business_name, values.trade_name, values.establishments, values.keeps_accounting,
@@ -223,7 +240,7 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
     values.withholding_agent, values.city, values.phones, values.address, values.decimals, values.notification_email,
     values.default_warranty, values.default_payment_terms, values.dispatch_warehouse_id,
     values.proforma_prefix, values.proforma_validity_days, values.iva_rate, values.company_email, values.website,
-    values.bank_accounts, values.proforma_terms, nowEcuador()
+    values.bank_accounts, values.proforma_terms, values.pdf_color_primary, values.pdf_color_accent, nowEcuador()
   );
 
   if (logoFile) {

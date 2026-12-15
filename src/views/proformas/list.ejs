@@ -2,7 +2,10 @@
 
 <div class="toolbar">
   <h1 style="margin: 0;">Proformas</h1>
-  <% if (hasPermission('proformas', 'agregar')) { %><a class="btn" href="/pedidos/proformas/new">+ Nueva proforma</a><% } %>
+  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+    <% if (mySeller) { %><a class="btn secondary" href="/pedidos/vendedores/<%= mySeller.id %>/firma" title="Firma que sale en el PDF de tus proformas">✍️ Mi firma</a><% } %>
+    <% if (hasPermission('proformas', 'agregar')) { %><a class="btn" href="/pedidos/proformas/new">+ Nueva proforma</a><% } %>
+  </div>
 </div>
 
 <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>

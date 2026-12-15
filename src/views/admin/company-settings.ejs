@@ -181,6 +181,44 @@
           </td>
           <td><input type="text" id="default_payment_terms" name="default_payment_terms" value="<%= s.default_payment_terms || '' %>" <%= dis %>></td>
         </tr>
+        <%
+          const pc = pdfColors;
+          const manual = Boolean(s.pdf_color_primary);
+          const th = pc.theme;
+        %>
+        <tr class="section-row"><td colspan="2"><strong>Colores de los documentos PDF</strong> <span class="hint" style="display: inline;">Proformas y demás documentos que se entregan en PDF</span></td></tr>
+        <tr>
+          <td>
+            <label>Paleta de colores:</label>
+            <span class="hint">Por defecto se toma del logo de la empresa</span>
+          </td>
+          <td>
+            <div class="pdfc-modes">
+              <label class="inline-option"><input type="radio" name="pdf_colors_mode" value="auto" <%= manual ? '' : 'checked' %> <%= dis %>> Automático: colores del logo</label>
+              <label class="inline-option"><input type="radio" name="pdf_colors_mode" value="manual" <%= manual ? 'checked' : '' %> <%= dis %>> Elegir a mano</label>
+            </div>
+            <div class="pdfc-logo">
+              <% if (pc.fromLogo) { %>
+                <span class="muted">Del logo:</span>
+                <span class="pdfc-swatch" style="background: <%= pc.fromLogo.primary %>;" title="Principal <%= pc.fromLogo.primary %>"></span><code><%= pc.fromLogo.primary %></code>
+                <% if (pc.fromLogo.accent) { %><span class="pdfc-swatch" style="background: <%= pc.fromLogo.accent %>;" title="Secundario <%= pc.fromLogo.accent %>"></span><code><%= pc.fromLogo.accent %></code><% } %>
+              <% } else { %>
+                <span class="muted"><%= s.has_logo ? 'No se pudieron leer colores del logo (usa JPG o PNG con color).' : 'Sube el logo para tomar sus colores.' %> Se usan los colores por defecto.</span>
+              <% } %>
+            </div>
+            <div class="pdfc-manual" <%= manual ? '' : 'hidden' %>>
+              <label>Principal <input type="color" name="pdf_color_primary" id="pdf_color_primary" value="<%= s.pdf_color_primary || pc.current.primary %>" <%= dis %>></label>
+              <label>Secundario <input type="color" name="pdf_color_accent" id="pdf_color_accent" value="<%= s.pdf_color_accent || pc.current.accent || pc.current.primary %>" <%= dis %>></label>
+            </div>
+            <div class="pdfc-preview" aria-label="Vista previa de los colores en el PDF" style="--p: <%= th.primary %>; --a: <%= th.accent %>; --soft: <%= th.soft %>; --line: <%= th.line %>;">
+              <div class="pdfc-head"><span class="pdfc-company">Empresa</span><span class="pdfc-box">PROFORMA</span></div>
+              <div class="pdfc-table"><span>Descripción</span><span>Total</span></div>
+              <div class="pdfc-row"><span>Funda 30 × 40</span><span>$225.00</span></div>
+              <div class="pdfc-foot"><span class="pdfc-title">Condiciones comerciales</span><span class="pdfc-total">TOTAL $258.75</span></div>
+            </div>
+            <span class="hint">Si un color es muy claro, el PDF lo oscurece para que el texto blanco se lea bien.</span>
+          </td>
+        </tr>
         <tr class="section-row"><td colspan="2"><strong>Proformas</strong> <span class="hint" style="display: inline;">Datos que salen en el PDF que se envía al cliente</span></td></tr>
         <tr>
           <td><label for="proforma_prefix">Prefijo de numeración:</label><span class="hint">Ej.: PF- → PF-00001</span></td>
@@ -245,6 +283,21 @@
   .file-picker-name { display: flex; align-items: center; padding: 0.55rem 0.75rem; color: var(--muted); font-size: 0.9rem; }
   .image-preview { margin-bottom: 0.5rem; }
   .image-preview img { max-width: 250px; max-height: 150px; border: 1px solid var(--border); border-radius: 4px; padding: 4px; background: white; }
+  .pdfc-modes { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; }
+  .pdfc-logo { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; margin: 0.5rem 0; font-size: 0.85rem; }
+  .pdfc-swatch { width: 22px; height: 22px; border-radius: 6px; border: 1px solid rgba(0, 0, 0, 0.15); }
+  .pdfc-manual { display: flex; gap: 1rem; margin-bottom: 0.5rem; }
+  .pdfc-manual label { display: flex; align-items: center; gap: 0.4rem; font-weight: normal; }
+  .pdfc-manual input[type="color"] { width: 44px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+  .pdfc-preview { width: 320px; max-width: 100%; padding: 0.6rem; border: 1px solid var(--border); border-radius: 8px; background: #fff; font-size: 0.7rem; display: grid; gap: 0.3rem; }
+  .pdfc-head { display: flex; justify-content: space-between; align-items: center; }
+  .pdfc-company { color: var(--p); font-weight: 700; font-size: 0.85rem; }
+  .pdfc-box { padding: 0.25rem 0.6rem; border: 1px solid var(--line); border-radius: 5px; background: var(--soft); color: var(--p); font-weight: 700; }
+  .pdfc-table, .pdfc-row, .pdfc-foot { display: flex; justify-content: space-between; align-items: center; padding: 0.25rem 0.4rem; }
+  .pdfc-table { background: var(--p); color: #fff; font-weight: 700; border-radius: 3px; }
+  .pdfc-row { border-bottom: 1px solid var(--line); }
+  .pdfc-title { color: var(--a); font-weight: 700; }
+  .pdfc-total { background: var(--p); color: #fff; font-weight: 700; padding: 0.25rem 0.5rem; border-radius: 4px; }
 </style>
 
 <script>
@@ -293,6 +346,35 @@
       img.src = url;
     });
   });
+
+  // Colores de los PDF: muestra los selectores al elegir «a mano» y actualiza la vista previa.
+  (function () {
+    const modes = document.querySelectorAll('input[name="pdf_colors_mode"]');
+    const manualBox = document.querySelector('.pdfc-manual');
+    const preview = document.querySelector('.pdfc-preview');
+    const primary = document.getElementById('pdf_color_primary');
+    const accent = document.getElementById('pdf_color_accent');
+    if (!preview || !primary) return;
+
+    const initial = ['--p', '--a', '--soft', '--line'].map((v) => [v, preview.style.getPropertyValue(v)]);
+    const mixWhite = (hex, w) => {
+      const n = parseInt(hex.slice(1), 16);
+      const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * w));
+      return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+    };
+    function paint() {
+      const isManual = document.querySelector('input[name="pdf_colors_mode"]:checked')?.value === 'manual';
+      manualBox.hidden = !isManual;
+      if (!isManual) { initial.forEach(([v, val]) => preview.style.setProperty(v, val)); return; }
+      preview.style.setProperty('--p', primary.value);
+      preview.style.setProperty('--a', accent.value);
+      preview.style.setProperty('--soft', mixWhite(primary.value, 0.93));
+      preview.style.setProperty('--line', mixWhite(primary.value, 0.78));
+    }
+    modes.forEach((m) => m.addEventListener('change', paint));
+    [primary, accent].forEach((input) => input.addEventListener('input', paint));
+
+  })();
 </script>
 
 <%- include('../partials/footer') %>

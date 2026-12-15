@@ -2,8 +2,10 @@
 import PDFDocument from 'pdfkit';
 import { deliveryMethodLabel, transportPaymentLabel } from './orderDetails.js';
 import { balanceDue, itemSpecs, lineDiscount, taxBreakdown } from './proformas.js';
+import { signatureLines } from './sellerSignature.js';
+import { documentTheme } from './pdfTheme.js';
 
-const COLOR = { primary: '#1e3a8a', accent: '#2563eb', text: '#1f2933', muted: '#64748b', line: '#cbd5e1', soft: '#f1f5f9' };
+// Los colores salen del logo de la empresa (src/pdfTheme.js) y viajan en doc.theme.
 const M = 40; // margen
 const PAGE = { width: 595.28, height: 841.89 };
 const BOTTOM = PAGE.height - M - 24; // deja lugar al pie de página
@@ -22,10 +24,10 @@ const qty = (value) => (value === null || value === undefined ? '—' : Number(v
 const show = (value) => (value === null || value === undefined || String(value).trim() === '' ? '—' : String(value));
 const dmy = (date) => (date ? String(date).split('-').reverse().join('/') : '—');
 
-function image(doc, data, mime, x, y, fit) {
+function image(doc, data, mime, x, y, fit, { align = 'left', valign = 'top' } = {}) {
   if (!data || !SUPPORTED_IMAGES.includes(String(mime || '').toLowerCase())) return false;
   try {
-    doc.image(data, x, y, { fit, align: 'left', valign: 'top' });
+    doc.image(data, x, y, { fit, align, valign });
     return true;
   } catch {
     return false; // imagen dañada: el PDF se genera igual
@@ -37,9 +39,9 @@ function header(doc, { proforma, company }) {
   const hasLogo = image(doc, company.logo_data, company.logo_mime, M, top, [130, 62]);
   const infoX = hasLogo ? M + 142 : M;
   const infoWidth = 330 - (hasLogo ? 142 : 0);
-  doc.fillColor(COLOR.primary).font('Helvetica-Bold').fontSize(13)
+  doc.fillColor(doc.theme.primary).font('Helvetica-Bold').fontSize(13)
     .text(company.business_name || company.trade_name || 'Empresa', infoX, top, { width: infoWidth });
-  doc.fillColor(COLOR.text).font('Helvetica').fontSize(8.2);
+  doc.fillColor(doc.theme.text).font('Helvetica').fontSize(8.2);
   const lines = [
     company.trade_name && company.trade_name !== company.business_name ? company.trade_name : null,
     company.ruc ? `RUC: ${company.ruc}` : null,
@@ -52,18 +54,18 @@ function header(doc, { proforma, company }) {
 
   // Recuadro del documento
   const boxX = PAGE.width - M - 170;
-  doc.roundedRect(boxX, top, 170, 74, 6).fillAndStroke(COLOR.soft, COLOR.line);
-  doc.fillColor(COLOR.primary).font('Helvetica-Bold').fontSize(16).text('PROFORMA', boxX, top + 9, { width: 170, align: 'center' });
-  doc.fontSize(11).fillColor(COLOR.text).text(`N° ${proforma.code}`, boxX, top + 30, { width: 170, align: 'center' });
-  doc.font('Helvetica').fontSize(8.2).fillColor(COLOR.muted)
+  doc.roundedRect(boxX, top, 170, 74, 6).fillAndStroke(doc.theme.soft, doc.theme.line);
+  doc.fillColor(doc.theme.primary).font('Helvetica-Bold').fontSize(16).text('PROFORMA', boxX, top + 9, { width: 170, align: 'center' });
+  doc.fontSize(11).fillColor(doc.theme.text).text(`N° ${proforma.code}`, boxX, top + 30, { width: 170, align: 'center' });
+  doc.font('Helvetica').fontSize(8.2).fillColor(doc.theme.muted)
     .text(`Fecha: ${dmy(proforma.issue_date)}`, boxX, top + 48, { width: 170, align: 'center' })
     .text(`Válida hasta: ${dmy(proforma.valid_until)}`, boxX, top + 59, { width: 170, align: 'center' });
   return Math.max(infoBottom, top + 74) + 14;
 }
 
 function field(doc, label, value, x, y, width) {
-  doc.font('Helvetica-Bold').fontSize(7.5).fillColor(COLOR.muted).text(label.toUpperCase(), x, y, { width });
-  doc.font('Helvetica').fontSize(9).fillColor(COLOR.text).text(show(value), x, doc.y + 0.5, { width });
+  doc.font('Helvetica-Bold').fontSize(7.5).fillColor(doc.theme.muted).text(label.toUpperCase(), x, y, { width });
+  doc.font('Helvetica').fontSize(9).fillColor(doc.theme.text).text(show(value), x, doc.y + 0.5, { width });
   return doc.y;
 }
 
@@ -84,7 +86,7 @@ function clientBox(doc, { proforma, seller }, y) {
     return h1 + 0.5 + doc.heightOfString(show(value), { width: col - 5 }) + 5;
   };
   const height = Math.max(...cols.map((fields) => fields.reduce((sum, [label, value]) => sum + fieldHeight(label, value), 0)));
-  doc.roundedRect(M, y, width, height + 14, 6).fillAndStroke('#ffffff', COLOR.line);
+  doc.roundedRect(M, y, width, height + 14, 6).fillAndStroke('#ffffff', doc.theme.line);
   cols.forEach((fields, i) => {
     let cy = startY;
     fields.forEach(([label, value]) => { cy = field(doc, label, value, M + 10 + i * (col + 5), cy, col - 5) + 5; });
@@ -113,9 +115,9 @@ function tableColumns(withDiscount) {
 const percent = (value) => `${Number(value).toLocaleString('en-US', { maximumFractionDigits: 2 })} %`;
 
 function tableHeader(doc, y, TABLE) {
-  doc.rect(M, y, tableWidth, 20).fill(COLOR.primary);
+  doc.rect(M, y, tableWidth, 20).fill(doc.theme.primary);
   let x = M;
-  doc.font('Helvetica-Bold').fontSize(8).fillColor('#ffffff');
+  doc.font('Helvetica-Bold').fontSize(8).fillColor(doc.theme.onPrimary);
   TABLE.forEach((c) => {
     doc.text(c.label, x + 4, y + 6, { width: c.width - 8, align: c.align || 'left' });
     x += c.width;
@@ -134,7 +136,7 @@ function itemRow(doc, item, index, y, decimals, TABLE) {
   const height = Math.max(Number(item.discount_pct) > 0 ? 30 : 20, nameHeight + specsHeight + 10);
   if (y + height > BOTTOM) return { pageBreak: true };
 
-  if (index % 2 === 1) doc.rect(M, y, tableWidth, height).fill('#f8fafc');
+  if (index % 2 === 1) doc.rect(M, y, tableWidth, height).fill(doc.theme.stripe);
   const values = {
     n: String(index + 1),
     code: show(item.product_code),
@@ -147,15 +149,15 @@ function itemRow(doc, item, index, y, decimals, TABLE) {
   let x = M;
   TABLE.forEach((c) => {
     if (c.key === 'desc') {
-      doc.font('Helvetica-Bold').fontSize(8.6).fillColor(COLOR.text).text(item.product, x + 4, y + 5, { width: c.width - 8 });
-      if (specs) doc.font('Helvetica').fontSize(7.6).fillColor(COLOR.muted).text(specs, x + 4, doc.y + 1, { width: c.width - 8 });
+      doc.font('Helvetica-Bold').fontSize(8.6).fillColor(doc.theme.text).text(item.product, x + 4, y + 5, { width: c.width - 8 });
+      if (specs) doc.font('Helvetica').fontSize(7.6).fillColor(doc.theme.muted).text(specs, x + 4, doc.y + 1, { width: c.width - 8 });
     } else {
-      doc.font(c.key === 'total' ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.4).fillColor(COLOR.text)
+      doc.font(c.key === 'total' ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.4).fillColor(doc.theme.text)
         .text(values[c.key], x + 4, y + 5, { width: c.width - 8, align: c.align || 'left' });
     }
     x += c.width;
   });
-  doc.moveTo(M, y + height).lineTo(M + tableWidth, y + height).lineWidth(0.5).strokeColor(COLOR.line).stroke();
+  doc.moveTo(M, y + height).lineTo(M + tableWidth, y + height).lineWidth(0.5).strokeColor(doc.theme.line).stroke();
   return { y: y + height };
 }
 
@@ -174,17 +176,17 @@ function totalsBox(doc, proforma, y, decimals) {
   let cy = y;
   doc.fontSize(9);
   rows.forEach(([label, value]) => {
-    doc.font('Helvetica').fillColor(COLOR.muted).text(label, x, cy, { width: 110 });
-    doc.font('Helvetica').fillColor(COLOR.text).text(value, x + 110, cy, { width: width - 110, align: 'right' });
+    doc.font('Helvetica').fillColor(doc.theme.muted).text(label, x, cy, { width: 110 });
+    doc.font('Helvetica').fillColor(doc.theme.text).text(value, x + 110, cy, { width: width - 110, align: 'right' });
     cy += 15;
   });
-  doc.roundedRect(x, cy + 2, width, 26, 5).fill(COLOR.primary);
-  doc.font('Helvetica-Bold').fontSize(11).fillColor('#ffffff')
+  doc.roundedRect(x, cy + 2, width, 26, 5).fill(doc.theme.primary);
+  doc.font('Helvetica-Bold').fontSize(11).fillColor(doc.theme.onPrimary)
     .text('TOTAL', x + 10, cy + 10, { width: 90 })
     .text(money(proforma.total, decimals), x + 90, cy + 10, { width: width - 100, align: 'right' });
   cy += 34;
   const advance = Number(proforma.advance_pct) > 0 ? ` (anticipo ${Number(proforma.advance_pct)} %)` : '';
-  doc.font('Helvetica-Bold').fontSize(9).fillColor(COLOR.text).text(`Saldo${advance}`, x, cy, { width: 130 });
+  doc.font('Helvetica-Bold').fontSize(9).fillColor(doc.theme.text).text(`Saldo${advance}`, x, cy, { width: 130 });
   doc.text(money(balanceDue(proforma.total, proforma.advance_pct), decimals), x + 110, cy, { width: width - 110, align: 'right' });
   return cy + 18;
 }
@@ -199,11 +201,11 @@ function conditions(doc, { proforma, company }, y) {
     ['Tolerancia de cantidad', Number(proforma.quantity_tolerance) > 0 ? `± ${proforma.quantity_tolerance} % sobre la cantidad pedida (se factura lo entregado)` : null],
     ['Garantía', proforma.warranty]
   ].filter(([, value]) => value);
-  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(COLOR.primary).text('Condiciones comerciales', M, y, { width });
+  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(doc.theme.accent).text('Condiciones comerciales', M, y, { width });
   let cy = doc.y + 4;
   items.forEach(([label, value]) => {
-    doc.font('Helvetica-Bold').fontSize(8.2).fillColor(COLOR.text).text(`${label}: `, M, cy, { width, continued: true })
-      .font('Helvetica').fillColor(COLOR.text).text(value);
+    doc.font('Helvetica-Bold').fontSize(8.2).fillColor(doc.theme.text).text(`${label}: `, M, cy, { width, continued: true })
+      .font('Helvetica').fillColor(doc.theme.text).text(value);
     cy = doc.y + 2.5;
   });
   return cy;
@@ -215,8 +217,8 @@ function textBlock(doc, title, body, y) {
   doc.font('Helvetica').fontSize(8.2);
   const h = doc.heightOfString(body, { width }) + 18;
   if (y + h > BOTTOM) { doc.addPage(); y = M; }
-  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(COLOR.primary).text(title, M, y, { width });
-  doc.font('Helvetica').fontSize(8.2).fillColor(COLOR.text).text(body, M, doc.y + 3, { width });
+  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(doc.theme.accent).text(title, M, y, { width });
+  doc.font('Helvetica').fontSize(8.2).fillColor(doc.theme.text).text(body, M, doc.y + 3, { width });
   return doc.y + 10;
 }
 
@@ -227,15 +229,18 @@ function signatures(doc, { company, seller }, y) {
   const leftX = M + 20;
   const rightX = PAGE.width - M - colWidth - 20;
   const lineY = y + 62;
-  image(doc, company.signature_data, company.signature_mime, leftX + 30, y, [140, 56]);
-  doc.moveTo(leftX, lineY).lineTo(leftX + colWidth, lineY).lineWidth(0.8).strokeColor(COLOR.text).stroke();
+  // Firma de presentación del vendedor; si no tiene, la firma general de la empresa.
+  const ownSignature = image(doc, seller?.signature_data, seller?.signature_mime, leftX, y, [colWidth, 58], { align: 'center', valign: 'bottom' });
+  if (!ownSignature) image(doc, company.signature_data, company.signature_mime, leftX + 30, y, [140, 56]);
+  doc.moveTo(leftX, lineY).lineTo(leftX + colWidth, lineY).lineWidth(0.8).strokeColor(doc.theme.text).stroke();
   doc.moveTo(rightX, lineY).lineTo(rightX + colWidth, lineY).stroke();
-  doc.font('Helvetica-Bold').fontSize(8.6).fillColor(COLOR.text)
-    .text(seller?.name || company.business_name || 'Firma autorizada', leftX, lineY + 4, { width: colWidth, align: 'center' });
-  doc.font('Helvetica').fontSize(7.8).fillColor(COLOR.muted)
-    .text(seller?.name ? ['Asesor comercial', company.trade_name || company.business_name].filter(Boolean).join(' · ') : 'Firma autorizada', leftX, doc.y, { width: colWidth, align: 'center' });
-  doc.font('Helvetica-Bold').fontSize(8.6).fillColor(COLOR.text).text('Aceptación del cliente', rightX, lineY + 4, { width: colWidth, align: 'center' });
-  doc.font('Helvetica').fontSize(7.8).fillColor(COLOR.muted).text('Nombre, firma y fecha', rightX, doc.y, { width: colWidth, align: 'center' });
+  const lines = signatureLines(seller, company.trade_name || company.business_name || '');
+  doc.font('Helvetica-Bold').fontSize(8.6).fillColor(doc.theme.text)
+    .text(lines.name, leftX, lineY + 4, { width: colWidth, align: 'center' });
+  doc.font('Helvetica').fontSize(7.8).fillColor(doc.theme.muted);
+  lines.details.forEach((line) => doc.text(line, leftX, doc.y, { width: colWidth, align: 'center' }));
+  doc.font('Helvetica-Bold').fontSize(8.6).fillColor(doc.theme.text).text('Aceptación del cliente', rightX, lineY + 4, { width: colWidth, align: 'center' });
+  doc.font('Helvetica').fontSize(7.8).fillColor(doc.theme.muted).text('Nombre, firma y fecha', rightX, doc.y, { width: colWidth, align: 'center' });
   return lineY + 34;
 }
 
@@ -247,8 +252,8 @@ function footers(doc, proforma) {
     const bottomMargin = doc.page.margins.bottom;
     doc.page.margins.bottom = 0;
     const y = PAGE.height - M + 6;
-    doc.moveTo(M, y - 6).lineTo(PAGE.width - M, y - 6).lineWidth(0.5).strokeColor(COLOR.line).stroke();
-    doc.font('Helvetica').fontSize(7.5).fillColor(COLOR.muted)
+    doc.moveTo(M, y - 6).lineTo(PAGE.width - M, y - 6).lineWidth(0.5).strokeColor(doc.theme.line).stroke();
+    doc.font('Helvetica').fontSize(7.5).fillColor(doc.theme.muted)
       .text(`Proforma ${proforma.code} · Documento sin valor tributario`, M, y, { width: 300, lineBreak: false })
       .text(`Página ${i - range.start + 1} de ${range.count}`, PAGE.width - M - 150, y, { width: 150, align: 'right', lineBreak: false });
     doc.page.margins.bottom = bottomMargin;
@@ -266,6 +271,7 @@ export function renderProformaPdf({ proforma, items, company = {}, seller = null
     doc.on('data', (c) => chunks.push(c));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
+    doc.theme = documentTheme(company);
     const decimals = Number.isInteger(Number(company.decimals)) ? Math.min(Math.max(Number(company.decimals), 0), 6) : 2;
 
     let y = header(doc, { proforma, company });
@@ -283,7 +289,7 @@ export function renderProformaPdf({ proforma, items, company = {}, seller = null
       y = row.y;
     });
     if (!items.length) {
-      doc.font('Helvetica').fontSize(9).fillColor(COLOR.muted).text('Sin productos.', M, y + 8);
+      doc.font('Helvetica').fontSize(9).fillColor(doc.theme.muted).text('Sin productos.', M, y + 8);
       y += 28;
     }
 
