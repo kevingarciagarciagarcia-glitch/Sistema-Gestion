@@ -83,6 +83,8 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 
 ### Módulo: Mensajería (`/mensajes`)
 
+> Documentación completa (funcionamiento, grupos, chat flotante, permisos y pasos para ejecutarlo): [docs/MENSAJERIA.md](docs/MENSAJERIA.md).
+
 - **Chats 1 a 1 y grupos** entre usuarios: a la izquierda, la lista de conversaciones (la más reciente primero, con la vista previa del último mensaje y los no leídos); a la derecha, la conversación abierta. **Nuevo chat** permite elegir a cualquier usuario activo con acceso a la Mensajería.
 - **Grupos** (👥): se crean con un nombre y sus miembros; quien lo crea queda como administrador. En **Miembros**, el administrador puede agregar y quitar miembros y renombrar el grupo, y cualquiera puede **salir del grupo** (si sale el último administrador, pasa a serlo el miembro más antiguo; si el grupo queda vacío, se elimina). En los grupos cada mensaje muestra quién lo envió. Quien entra a un grupo no ve como no leídos los mensajes anteriores.
 - Los mensajes se envían sin recargar la página (Enter envía, Shift+Enter hace un salto de línea; máximo 2000 caracteres) y los nuevos aparecen solos cada pocos segundos. La hora se muestra en la zona de Ecuador.
