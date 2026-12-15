@@ -93,8 +93,6 @@ Futuros módulos (compras, etc.) se agregarán como tarjetas nuevas en la pantal
 
 ## Cómo empezar
 
-> La guía completa, con requisitos, variables de entorno, base de datos local o en la nube y solución de problemas, está en [EJECUTAR.md](EJECUTAR.md).
-
 1. Crea una base de datos PostgreSQL (por ejemplo, un proyecto gratuito en [Neon](https://neon.tech) o [Supabase](https://supabase.com)) y copia su cadena de conexión.
 2. Copia `.env.example` a `.env` y completa `DATABASE_URL` con esa cadena de conexión (y opcionalmente `SESSION_SECRET` y `PORT`).
 3. Instala dependencias y arranca:
