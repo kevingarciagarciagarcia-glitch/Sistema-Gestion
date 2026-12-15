@@ -140,7 +140,8 @@ function inventoryItemFromProduct(p, colorHexByName) {
   const medida = (p.width != null || p.length != null) ? `${p.width ?? ''}x${p.length ?? ''}` : '';
   return {
     id: p.id, sku: p.sku, name: p.name,
-    searchText: [p.sku, p.name, p.color, medida].filter(Boolean).join(' ').toLowerCase(),
+    searchText: [p.sku, p.name, p.color, medida, p.has_printing ? p.printing_colors_text : '', p.label_name]
+      .filter(Boolean).join(' ').toLowerCase(),
     detail: buildCharacteristicsDetail(fields, colorHexByName),
     searchDetail: buildSearchDetail(fields, colorHexByName),
     fields

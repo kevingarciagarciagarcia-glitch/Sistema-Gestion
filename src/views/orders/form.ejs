@@ -475,8 +475,10 @@
   .field-error { border: 1px solid var(--danger) !important; background: #fef2f2 !important; border-radius: 6px; }
   td.field-error { padding: 0.4rem; }
   .field-error-message { color: var(--danger); font-size: 0.75rem; margin-top: 0.25rem; }
+  .suggestion-close-note { padding: 0.4rem 0.75rem; background: #fffbeb; color: #92400e; font-style: italic; }
 </style>
 
+<script type="module" src="/js/smart-search.js"></script>
 <script>
   const CLIENTS = <%- JSON.stringify(clients) %>;
   const TRANSPORTS = <%- JSON.stringify(transports) %>;
@@ -759,7 +761,7 @@
             <button type="button" class="btn secondary btn-change-product btn-edit-product" style="display: none;" title="Modificar los datos de este producto personalizado">✏ Editar producto</button>
           </div>
 
-          <input type="text" class="item-search" placeholder="Buscar por SKU o nombre..." autocomplete="off" style="display: none;">
+          <input type="text" class="item-search" placeholder="Ej: BOLITA-14X20-AZUL" title="Separa con - varias referencias: nombre, medida, color..." autocomplete="off" style="display: none;">
           <div class="suggestions-list item-suggestions"></div>
         </td>
         <td>
@@ -936,7 +938,18 @@
     updateRowTotal(row);
   }
 
-  function renderRowSuggestions(row, matches) {
+  // Busca con varias referencias separadas por "-" (BOLITA-14X20-AZUL). Si ninguna
+  // fila las cumple todas, devuelve las más cercanas marcadas con close.
+  function searchInventory(query) {
+    const q = query.trim();
+    if (!q) return { items: [], close: false };
+    if (window.SmartSearch) return window.SmartSearch.smartFilter(searchableInventory(), q);
+    const lower = q.toLowerCase();
+    return { items: searchableInventory().filter((it) => it.searchText.includes(lower)), close: false };
+  }
+
+  function renderRowSuggestions(row, result) {
+    const matches = Array.isArray(result) ? result : result.items;
     const suggestions = row.querySelector('.item-suggestions');
     suggestions.innerHTML = '';
 
@@ -946,6 +959,13 @@
     }
 
     positionSuggestions(row);
+
+    if (result.close) {
+      const note = document.createElement('div');
+      note.className = 'suggestion-detail suggestion-close-note';
+      note.textContent = 'Sin coincidencia exacta: productos más cercanos';
+      suggestions.appendChild(note);
+    }
 
     matches.slice(0, 50).forEach((it) => {
       const div = document.createElement('div');
@@ -1509,12 +1529,10 @@
 
     const search = row.querySelector('.item-search');
     search.addEventListener('input', () => {
-      const q = search.value.trim().toLowerCase();
-      renderRowSuggestions(row, q ? searchableInventory().filter((it) => it.searchText.includes(q)) : []);
+      renderRowSuggestions(row, searchInventory(search.value));
     });
     search.addEventListener('focus', () => {
-      const q = search.value.trim().toLowerCase();
-      if (q) renderRowSuggestions(row, searchableInventory().filter((it) => it.searchText.includes(q)));
+      if (search.value.trim()) renderRowSuggestions(row, searchInventory(search.value));
     });
 
     const qtyInput = row.querySelector('.qty-input');

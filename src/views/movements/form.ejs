@@ -119,6 +119,7 @@
   </form>
 </div>
 
+<script type="module" src="/js/smart-search.js"></script>
 <script>
   const ITEM_UNIT_OPTIONS = <%- JSON.stringify(itemUnitOptions) %>;
   const ITEMS = <%- JSON.stringify(items) %>;
@@ -161,7 +162,7 @@
       <tr class="item-row">
         <td class="item-number"></td>
         <td style="position: relative;">
-          <input type="text" class="item-search" placeholder="Buscar por SKU/código o nombre..." autocomplete="off">
+          <input type="text" class="item-search" placeholder="Ej: BOLITA-14X20-AZUL" title="Separa con - varias referencias: nombre, medida, color..." autocomplete="off">
           <input type="hidden" class="item-type-input" name="items[${index}][item_type]">
           <input type="hidden" class="item-id-input" name="items[${index}][item_id]">
           <div class="item-selected-detail muted" style="font-size: 0.8rem; margin-top: 0.25rem;"></div>
@@ -216,7 +217,18 @@
     suggestions.style.marginTop = '0';
   }
 
-  function renderRowSuggestions(row, matches) {
+  // Varias referencias separadas por "-" (BOLITA-14X20-AZUL); sin coincidencia
+  // completa se muestran los más cercanos.
+  function searchItems(query) {
+    const q = query.trim();
+    if (!q) return { items: [], close: false };
+    if (window.SmartSearch) return window.SmartSearch.smartFilter(searchableItems(), q);
+    const lower = q.toLowerCase();
+    return { items: searchableItems().filter((it) => it.searchText.includes(lower)), close: false };
+  }
+
+  function renderRowSuggestions(row, result) {
+    const matches = result.items;
     const suggestions = row.querySelector('.item-suggestions');
     suggestions.innerHTML = '';
 
@@ -226,6 +238,14 @@
     }
 
     positionSuggestions(row);
+
+    if (result.close) {
+      const note = document.createElement('div');
+      note.className = 'suggestion-detail';
+      note.style.cssText = 'padding: 0.4rem 0.75rem; background: #fffbeb; color: #92400e; font-style: italic;';
+      note.textContent = 'Sin coincidencia exacta: productos más cercanos';
+      suggestions.appendChild(note);
+    }
 
     matches.slice(0, 50).forEach((it) => {
       const div = document.createElement('div');
@@ -268,13 +288,11 @@
       idInput.value = '';
       row.querySelector('.item-selected-detail').textContent = '';
       populateUnitsForRow(row);
-      const q = search.value.trim().toLowerCase();
-      renderRowSuggestions(row, q ? searchableItems().filter((it) => it.searchText.includes(q)) : []);
+      renderRowSuggestions(row, searchItems(search.value));
     });
 
     search.addEventListener('focus', () => {
-      const q = search.value.trim().toLowerCase();
-      if (q) renderRowSuggestions(row, searchableItems().filter((it) => it.searchText.includes(q)));
+      if (search.value.trim()) renderRowSuggestions(row, searchItems(search.value));
     });
 
     row.querySelector('.remove-row').addEventListener('click', () => {
