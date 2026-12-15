@@ -10,10 +10,10 @@
   <form method="get" action="/inventario/kardex" id="kardex-search" style="margin-top: 1rem;">
     <div class="form-grid">
       <div class="field" style="grid-column: 1 / -1;">
-        <label for="product_search">Buscar por nombre o código</label>
+        <label for="product_search">Buscar por nombre, código, medida o color <span class="muted" style="font-weight: normal;">(separa varias referencias con «-»)</span></label>
         <div class="search-box">
           <div style="position: relative;" class="search-main">
-            <input type="text" id="product_search" placeholder="Buscar por nombre o código..." autocomplete="off" style="width: 100%;"
+            <input type="text" id="product_search" placeholder="Ej: BOLITA-14X20-AZUL" title="Separa con - varias referencias: nombre, medida, color..." autocomplete="off" style="width: 100%;"
                    value="<%= selectedProduct ? `${selectedProduct.sku} - ${selectedProduct.name}` : '' %>">
             <div id="product_suggestions" class="suggestions-list"></div>
           </div>
@@ -118,6 +118,7 @@
   .negative-stock { color: var(--danger); }
 </style>
 
+<script type="module" src="/js/smart-search.js"></script>
 <script>
   const PRODUCTS = <%- JSON.stringify(items) %>;
   const productSearch = document.getElementById('product_search');
@@ -129,6 +130,13 @@
     if (matches.length === 0) {
       productSuggestions.style.display = 'none';
       return;
+    }
+    if (matches.close) {
+      const note = document.createElement('div');
+      note.className = 'suggestion-detail';
+      note.style.cssText = 'padding: 0.4rem 0.75rem; background: #fffbeb; color: #92400e; font-style: italic;';
+      note.textContent = 'Sin coincidencia exacta: productos más cercanos';
+      productSuggestions.appendChild(note);
     }
     matches.slice(0, 50).forEach((p) => {
       const row = document.createElement('div');
@@ -159,17 +167,27 @@
   const productMedidas = document.getElementById('product_medidas');
   const productColor = document.getElementById('product_color');
 
-  // Filtra combinando los tres campos: nombre/código, medidas y color.
+  // Filtra combinando los tres campos: nombre/código, medidas y color. El primero
+  // acepta varias referencias separadas por "-" (BOLITA-14X20-AZUL); si ningún
+  // producto las cumple todas, devuelve los más cercanos marcados con close.
   function matchingProducts() {
-    const q = productSearch.value.trim().toLowerCase().replace(' - ', ' ');
+    const q = productSearch.value.trim();
     const medidas = productMedidas.value.trim().toLowerCase();
     const color = productColor.value.trim().toLowerCase();
     if (!q && !medidas && !color) return [];
-    return PRODUCTS.filter((p) =>
-      (!q || p.searchText.includes(q)) &&
+    const filtered = PRODUCTS.filter((p) =>
       (!medidas || p.measuresText.includes(medidas)) &&
       (!color || p.colorText.includes(color))
     );
+    if (!q) return filtered;
+    if (window.SmartSearch) {
+      const result = window.SmartSearch.smartFilter(filtered, q);
+      const list = result.items;
+      list.close = result.close;
+      return list;
+    }
+    const lower = q.toLowerCase().replace(' - ', ' ');
+    return filtered.filter((p) => p.searchText.includes(lower));
   }
 
   [productSearch, productMedidas, productColor].forEach((input) => {
@@ -190,7 +208,7 @@
     if (!productIdInput.value) {
       // Si los filtros dejan un único producto, se selecciona automáticamente.
       const matches = matchingProducts();
-      if (matches.length === 1) {
+      if (matches.length === 1 && !matches.close) {
         productIdInput.value = matches[0].id;
         return;
       }

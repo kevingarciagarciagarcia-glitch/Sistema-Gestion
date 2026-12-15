@@ -4,6 +4,7 @@ import { requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { getColorHexMap } from '../colorPalette.js';
+import { smartFilter } from '../../public/js/smart-search.js';
 
 const router = Router();
 
@@ -15,6 +16,14 @@ function buildDimensions(p) {
   const parts = [p.width, p.length, p.thickness].filter((v) => v !== null && v !== undefined);
   if (parts.length === 0) return '—';
   return parts.join(' x ');
+}
+
+// Texto donde busca el filtro: código, nombre, medida, espesor, color y colores de impresión.
+function searchText(p) {
+  const measure = (p.width != null || p.length != null) ? `${p.width ?? ''}x${p.length ?? ''}` : '';
+  return [p.sku, p.name, measure, p.thickness, p.color, p.has_printing ? p.printing_colors_text : '']
+    .filter((v) => v !== null && v !== undefined && v !== '')
+    .join(' ');
 }
 
 function buildBackUrl(body) {
@@ -60,21 +69,13 @@ router.get('/', requirePermission('toma_fisica', 'consultar'), asyncHandler(asyn
   }
 
   let items = [];
+  let searchClose = false;
   if (warehouseId) {
     const whereConditions = ['1 = 1'];
     const whereParams = [];
     if (categoryIds) {
       whereConditions.push(`p.category_id IN (${categoryIds.map(() => '?').join(', ')})`);
       whereParams.push(...categoryIds);
-    }
-    if (search) {
-      whereConditions.push(`(
-        p.name ILIKE ?
-        OR p.sku ILIKE ?
-        OR p.color ILIKE ?
-        OR (COALESCE(p.width::text, '') || 'x' || COALESCE(p.length::text, '')) ILIKE ?
-      )`);
-      whereParams.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
     }
 
     items = await db.prepare(`
@@ -98,10 +99,18 @@ router.get('/', requirePermission('toma_fisica', 'consultar'), asyncHandler(asyn
       it.dimensions = buildDimensions(it);
       it.stock_sistema = round(Number(it.stock_sistema));
     });
+
+    // Varias referencias separadas por "-" o ",": BOLITA-14X20-AZUL.
+    if (search) {
+      const result = smartFilter(items, search, searchText);
+      items = result.items;
+      searchClose = result.close;
+    }
   }
 
   res.render('toma-fisica/list', {
     items,
+    searchClose,
     warehouses,
     topCategories,
     subcategories,

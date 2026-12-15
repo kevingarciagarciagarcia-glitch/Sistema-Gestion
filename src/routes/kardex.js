@@ -60,7 +60,10 @@ router.get('/', requirePermission('kardex', 'consultar'), asyncHandler(async (re
     id: p.id,
     sku: p.sku,
     name: p.name,
-    searchText: `${p.sku} ${p.name}`.toLowerCase(),
+    // Código, nombre, medida y colores: el buscador acepta BOLITA-14X20-AZUL.
+    searchText: [p.sku, p.name, (p.width != null || p.length != null) ? `${p.width ?? ''}x${p.length ?? ''}` : '',
+      p.thickness, p.color, p.has_printing ? p.printing_colors_text : '']
+      .filter((v) => v !== null && v !== undefined && v !== '').join(' ').toLowerCase(),
     measuresText: `${p.width ?? ''}x${p.length ?? ''}`.toLowerCase(),
     colorText: String(p.color || '').toLowerCase(),
     detail: buildProductDetail(p, colorHexByName)
