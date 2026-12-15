@@ -46,13 +46,39 @@ export function addDays(date, days) {
   return out.toISOString().slice(0, 10);
 }
 
-// Subtotal de las líneas, descuento general, base imponible, IVA y total.
-export function computeTotals(items, discountPct = 0, ivaPct = 0) {
-  const subtotal = round2(items.reduce((sum, it) => sum + (Number(it.line_total) || 0), 0));
-  const discount = round2(subtotal * (Number(discountPct) || 0) / 100);
-  const taxable = round2(subtotal - discount);
+// Totales: subtotal (cantidad × precio, sin descuento), descuento (suma de los descuentos por
+// producto), base imponible (suma de los totales de línea), IVA a la tarifa de la empresa y total.
+export function computeTotals(items, ivaPct = 0) {
+  const subtotal = round2(items.reduce((sum, it) => sum + round2((Number(it.quantity) || 0) * (Number(it.unit_price) || 0)), 0));
+  const taxable = round2(items.reduce((sum, it) => sum + (Number(it.line_total) || 0), 0));
+  const discount = round2(Math.max(0, subtotal - taxable));
   const iva = round2(taxable * (Number(ivaPct) || 0) / 100);
   return { subtotal, discount, taxable, iva, total: round2(taxable + iva) };
+}
+
+// Descuento en dólares de una línea (para el literal junto a «Desc. %»).
+export function lineDiscount(item) {
+  return round2(Math.max(0, round2((Number(item.quantity) || 0) * (Number(item.unit_price) || 0)) - (Number(item.line_total) || 0)));
+}
+
+// Tarifas que se muestran como en la factura: la de la empresa más 5 % y 0 %.
+export function taxRates(ivaPct) {
+  return [...new Set([Number(ivaPct) || 0, 5, 0])].sort((a, b) => b - a);
+}
+
+// Filas «Subtotal X %» e «IVA X %». Todas las líneas van a la tarifa de la empresa.
+export function taxBreakdown({ taxable = 0, iva = 0, iva_pct: ivaPct = 0 } = {}) {
+  const rate = Number(ivaPct) || 0;
+  const rates = taxRates(rate);
+  return {
+    subtotals: rates.map((r) => ({ rate: r, amount: r === rate ? round2(taxable) : 0 })),
+    taxes: rates.filter((r) => r > 0).map((r) => ({ rate: r, amount: r === rate ? round2(iva) : 0 }))
+  };
+}
+
+// Saldo: lo que queda por pagar después del anticipo.
+export function balanceDue(total, advancePct = 0) {
+  return round2((Number(total) || 0) * (1 - (Number(advancePct) || 0) / 100));
 }
 
 // Estado que se muestra: una proforma sin respuesta pasada su validez se ve «Vencida».
@@ -74,9 +100,7 @@ export function parseProformaConditions(body, defaults = {}) {
     validity_days: [body.validity_days, { min: 1, max: 365, integer: true, fallback: defaults.validityDays ?? 15 }, 'La validez debe ser de 1 a 365 días.'],
     delivery_days: [body.delivery_days, { min: 0, max: 365, integer: true }, 'El tiempo de entrega debe ser de 0 a 365 días.'],
     advance_pct: [body.advance_pct, { min: 0, max: 100, fallback: 0 }, 'El anticipo debe estar entre 0 y 100 %.'],
-    quantity_tolerance: [body.quantity_tolerance, { min: 0, max: 50, fallback: 0 }, 'La tolerancia de cantidad debe estar entre 0 y 50 %.'],
-    discount_pct: [body.discount_pct, { min: 0, max: 100, fallback: 0 }, 'El descuento debe estar entre 0 y 100 %.'],
-    iva_pct: [body.iva_pct, { min: 0, max: 100, fallback: defaults.ivaRate ?? 15 }, 'El IVA debe estar entre 0 y 100 %.']
+    quantity_tolerance: [body.quantity_tolerance, { min: 0, max: 50, fallback: 0 }, 'La tolerancia de cantidad debe estar entre 0 y 50 %.']
   };
   const out = {};
   for (const [key, [raw, opts, message]] of Object.entries(fields)) {

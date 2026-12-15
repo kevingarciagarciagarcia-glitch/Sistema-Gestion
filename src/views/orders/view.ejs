@@ -63,7 +63,7 @@
           <td><%= it.qty_per_bundle ?? '—' %></td>
           <td><%= it.qty_per_package ?? '—' %></td>
           <td><%= it.total_kg ?? '—' %></td>
-          <td>$<%= it.unit_price.toFixed(2) %></td>
+          <td>$<%= it.unit_price.toFixed(2) %><% if (Number(it.discount_pct) > 0) { %><br><small class="muted" title="Descuento por producto">− <%= Number(it.discount_pct) %> %</small><% } %></td>
           <td>$<%= it.line_total.toFixed(2) %></td>
           <td><%= it.observation || '—' %></td>
         </tr>

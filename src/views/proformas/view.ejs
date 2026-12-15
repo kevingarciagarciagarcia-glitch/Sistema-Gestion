@@ -151,7 +151,8 @@
   <h2 style="margin-top: 0;">Productos</h2>
   <div style="overflow-x: auto;">
     <table class="pf-items">
-      <thead><tr><th>N°</th><th>Código</th><th>Descripción</th><th style="text-align: right;">Cantidad</th><th>Unidad</th><th style="text-align: right;">P. unitario</th><th style="text-align: right;">Total</th></tr></thead>
+      <% const hasLineDiscount = p.items.some((it) => Number(it.discount_pct) > 0); %>
+      <thead><tr><th>N°</th><th>Código</th><th>Descripción</th><th style="text-align: right;">Cantidad</th><th>Unidad</th><th style="text-align: right;">P. unitario</th><% if (hasLineDiscount) { %><th style="text-align: right;">Desc.</th><% } %><th style="text-align: right;">Total</th></tr></thead>
       <tbody>
         <% p.items.forEach((it, i) => { %>
           <tr>
@@ -161,6 +162,7 @@
             <td style="text-align: right;"><%= Number(it.quantity).toLocaleString('en-US', { maximumFractionDigits: 3 }) %></td>
             <td><%= show(it.unit_name) %></td>
             <td style="text-align: right;"><%= unitPrice(it.unit_price) %></td>
+            <% if (hasLineDiscount) { %><td style="text-align: right; white-space: nowrap;"><% if (Number(it.discount_pct) > 0) { %><%= Number(it.discount_pct) %> % <span class="pf-disc-amount">- <%= money(lineDiscount(it)) %></span><% } else { %>—<% } %></td><% } %>
             <td style="text-align: right;"><strong><%= money(it.line_total) %></strong></td>
           </tr>
         <% }) %>
@@ -174,12 +176,11 @@
     </div>
     <div class="pf-totals-view">
       <div><span>Subtotal</span><strong><%= money(p.subtotal) %></strong></div>
-      <% if (Number(p.discount) > 0) { %>
-        <div><span>Descuento (<%= p.discount_pct %> %)</span><strong>- <%= money(p.discount) %></strong></div>
-        <div><span>Subtotal neto</span><strong><%= money(p.taxable) %></strong></div>
-      <% } %>
-      <div><span>IVA <%= p.iva_pct %> %</span><strong><%= money(p.iva) %></strong></div>
+      <div><span>Descuento</span><strong><%= Number(p.discount) > 0 ? `- ${money(p.discount)}` : money(0) %></strong></div>
+      <% tax.subtotals.forEach((row) => { %><div><span>Subtotal <%= row.rate %> %</span><strong><%= money(row.amount) %></strong></div><% }) %>
+      <% tax.taxes.forEach((row) => { %><div><span>IVA <%= row.rate %> %</span><strong><%= money(row.amount) %></strong></div><% }) %>
       <div class="pf-grand"><span>Total</span><strong><%= money(p.total) %></strong></div>
+      <div><span>Saldo<%= Number(p.advance_pct) > 0 ? ` (anticipo ${Number(p.advance_pct)} %)` : '' %></span><strong><%= money(balance) %></strong></div>
     </div>
   </div>
 </div>
@@ -274,6 +275,7 @@
   .pf-wa-btn:hover { background: #15803d; }
   .pf-items td { vertical-align: top; }
   .pf-specs { color: var(--muted); font-size: 0.8rem; margin-top: 0.15rem; }
+  .pf-disc-amount { display: block; color: #b45309; font-size: 0.8rem; }
   .pf-bottom-view { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1.5rem; margin-top: 1rem; }
   .pf-totals-view { border: 1px solid var(--border); border-radius: 12px; padding: 0.6rem 1rem; background: var(--bg); }
   .pf-totals-view > div { display: flex; justify-content: space-between; padding: 0.25rem 0; }

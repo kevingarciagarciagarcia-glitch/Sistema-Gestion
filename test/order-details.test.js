@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { branchOptions, deliveryMethodLabel, parseOrderDetails, todayInEcuador, transportPaymentLabel } from '../src/orderDetails.js';
+import { branchOptions, deliveryMethodLabel, lineTotal, parseOrderDetails, todayInEcuador, transportPaymentLabel } from '../src/orderDetails.js';
 
 test('order date is today in Ecuador (UTC-5), not the server date', () => {
   assert.equal(todayInEcuador(new Date('2026-12-08T03:00:00Z')), '2026-12-07');
@@ -37,4 +37,12 @@ test('labels', () => {
   assert.equal(deliveryMethodLabel('carga_pesada'), 'Transporte de carga pesada');
   assert.equal(transportPaymentLabel('flete_al_cobro'), 'Flete al cobro');
   assert.equal(deliveryMethodLabel(null), '');
+});
+
+test('line total applies the per-product discount', () => {
+  assert.equal(lineTotal(5000, 0.045), 225);
+  assert.equal(lineTotal(5000, 0.045, 10), 202.5);
+  assert.equal(lineTotal(3, 9.99, 7.5), 27.72);
+  assert.equal(lineTotal(10, 4, 100), 0);
+  assert.equal(lineTotal('', '', ''), 0);
 });

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDays, approvalCheck, computeTotals, displayStatus, formatProformaCode, itemSpecs, parseProformaConditions, shareMessage, whatsappNumber
+  addDays, approvalCheck, balanceDue, computeTotals, displayStatus, formatProformaCode, itemSpecs, lineDiscount, parseProformaConditions,
+  shareMessage, taxBreakdown, whatsappNumber
 } from '../src/proformas.js';
 
 test('proforma code: prefix plus at least five digits', () => {
@@ -16,10 +17,36 @@ test('addDays crosses months and years without time zone drift', () => {
   assert.equal(addDays('2028-02-28', 1), '2028-02-29');
 });
 
-test('totals: subtotal, general discount, IVA over the net amount', () => {
-  const items = [{ line_total: 100 }, { line_total: '50.555' }];
-  assert.deepEqual(computeTotals(items, 10, 15), { subtotal: 150.56, discount: 15.06, taxable: 135.5, iva: 20.33, total: 155.83 });
-  assert.deepEqual(computeTotals([], 0, 15), { subtotal: 0, discount: 0, taxable: 0, iva: 0, total: 0 });
+test('totals: discount is the sum of the per-product discounts, IVA over the net amount', () => {
+  // 10 × 2.50 con 50 % → 12.50; 15 × 3 con 1 % → 44.55 (la pantalla del usuario).
+  const items = [
+    { quantity: 10, unit_price: 2.5, line_total: 12.5 },
+    { quantity: 15, unit_price: 3, line_total: 44.55 }
+  ];
+  assert.deepEqual(computeTotals(items, 15), { subtotal: 70, discount: 12.95, taxable: 57.05, iva: 8.56, total: 65.61 });
+  assert.deepEqual(computeTotals([], 15), { subtotal: 0, discount: 0, taxable: 0, iva: 0, total: 0 });
+});
+
+test('line discount in dollars, for the label next to «Desc. %»', () => {
+  assert.equal(lineDiscount({ quantity: 10, unit_price: 2.5, line_total: 12.5 }), 12.5);
+  assert.equal(lineDiscount({ quantity: 15, unit_price: 3, line_total: 44.55 }), 0.45);
+  assert.equal(lineDiscount({ quantity: 2, unit_price: 5, line_total: 10 }), 0);
+});
+
+test('tax rows like the invoice: Subtotal 15/5/0 % and IVA 15/5 %', () => {
+  assert.deepEqual(taxBreakdown({ taxable: 57.05, iva: 8.56, iva_pct: 15 }), {
+    subtotals: [{ rate: 15, amount: 57.05 }, { rate: 5, amount: 0 }, { rate: 0, amount: 0 }],
+    taxes: [{ rate: 15, amount: 8.56 }, { rate: 5, amount: 0 }]
+  });
+  // Si Administración cambia la tarifa, las líneas van a esa tarifa.
+  assert.deepEqual(taxBreakdown({ taxable: 100, iva: 0, iva_pct: 0 }).subtotals, [{ rate: 5, amount: 0 }, { rate: 0, amount: 100 }]);
+  assert.deepEqual(taxBreakdown({ taxable: 100, iva: 12, iva_pct: 12 }).taxes, [{ rate: 12, amount: 12 }, { rate: 5, amount: 0 }]);
+});
+
+test('balance due is the total minus the advance', () => {
+  assert.equal(balanceDue(930.35), 930.35);
+  assert.equal(balanceDue(930.35, 50), 465.18);
+  assert.equal(balanceDue(100, 100), 0);
 });
 
 test('unanswered proformas past their validity show as expired', () => {
@@ -33,12 +60,13 @@ test('unanswered proformas past their validity show as expired', () => {
 test('conditions: defaults from the company and validation messages', () => {
   const { conditions } = parseProformaConditions({ contact_email: ' compras@cliente.ec ', payment_terms: 'Crédito 30 días' }, { validityDays: 20, ivaRate: 15 });
   assert.equal(conditions.validity_days, 20);
-  assert.equal(conditions.iva_pct, 15);
-  assert.equal(conditions.discount_pct, 0);
+  // El IVA y el descuento no se leen del formulario (IVA de Administración; descuento por producto).
+  assert.equal('iva_pct' in conditions, false);
+  assert.equal('discount_pct' in conditions, false);
   assert.equal(conditions.delivery_days, null);
   assert.equal(conditions.contact_email, 'compras@cliente.ec');
   assert.equal(conditions.payment_terms, 'Crédito 30 días');
-  assert.equal(parseProformaConditions({ discount_pct: '2,5' }).conditions.discount_pct, 2.5);
+  assert.equal(parseProformaConditions({ advance_pct: '2,5' }).conditions.advance_pct, 2.5);
   assert.match(parseProformaConditions({ validity_days: '0' }).error, /validez/);
   assert.match(parseProformaConditions({ validity_days: '1.5' }).error, /validez/);
   assert.match(parseProformaConditions({ quantity_tolerance: '60' }).error, /tolerancia/);

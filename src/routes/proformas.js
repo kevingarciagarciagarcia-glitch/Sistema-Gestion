@@ -11,8 +11,8 @@ import { parseOrderDetails, todayInEcuador, deliveryMethodLabel, transportPaymen
 import { isEmail, mailConfigured, parseRecipients, sendMail } from '../mailer.js';
 import { money, renderProformaPdf, unitPrice } from '../proformaPdf.js';
 import {
-  APPROVABLE_STATUSES, MANUAL_STATUSES, PROFORMA_STATUSES, EXPIRED_STATUS, addDays, approvalCheck, computeTotals, displayStatus, formatProformaCode,
-  itemSpecs, parseProformaConditions, shareMessage, whatsappNumber
+  APPROVABLE_STATUSES, MANUAL_STATUSES, PROFORMA_STATUSES, EXPIRED_STATUS, addDays, approvalCheck, balanceDue, computeTotals, displayStatus, formatProformaCode,
+  itemSpecs, lineDiscount, parseProformaConditions, shareMessage, taxBreakdown, whatsappNumber
 } from '../proformas.js';
 import { buildCharacteristicsDetail, formOptions, getInventoryItemsFormData, parseOrderItems, saveOrderItems } from './orders.js';
 
@@ -90,7 +90,11 @@ async function parseHeader(body, company) {
       seller_id: Number(body.seller_id),
       ...details,
       transport_name: transport ? `${transport.code} · ${transport.name}` : null,
-      ...conditions
+      ...conditions,
+      // El IVA no se escribe en la proforma: es la tarifa de Administración › Datos de la empresa.
+      // El descuento es la suma de los descuentos por producto (no hay descuento general).
+      iva_pct: Number(company.iva_rate ?? 15),
+      discount_pct: 0
     }
   };
 }
@@ -194,7 +198,7 @@ router.post('/', requirePermission('proformas', 'agregar'), asyncHandler(async (
   if (parsed.error) return back(res, `${BASE}/new`, parsed.error);
 
   const issueDate = todayInEcuador();
-  const totals = computeTotals(parsed.items, header.discount_pct, header.iva_pct);
+  const totals = computeTotals(parsed.items, header.iva_pct);
   const data = { ...header, ...totals, valid_until: addDays(issueDate, header.validity_days) };
   const tx = await db.beginTransaction();
   let created;
@@ -235,7 +239,7 @@ router.post('/:id(\\d+)', requirePermission('proformas', 'modificar'), asyncHand
   const parsed = parseOrderItems(req.body);
   if (parsed.error) return back(res, `${url}/edit`, parsed.error);
 
-  const totals = computeTotals(parsed.items, header.discount_pct, header.iva_pct);
+  const totals = computeTotals(parsed.items, header.iva_pct);
   const data = { ...header, ...totals, valid_until: addDays(current.issue_date, header.validity_days) };
   const tx = await db.beginTransaction();
   try {
@@ -278,7 +282,8 @@ router.get('/:id(\\d+)', requirePermission('proformas', 'consultar'), asyncHandl
   const company = await getCompany();
   const link = publicLink(req, proforma);
   res.render('proformas/view', {
-    proforma, sends, link, money, unitPrice,
+    proforma, sends, link, money, unitPrice, lineDiscount,
+    tax: taxBreakdown(proforma), balance: balanceDue(proforma.total, proforma.advance_pct),
     state: displayStatus(proforma, today),
     statuses: PROFORMA_STATUSES.filter((s) => MANUAL_STATUSES.includes(s.value)),
     deliveryLabel: [deliveryMethodLabel(proforma.delivery_method), proforma.transport_name, transportPaymentLabel(proforma.transport_payment)].filter(Boolean).join(' · '),

@@ -7,7 +7,7 @@ import { logActivity } from '../activityLog.js';
 import { getColorHexMap } from '../colorPalette.js';
 import { orderItemTotalKg } from '../orderKg.js';
 import {
-  DELIVERY_METHODS, TRANSPORT_PAYMENTS, branchOptions, deliveryMethodLabel, parseOrderDetails,
+  DELIVERY_METHODS, TRANSPORT_PAYMENTS, branchOptions, deliveryMethodLabel, lineTotal, parseOrderDetails,
   todayInEcuador, transportPaymentLabel
 } from '../orderDetails.js';
 import { MAX_IMAGE_BYTES, imageIdOrNull, parseImageUpload } from '../orderImages.js';
@@ -322,6 +322,11 @@ export function parseOrderItems(body) {
     const hasPrinting = raw.has_printing === '1' || raw.has_printing === 'true';
     const quantity = Number(raw.quantity) || 0;
     const unitPrice = Number(raw.unit_price) || 0;
+    const discountRaw = String(raw.discount_pct ?? '').trim().replace(',', '.');
+    const discountPct = discountRaw === '' ? 0 : Number(discountRaw);
+    if (!Number.isFinite(discountPct) || discountPct < 0 || discountPct > 100) {
+      return { error: `El descuento de «${product}» debe estar entre 0 y 100 %` };
+    }
 
     items.push({
       item_number: itemNumber++,
@@ -350,7 +355,8 @@ export function parseOrderItems(body) {
       qty_per_package: raw.qty_per_package ? Number(raw.qty_per_package) : null,
       total_kg: null,
       unit_price: unitPrice,
-      line_total: round(quantity * unitPrice),
+      discount_pct: round(discountPct),
+      line_total: lineTotal(quantity, unitPrice, discountPct),
       observation: raw.observation?.trim() || null,
       label_id: Number(raw.label_id) > 0 ? Number(raw.label_id) : null,
       fulfillment
@@ -387,14 +393,14 @@ export async function saveOrderItems(orderId, items, { executor = db, table = 's
         ${fk}, item_number, source_type, product_id, product_code, type, product, color, width, length, thickness,
         has_fuelle, fuelle_type, fuelle_measure_1, fuelle_measure_2,
         has_printing, printing_type, printing_side, printing_colors, printing_colors_text, printing_reference,
-        quantity, qty_per_bundle, qty_per_package, total_kg, unit_price, line_total, observation, printing_image_id, label_id, fulfillment
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        quantity, qty_per_bundle, qty_per_package, total_kg, unit_price, discount_pct, line_total, observation, printing_image_id, label_id, fulfillment
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       orderId, it.item_number, it.source_type, it.product_id, it.product_code, it.type, it.product, it.color,
       it.width, it.length, it.thickness,
       it.has_fuelle, it.fuelle_type, it.fuelle_measure_1, it.fuelle_measure_2,
       it.has_printing, it.printing_type, it.printing_side, it.printing_colors, it.printing_colors_text, it.printing_reference,
-      it.quantity, it.qty_per_bundle, it.qty_per_package, it.total_kg, it.unit_price, it.line_total, it.observation,
+      it.quantity, it.qty_per_bundle, it.qty_per_package, it.total_kg, it.unit_price, Number(it.discount_pct) || 0, it.line_total, it.observation,
       it.printing_image_id, it.label_id, it.fulfillment
     );
   }

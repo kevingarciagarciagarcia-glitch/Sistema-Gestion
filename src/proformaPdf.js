@@ -1,7 +1,7 @@
 // PDF de la proforma (A4) para descargar o enviar al cliente.
 import PDFDocument from 'pdfkit';
 import { deliveryMethodLabel, transportPaymentLabel } from './orderDetails.js';
-import { itemSpecs } from './proformas.js';
+import { balanceDue, itemSpecs, lineDiscount, taxBreakdown } from './proformas.js';
 
 const COLOR = { primary: '#1e3a8a', accent: '#2563eb', text: '#1f2933', muted: '#64748b', line: '#cbd5e1', soft: '#f1f5f9' };
 const M = 40; // margen
@@ -92,19 +92,27 @@ function clientBox(doc, { proforma, seller }, y) {
   return y + height + 30;
 }
 
-const TABLE = [
-  { key: 'n', label: 'N°', width: 22, align: 'center' },
-  { key: 'code', label: 'Código', width: 58 },
-  { key: 'desc', label: 'Descripción', width: 0 },
-  { key: 'qty', label: 'Cantidad', width: 52, align: 'right' },
-  { key: 'unit', label: 'Unidad', width: 48, align: 'center' },
-  { key: 'price', label: 'P. unitario', width: 62, align: 'right' },
-  { key: 'total', label: 'Total', width: 66, align: 'right' }
-];
 const tableWidth = PAGE.width - 2 * M;
-TABLE.find((c) => c.key === 'desc').width = tableWidth - TABLE.reduce((s, c) => s + c.width, 0);
 
-function tableHeader(doc, y) {
+// Columnas de la tabla; «Desc.» solo si algún producto tiene descuento.
+function tableColumns(withDiscount) {
+  const columns = [
+    { key: 'n', label: 'N°', width: 22, align: 'center' },
+    { key: 'code', label: 'Código', width: 58 },
+    { key: 'desc', label: 'Descripción', width: 0 },
+    { key: 'qty', label: 'Cantidad', width: 52, align: 'right' },
+    { key: 'unit', label: 'Unidad', width: 48, align: 'center' },
+    { key: 'price', label: 'P. unitario', width: 62, align: 'right' },
+    ...(withDiscount ? [{ key: 'disc', label: 'Desc.', width: 58, align: 'right' }] : []),
+    { key: 'total', label: 'Total', width: 66, align: 'right' }
+  ];
+  columns.find((c) => c.key === 'desc').width = tableWidth - columns.reduce((s, c) => s + c.width, 0);
+  return columns;
+}
+
+const percent = (value) => `${Number(value).toLocaleString('en-US', { maximumFractionDigits: 2 })} %`;
+
+function tableHeader(doc, y, TABLE) {
   doc.rect(M, y, tableWidth, 20).fill(COLOR.primary);
   let x = M;
   doc.font('Helvetica-Bold').fontSize(8).fillColor('#ffffff');
@@ -115,14 +123,15 @@ function tableHeader(doc, y) {
   return y + 20;
 }
 
-function itemRow(doc, item, index, y, decimals) {
+function itemRow(doc, item, index, y, decimals, TABLE) {
   const desc = TABLE.find((c) => c.key === 'desc');
   const specs = itemSpecs(item).join('\n');
   doc.font('Helvetica-Bold').fontSize(8.6);
   const nameHeight = doc.heightOfString(item.product, { width: desc.width - 8 });
   doc.font('Helvetica').fontSize(7.6);
   const specsHeight = specs ? doc.heightOfString(specs, { width: desc.width - 8 }) + 2 : 0;
-  const height = Math.max(20, nameHeight + specsHeight + 10);
+  // Con descuento, la celda «Desc.» lleva dos renglones (% y valor).
+  const height = Math.max(Number(item.discount_pct) > 0 ? 30 : 20, nameHeight + specsHeight + 10);
   if (y + height > BOTTOM) return { pageBreak: true };
 
   if (index % 2 === 1) doc.rect(M, y, tableWidth, height).fill('#f8fafc');
@@ -132,6 +141,7 @@ function itemRow(doc, item, index, y, decimals) {
     qty: qty(item.quantity),
     unit: show(item.unit_name),
     price: unitPrice(item.unit_price, decimals),
+    disc: Number(item.discount_pct) > 0 ? `${percent(item.discount_pct)}\n- ${money(lineDiscount(item), decimals)}` : '—',
     total: money(item.line_total, decimals)
   };
   let x = M;
@@ -152,10 +162,14 @@ function itemRow(doc, item, index, y, decimals) {
 function totalsBox(doc, proforma, y, decimals) {
   const width = 200;
   const x = PAGE.width - M - width;
+  // Mismos campos que la factura: descuento, subtotal e IVA por tarifa, total y saldo.
+  const tax = taxBreakdown(proforma);
+  const discount = Number(proforma.discount) > 0 ? `- ${money(proforma.discount, decimals)}` : money(0, decimals);
   const rows = [
     ['Subtotal', money(proforma.subtotal, decimals)],
-    ...(Number(proforma.discount) > 0 ? [[`Descuento (${proforma.discount_pct} %)`, `- ${money(proforma.discount, decimals)}`], ['Subtotal neto', money(proforma.taxable, decimals)]] : []),
-    [`IVA ${proforma.iva_pct} %`, money(proforma.iva, decimals)]
+    ['Descuento', discount],
+    ...tax.subtotals.map((r) => [`Subtotal ${r.rate} %`, money(r.amount, decimals)]),
+    ...tax.taxes.map((r) => [`IVA ${r.rate} %`, money(r.amount, decimals)])
   ];
   let cy = y;
   doc.fontSize(9);
@@ -168,7 +182,11 @@ function totalsBox(doc, proforma, y, decimals) {
   doc.font('Helvetica-Bold').fontSize(11).fillColor('#ffffff')
     .text('TOTAL', x + 10, cy + 10, { width: 90 })
     .text(money(proforma.total, decimals), x + 90, cy + 10, { width: width - 100, align: 'right' });
-  return cy + 34;
+  cy += 34;
+  const advance = Number(proforma.advance_pct) > 0 ? ` (anticipo ${Number(proforma.advance_pct)} %)` : '';
+  doc.font('Helvetica-Bold').fontSize(9).fillColor(COLOR.text).text(`Saldo${advance}`, x, cy, { width: 130 });
+  doc.text(money(balanceDue(proforma.total, proforma.advance_pct), decimals), x + 110, cy, { width: width - 110, align: 'right' });
+  return cy + 18;
 }
 
 function conditions(doc, { proforma, company }, y) {
@@ -252,13 +270,14 @@ export function renderProformaPdf({ proforma, items, company = {}, seller = null
 
     let y = header(doc, { proforma, company });
     y = clientBox(doc, { proforma, seller }, y);
-    y = tableHeader(doc, y);
+    const columns = tableColumns(items.some((it) => Number(it.discount_pct) > 0));
+    y = tableHeader(doc, y, columns);
     items.forEach((item, index) => {
-      let row = itemRow(doc, item, index, y, decimals);
+      let row = itemRow(doc, item, index, y, decimals, columns);
       if (row.pageBreak) {
         doc.addPage();
-        y = tableHeader(doc, M);
-        row = itemRow(doc, item, index, y, decimals);
+        y = tableHeader(doc, M, columns);
+        row = itemRow(doc, item, index, y, decimals, columns);
         if (row.pageBreak) row = { y: y + 20 }; // línea más alta que una página: se corta
       }
       y = row.y;

@@ -870,6 +870,9 @@ async function initSchema() {
     ALTER TABLE sellers ADD COLUMN IF NOT EXISTS user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL;
     ALTER TABLE proformas ADD COLUMN IF NOT EXISTS approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
     ALTER TABLE proformas ADD COLUMN IF NOT EXISTS approved_at TEXT;
+    -- Descuento por producto (%): la línea vale cantidad x precio x (1 - descuento). Pasa de la proforma a la orden.
+    ALTER TABLE proforma_items ADD COLUMN IF NOT EXISTS discount_pct DOUBLE PRECISION NOT NULL DEFAULT 0;
+    ALTER TABLE sales_order_items ADD COLUMN IF NOT EXISTS discount_pct DOUBLE PRECISION NOT NULL DEFAULT 0;
     ALTER TABLE proformas DROP CONSTRAINT IF EXISTS proformas_status_check;
     ALTER TABLE proformas ADD CONSTRAINT proformas_status_check
       CHECK (status IN ('borrador', 'enviada', 'aceptada', 'aprobada', 'rechazada', 'convertida'));

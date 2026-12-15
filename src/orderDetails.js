@@ -60,3 +60,9 @@ export function parseOrderDetails(body, { transportIds = [] } = {}) {
 
   return { details };
 }
+
+// Total de una línea de producto: cantidad × precio, menos su descuento (%), redondeado a centavos.
+export function lineTotal(quantity, unitPrice, discountPct = 0) {
+  const gross = (Number(quantity) || 0) * (Number(unitPrice) || 0);
+  return Math.round(gross * (1 - (Number(discountPct) || 0) / 100) * 100) / 100;
+}

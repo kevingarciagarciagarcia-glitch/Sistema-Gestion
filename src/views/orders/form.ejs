@@ -6,6 +6,8 @@
   const formAction = isProforma
     ? (order?.id ? `/pedidos/proformas/${order.id}` : '/pedidos/proformas')
     : (order ? `/pedidos/${order.id}` : '/pedidos');
+  // Descuento por producto: siempre en la proforma; en la orden, solo si alguna línea ya lo trae (viene de una proforma).
+  const showLineDiscount = isProforma || (order?.items || []).some((it) => Number(it.discount_pct) > 0);
 %>
 <%- include('../partials/orders-header', { currentPage: isProforma ? 'proformas' : 'orders' }) %>
 
@@ -159,6 +161,7 @@
           <th style="width: 100px;">Fundas x Paquete</th>
           <th style="width: 90px;">Total Kg</th>
           <th style="width: 100px;">Precio U</th>
+          <% if (showLineDiscount) { %><th style="width: 80px;" title="Descuento por producto, en porcentaje">Desc. %</th><% } %>
           <th style="width: 100px;">Precio Total</th>
           <th style="width: 160px;">Observación</th>
           <th style="width: 2rem;"></th>
@@ -196,20 +199,23 @@
           </div>
         </div>
       </div>
-      <div class="pf-totals">
+      <%
+        // IVA: tarifa de Administración › Datos de la empresa (no se edita aquí). Filas como en la factura.
+        const ivaRate = Number(pfDefaults.ivaRate ?? 15);
+        const taxRates = [...new Set([ivaRate, 5, 0])].sort((a, b) => b - a);
+      %>
+      <div class="pf-totals" data-iva-rate="<%= ivaRate %>" data-tax-rates="<%= taxRates.join(',') %>">
         <div class="pf-total-row"><span>Subtotal</span><strong id="order-subtotal">$0.00</strong></div>
-        <div class="pf-total-row">
-          <label for="discount_pct">Descuento</label>
-          <span><input type="number" id="discount_pct" name="discount_pct" min="0" max="100" step="any" value="<%= pf.discount_pct ?? 0 %>"> %</span>
-          <strong id="pf-discount">$0.00</strong>
-        </div>
-        <div class="pf-total-row"><span>Subtotal neto</span><strong id="pf-taxable">$0.00</strong></div>
-        <div class="pf-total-row">
-          <label for="iva_pct">IVA</label>
-          <span><input type="number" id="iva_pct" name="iva_pct" min="0" max="100" step="any" value="<%= pf.iva_pct ?? pfDefaults.ivaRate ?? 15 %>"> %</span>
-          <strong id="pf-iva">$0.00</strong>
-        </div>
+        <div class="pf-total-row" title="Suma de los descuentos por producto"><span>Descuento</span><strong id="pf-discount">$0.00</strong></div>
+        <% taxRates.forEach((rate) => { %>
+          <div class="pf-total-row"><span>Subtotal <%= rate %> %</span><strong id="pf-sub-<%= rate %>">$0.00</strong></div>
+        <% }) %>
+        <% taxRates.filter((rate) => rate > 0).forEach((rate) => { %>
+          <div class="pf-total-row"><span>IVA <%= rate %> %</span><strong id="pf-iva-<%= rate %>">$0.00</strong></div>
+        <% }) %>
         <div class="pf-total-row pf-grand"><span>Total</span><strong id="pf-total">$0.00</strong></div>
+        <div class="pf-total-row" title="Total menos el anticipo"><span>Saldo <small id="pf-balance-note" class="muted"></small></span><strong id="pf-balance">$0.00</strong></div>
+        <p class="pf-iva-note muted">El IVA se configura en Administración › Datos de la empresa.</p>
       </div>
     </div>
 
@@ -699,11 +705,15 @@
       printingColors: it.printing_colors, printingColorsText: it.printing_colors_text, printingReference: it.printing_reference,
       printingImageId: it.printing_image_id, printingImageName: it.printing_image_name,
       quantity: it.quantity, qtyPerBundle: it.qty_per_bundle, qtyPerPackage: it.qty_per_package,
-      totalKg: it.total_kg, unitPrice: it.unit_price, observation: it.observation,
+      totalKg: it.total_kg, unitPrice: it.unit_price, discountPct: it.discount_pct, observation: it.observation,
       labelId: it.label_id, labelName: it.label_name, fulfillment: it.fulfillment, unitName: it.unit_name,
       detail: it.characteristicsDetail
     }))
   ) %>;
+
+  const SHOW_LINE_DISCOUNT = <%- JSON.stringify(showLineDiscount) %>;
+  const IS_PROFORMA = <%- JSON.stringify(isProforma) %>;
+  const validDiscount = (value) => String(value ?? '').trim() === '' || (Number(value) >= 0 && Number(value) <= 100);
 
   const itemsBody = document.getElementById('items-body');
   const addRowBtn = document.getElementById('add-row-btn');
@@ -763,7 +773,8 @@
         <td><input type="number" step="any" class="bundle-input" name="items[${index}][qty_per_bundle]" style="width: 80px;"></td>
         <td><input type="number" step="any" class="package-input" name="items[${index}][qty_per_package]" style="width: 80px;"></td>
         <td><input type="number" step="any" class="kg-input" name="items[${index}][total_kg]" readonly tabindex="-1" title="Se calcula automáticamente" style="width: 80px; background: var(--bg); cursor: not-allowed;"></td>
-        <td><input type="number" step="any" class="price-input" name="items[${index}][unit_price]" style="width: 90px;"></td>
+        <td><input type="number" step="any" class="price-input" name="items[${index}][unit_price]" style="width: 90px;">${SHOW_LINE_DISCOUNT ? '' : `<input type="hidden" class="discount-input" name="items[${index}][discount_pct]" value="0">`}</td>
+        ${SHOW_LINE_DISCOUNT ? `<td class="discount-cell"><input type="number" step="any" min="0" max="100" class="discount-input" name="items[${index}][discount_pct]" placeholder="0" title="Descuento de este producto (%)" style="width: 70px;"><span class="discount-amount" title="Valor del descuento"></span></td>` : ''}
         <td class="line-total">$0.00</td>
         <td><input type="text" class="observation-input" name="items[${index}][observation]" style="width: 150px;"></td>
         <td><button type="button" class="btn danger remove-row" style="padding: 0.3rem 0.55rem;">✕</button></td>
@@ -777,21 +788,44 @@
     });
   }
 
+  const round2 = (n) => Math.round(n * 100) / 100;
+  // Cantidad × precio (sin descuento) de una línea.
+  function rowGross(row) {
+    const qty = parseFloat(row.querySelector('.qty-input').value) || 0;
+    const price = parseFloat(row.querySelector('.price-input').value) || 0;
+    return round2(qty * price);
+  }
+  // Total de la línea: cantidad × precio, menos el descuento del producto (0–100 %).
+  function rowNet(row) {
+    const qty = parseFloat(row.querySelector('.qty-input').value) || 0;
+    const price = parseFloat(row.querySelector('.price-input').value) || 0;
+    const discount = Math.min(100, Math.max(0, parseFloat(row.querySelector('.discount-input')?.value) || 0));
+    return round2(qty * price * (1 - discount / 100));
+  }
+
+  // Totales de las líneas. En la orden se muestra el neto; en la proforma, el subtotal sin descuento
+  // (el descuento y los impuestos van en el panel de totales).
   function updateSubtotal() {
-    let sum = 0;
+    let net = 0;
+    let gross = 0;
     document.querySelectorAll('#items-body .item-row').forEach((row) => {
-      const qty = parseFloat(row.querySelector('.qty-input').value) || 0;
-      const price = parseFloat(row.querySelector('.price-input').value) || 0;
-      sum += qty * price;
+      net += rowNet(row);
+      gross += rowGross(row);
     });
-    subtotalEl.textContent = `$${sum.toFixed(2)}`;
-    document.dispatchEvent(new CustomEvent('order:subtotal', { detail: sum }));
+    const totals = { net: round2(net), gross: round2(gross), discount: round2(Math.max(0, gross - net)) };
+    subtotalEl.textContent = `$${(IS_PROFORMA ? totals.gross : totals.net).toFixed(2)}`;
+    window.orderLineTotals = totals;
+    document.dispatchEvent(new CustomEvent('order:subtotal', { detail: totals }));
   }
 
   function updateRowTotal(row) {
-    const qty = parseFloat(row.querySelector('.qty-input').value) || 0;
-    const price = parseFloat(row.querySelector('.price-input').value) || 0;
-    row.querySelector('.line-total').textContent = `$${(qty * price).toFixed(2)}`;
+    const net = rowNet(row);
+    row.querySelector('.line-total').textContent = `$${net.toFixed(2)}`;
+    const amount = row.querySelector('.discount-amount');
+    if (amount) {
+      const value = round2(Math.max(0, rowGross(row) - net));
+      amount.textContent = value > 0 ? `- $${value.toFixed(2)}` : '';
+    }
     updateSubtotal();
   }
 
@@ -1495,6 +1529,11 @@
       updateRowTotal(row);
       if (priceInput.value && Number(priceInput.value) >= 0) priceInput.classList.remove('field-error');
     });
+    const discountInput = row.querySelector('.discount-input');
+    discountInput.addEventListener('input', () => {
+      updateRowTotal(row);
+      if (validDiscount(discountInput.value)) discountInput.classList.remove('field-error');
+    });
 
     row.querySelector('.remove-row').addEventListener('click', () => {
       row.remove();
@@ -1588,6 +1627,11 @@
       markFieldError(priceInput);
       firstInvalid = firstInvalid || priceInput;
     }
+    const discountInput = row.querySelector('.discount-input');
+    if (!validDiscount(discountInput.value)) {
+      markFieldError(discountInput);
+      firstInvalid = firstInvalid || discountInput;
+    }
 
     return firstInvalid;
   }
@@ -1631,6 +1675,7 @@
       row.querySelector('.package-input').value = line.qtyPerPackage ?? '';
       row.querySelector('.kg-input').value = line.totalKg ?? '';
       row.querySelector('.price-input').value = line.unitPrice ?? '';
+      row.querySelector('.discount-input').value = Number(line.discountPct) > 0 ? line.discountPct : (SHOW_LINE_DISCOUNT ? '' : '0');
       row.querySelector('.observation-input').value = line.observation || '';
 
       if (line.product) {
@@ -1671,6 +1716,9 @@
   .pf-total-row > span:first-child, .pf-total-row > label { color: var(--muted); margin: 0; font-size: 0.95rem; }
   .pf-total-row > strong { grid-column: 3; text-align: right; min-width: 6.5rem; }
   .pf-total-row input { width: 4.8rem; padding: 0.25rem 0.4rem; text-align: right; }
+  .pf-iva-note { margin: 0.35rem 0 0; font-size: 0.75rem; }
+  .discount-cell { white-space: nowrap; }
+  .discount-amount { display: block; margin-top: 0.15rem; font-size: 0.75rem; font-weight: 600; color: #b45309; min-height: 1em; }
   .pf-grand { border-top: 2px solid var(--border); margin-top: 0.3rem; padding-top: 0.55rem; font-size: 1.15rem; }
   .pf-grand > span:first-child { color: var(--text); font-weight: 700; }
   .pf-grand > strong { color: var(--primary); font-size: 1.25rem; }
@@ -1679,21 +1727,29 @@
 <script>
   (function () {
     const money = (n) => `$${(Math.round(n * 100) / 100).toFixed(2)}`;
-    const discountInput = document.getElementById('discount_pct');
-    const ivaInput = document.getElementById('iva_pct');
-    let subtotal = 0;
+    const panel = document.querySelector('.pf-totals');
+    const ivaRate = Number(panel.dataset.ivaRate) || 0;
+    const rates = panel.dataset.taxRates.split(',').map(Number);
+    const advanceInput = document.getElementById('advance_pct');
+    let lines = { net: 0, gross: 0, discount: 0 };
+    // Descuento = suma de los descuentos por producto. Todas las líneas van a la tarifa de IVA de la empresa.
     function totals() {
-      const discount = Math.round(subtotal * (Number(discountInput.value) || 0)) / 100;
-      const taxable = Math.round((subtotal - discount) * 100) / 100;
-      const iva = Math.round(taxable * (Number(ivaInput.value) || 0)) / 100;
-      document.getElementById('pf-discount').textContent = discount > 0 ? `- ${money(discount)}` : money(0);
-      document.getElementById('pf-taxable').textContent = money(taxable);
-      document.getElementById('pf-iva').textContent = money(iva);
-      document.getElementById('pf-total').textContent = money(taxable + iva);
+      const taxable = lines.net;
+      const iva = Math.round(taxable * ivaRate) / 100;
+      const total = Math.round((taxable + iva) * 100) / 100;
+      const advance = Math.min(100, Math.max(0, Number(advanceInput.value) || 0));
+      document.getElementById('pf-discount').textContent = lines.discount > 0 ? `- ${money(lines.discount)}` : money(0);
+      rates.forEach((rate) => {
+        document.getElementById(`pf-sub-${rate}`).textContent = money(rate === ivaRate ? taxable : 0);
+        const ivaEl = document.getElementById(`pf-iva-${rate}`);
+        if (ivaEl) ivaEl.textContent = money(rate === ivaRate ? iva : 0);
+      });
+      document.getElementById('pf-total').textContent = money(total);
+      document.getElementById('pf-balance').textContent = money(total * (1 - advance / 100));
+      document.getElementById('pf-balance-note').textContent = advance > 0 ? `(anticipo ${advance} %)` : '';
     }
-    document.addEventListener('order:subtotal', (e) => { subtotal = Number(e.detail) || 0; totals(); });
-    discountInput.addEventListener('input', totals);
-    ivaInput.addEventListener('input', totals);
+    document.addEventListener('order:subtotal', (e) => { lines = e.detail; totals(); });
+    advanceInput.addEventListener('input', totals);
 
     // Válida hasta = fecha de emisión + días de validez.
     const issue = document.querySelector('[data-issue-date]');
@@ -1723,7 +1779,7 @@
     });
     paymentTerms.addEventListener('input', () => { paymentTerms.dataset.touched = '1'; });
     // Las líneas guardadas ya calcularon el subtotal antes de cargar este script.
-    subtotal = Number(document.getElementById('order-subtotal').textContent.replace(/[^0-9.]/g, '')) || 0;
+    lines = window.orderLineTotals || lines;
     totals();
   })();
 </script>
