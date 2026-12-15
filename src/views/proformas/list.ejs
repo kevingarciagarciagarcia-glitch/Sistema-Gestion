@@ -1,0 +1,122 @@
+<%- include('../partials/orders-header', { currentPage: 'proformas' }) %>
+
+<div class="toolbar">
+  <h1 style="margin: 0;">Proformas</h1>
+  <% if (hasPermission('proformas', 'agregar')) { %><a class="btn" href="/pedidos/proformas/new">+ Nueva proforma</a><% } %>
+</div>
+
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+
+<form class="card pf-filters" method="get" action="/pedidos/proformas">
+  <input type="search" name="q" value="<%= filters.q %>" placeholder="Buscar por N°, cliente o vendedor…" aria-label="Buscar proforma">
+  <label>Desde <input type="date" name="desde" value="<%= filters.desde %>"></label>
+  <label>Hasta <input type="date" name="hasta" value="<%= filters.hasta %>"></label>
+  <% if (filters.estado) { %><input type="hidden" name="estado" value="<%= filters.estado %>"><% } %>
+  <button class="btn" type="submit">Buscar</button>
+  <% if (filters.q || filters.desde || filters.hasta || filters.estado) { %><a class="btn secondary" href="/pedidos/proformas">Limpiar</a><% } %>
+</form>
+
+<%
+  const chipUrl = (estado) => {
+    const p = new URLSearchParams();
+    if (filters.q) p.set('q', filters.q);
+    if (filters.desde) p.set('desde', filters.desde);
+    if (filters.hasta) p.set('hasta', filters.hasta);
+    if (estado) p.set('estado', estado);
+    const qs = p.toString();
+    return `/pedidos/proformas${qs ? `?${qs}` : ''}`;
+  };
+%>
+<% if (toApprove > 0) { %>
+  <a class="pf-banner pf-banner-approve" href="<%= chipUrl('por_aprobar') %>">
+    <span aria-hidden="true">✍️</span>
+    <span>Tienes <strong><%= toApprove %> proforma<%= toApprove === 1 ? '' : 's' %></strong> pendiente<%= toApprove === 1 ? '' : 's' %> de tu aprobación como vendedor.</span>
+    <span class="pf-banner-go">Revisar →</span>
+  </a>
+<% } %>
+<% if (canConvert && counts.aprobada > 0) { %>
+  <a class="pf-banner pf-banner-convert" href="<%= chipUrl('aprobada') %>">
+    <span aria-hidden="true">🛒</span>
+    <span><strong><%= counts.aprobada %> proforma<%= counts.aprobada === 1 ? '' : 's' %> aprobada<%= counts.aprobada === 1 ? '' : 's' %></strong> por el vendedor, lista<%= counts.aprobada === 1 ? '' : 's' %> para pasar a orden de pedido.</span>
+    <span class="pf-banner-go">Ver →</span>
+  </a>
+<% } %>
+<% if (filters.estado === 'por_aprobar') { %>
+  <p class="muted" style="margin: 0 0 0.5rem;">Mostrando solo las proformas pendientes de tu aprobación. <a href="<%= chipUrl('') %>">Ver todas</a></p>
+<% } %>
+
+<div class="pf-chips">
+  <a class="pf-chip <%= !filters.estado ? 'active' : '' %>" href="<%= chipUrl('') %>">Todas <b><%= total %></b></a>
+  <% statuses.forEach((s) => { %>
+    <a class="pf-chip <%= filters.estado === s.value ? 'active' : '' %>" href="<%= chipUrl(s.value) %>" style="--c: <%= s.color %>;"><span class="pf-dot"></span><%= s.label %> <b><%= counts[s.value] || 0 %></b></a>
+  <% }) %>
+</div>
+
+<div class="card">
+  <% if (!proformas.length) { %>
+    <p class="empty"><%= total ? 'Ninguna proforma coincide con los filtros.' : 'Todavía no hay proformas. Crea la primera con «+ Nueva proforma».' %></p>
+  <% } else { %>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Vendedor</th><th>Válida hasta</th><th style="text-align: right;">Total</th><th>Estado</th><th>Último envío</th><th></th></tr></thead>
+        <tbody>
+          <% proformas.forEach((p) => { %>
+            <tr>
+              <td><a href="/pedidos/proformas/<%= p.id %>"><strong><%= p.code %></strong></a></td>
+              <td><%= p.issue_date.split('-').reverse().join('/') %></td>
+              <td><%= p.client %><br><span class="muted" style="font-size: 0.8rem;"><%= p.item_count %> producto<%= p.item_count === 1 ? '' : 's' %></span></td>
+              <td><%= p.seller_name || '—' %></td>
+              <td><%= p.valid_until.split('-').reverse().join('/') %></td>
+              <td style="text-align: right; white-space: nowrap;"><strong><%= money(p.total) %></strong></td>
+              <td>
+                <span class="pf-status" style="--c: <%= p.state.color %>;"><%= p.state.label %></span>
+                <% if (p.mineToApprove) { %><br><span class="pf-mine">Por aprobar (tú)</span><% } %>
+                <% if (p.sales_order_id) { %><br><a href="/pedidos/<%= p.sales_order_id %>" style="font-size: 0.8rem;">Pedido #<%= p.sales_order_id %></a><% } %>
+              </td>
+              <td class="muted" style="font-size: 0.82rem;"><%= p.last_sent ? p.last_sent.slice(0, 16).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1') : 'Sin enviar' %></td>
+              <td class="actions-cell">
+                <a class="btn secondary icon-btn" href="/pedidos/proformas/<%= p.id %>" title="Ver" aria-label="Ver proforma <%= p.code %>"><%- include('../partials/action-icon', { name: 'ver' }) %></a>
+                <a class="btn secondary icon-btn" href="/pedidos/proformas/<%= p.id %>/pdf" target="_blank" rel="noopener" title="Ver PDF" aria-label="PDF de <%= p.code %>"><%- include('../partials/action-icon', { name: 'pdf' }) %></a>
+                <a class="btn secondary icon-btn" href="/pedidos/proformas/<%= p.id %>?enviar=correo" title="Enviar por correo" aria-label="Enviar <%= p.code %> por correo"><%- include('../partials/action-icon', { name: 'correo' }) %></a>
+                <a class="btn secondary icon-btn" href="/pedidos/proformas/<%= p.id %>?enviar=whatsapp" title="Enviar por WhatsApp" aria-label="Enviar <%= p.code %> por WhatsApp"><%- include('../partials/action-icon', { name: 'whatsapp' }) %></a>
+                <% if (!['convertida', 'aprobada'].includes(p.status) && hasPermission('proformas', 'modificar')) { %>
+                  <a class="btn secondary icon-btn" href="/pedidos/proformas/<%= p.id %>/edit" title="Editar" aria-label="Editar <%= p.code %>"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
+                <% } %>
+                <% if (!['convertida', 'aprobada'].includes(p.status) && hasPermission('proformas', 'eliminar')) { %>
+                  <form class="inline" method="post" action="/pedidos/proformas/<%= p.id %>/delete" data-confirm="¿Eliminar la proforma <%= p.code %>?">
+                    <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar <%= p.code %>"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
+                  </form>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<style>
+  .pf-filters { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-end; margin-bottom: 0.75rem; }
+  .pf-filters input[type="search"] { flex: 1; min-width: 220px; width: auto; }
+  .pf-filters label { display: flex; flex-direction: column; gap: 0.2rem; margin: 0; }
+  .pf-filters input[type="date"] { width: auto; }
+  .pf-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem; }
+  .pf-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.75rem; border: 1px solid var(--border); border-radius: 999px; background: #fff; color: var(--text); text-decoration: none; font-size: 0.88rem; }
+  .pf-chip b { color: var(--muted); font-weight: 700; }
+  .pf-chip.active { border-color: var(--primary); background: #eff6ff; color: var(--primary); font-weight: 600; }
+  .pf-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  .pf-status { display: inline-block; padding: 0.12rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 12%, #fff); white-space: nowrap; }
+  .pf-mine { display: inline-block; margin-top: 0.2rem; font-size: 0.75rem; font-weight: 700; color: #b45309; }
+  .pf-banner { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.6rem; padding: 0.7rem 1rem; border-radius: 12px; text-decoration: none; color: var(--text); font-size: 0.93rem; }
+  .pf-banner:hover { filter: brightness(0.98); }
+  .pf-banner > span:first-child { font-size: 1.3rem; }
+  .pf-banner-go { margin-left: auto; font-weight: 700; white-space: nowrap; }
+  .pf-banner-approve { background: #fffbeb; border: 1px solid #fcd34d; }
+  .pf-banner-approve .pf-banner-go { color: #b45309; }
+  .pf-banner-convert { background: #f0fdfa; border: 1px solid #5eead4; }
+  .pf-banner-convert .pf-banner-go { color: #0f766e; }
+</style>
+
+<%- include('../partials/footer') %>

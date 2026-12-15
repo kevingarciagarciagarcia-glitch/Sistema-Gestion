@@ -85,6 +85,7 @@ async function getSettings() {
     SELECT id, ruc, business_name, trade_name, establishments, keeps_accounting, special_taxpayer,
            large_taxpayer, exporter, exporter_type, rimpe, withholding_agent, city, phones, address,
            decimals, notification_email, default_warranty, default_payment_terms, updated_at, dispatch_warehouse_id,
+           proforma_prefix, proforma_validity_days, iva_rate, company_email, website, bank_accounts, proforma_terms,
            logo_data IS NOT NULL AS has_logo, signature_data IS NOT NULL AS has_signature
     FROM company_settings WHERE id = 1
   `).get();
@@ -157,7 +158,14 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
     notification_email: cleanText(body.notification_email),
     default_warranty: cleanText(body.default_warranty),
     default_payment_terms: cleanText(body.default_payment_terms),
-    dispatch_warehouse_id: Number(body.dispatch_warehouse_id) || null
+    dispatch_warehouse_id: Number(body.dispatch_warehouse_id) || null,
+    proforma_prefix: String(body.proforma_prefix ?? '').trim().slice(0, 10),
+    proforma_validity_days: Number(body.proforma_validity_days),
+    iva_rate: Number(body.iva_rate),
+    company_email: cleanText(body.company_email),
+    website: cleanText(body.website),
+    bank_accounts: cleanText(body.bank_accounts)?.slice(0, 1000) ?? null,
+    proforma_terms: cleanText(body.proforma_terms)?.slice(0, 3000) ?? null
   };
 
   // Para volver a mostrar el formulario con lo que el usuario escribió si algo falla.
@@ -175,6 +183,15 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
   }
   if (values.notification_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.notification_email)) {
     return fail('El email de notificación no es válido.');
+  }
+  if (!Number.isInteger(values.proforma_validity_days) || values.proforma_validity_days < 1 || values.proforma_validity_days > 365) {
+    return fail('La validez de la proforma debe estar entre 1 y 365 días.');
+  }
+  if (!Number.isFinite(values.iva_rate) || values.iva_rate < 0 || values.iva_rate > 100 || String(body.iva_rate ?? '').trim() === '') {
+    return fail('El IVA debe ser un porcentaje entre 0 y 100.');
+  }
+  if (values.company_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.company_email)) {
+    return fail('El email de ventas no es válido.');
   }
   if (values.dispatch_warehouse_id && !await db.prepare('SELECT id FROM warehouses WHERE id = ?').get(values.dispatch_warehouse_id)) {
     return fail('Selecciona una bodega de despacho válida.');
@@ -196,13 +213,17 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
     SET ruc = ?, business_name = ?, trade_name = ?, establishments = ?, keeps_accounting = ?,
         special_taxpayer = ?, large_taxpayer = ?, exporter = ?, exporter_type = ?, rimpe = ?,
         withholding_agent = ?, city = ?, phones = ?, address = ?, decimals = ?, notification_email = ?,
-        default_warranty = ?, default_payment_terms = ?, dispatch_warehouse_id = ?, updated_at = ?
+        default_warranty = ?, default_payment_terms = ?, dispatch_warehouse_id = ?,
+        proforma_prefix = ?, proforma_validity_days = ?, iva_rate = ?, company_email = ?, website = ?,
+        bank_accounts = ?, proforma_terms = ?, updated_at = ?
     WHERE id = 1
   `).run(
     values.ruc, values.business_name, values.trade_name, values.establishments, values.keeps_accounting,
     values.special_taxpayer, values.large_taxpayer, values.exporter, values.exporter_type, values.rimpe,
     values.withholding_agent, values.city, values.phones, values.address, values.decimals, values.notification_email,
-    values.default_warranty, values.default_payment_terms, values.dispatch_warehouse_id, nowEcuador()
+    values.default_warranty, values.default_payment_terms, values.dispatch_warehouse_id,
+    values.proforma_prefix, values.proforma_validity_days, values.iva_rate, values.company_email, values.website,
+    values.bank_accounts, values.proforma_terms, nowEcuador()
   );
 
   if (logoFile) {

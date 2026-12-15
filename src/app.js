@@ -38,6 +38,7 @@ import planShiftsRouter from './routes/plan-shifts.js';
 import shiftSettingsRouter from './routes/shift-settings.js';
 import productionRecordsRouter from './routes/production-records.js';
 import tareSettingsRouter from './routes/tare-settings.js';
+import proformasRouter, { publicProformaRouter } from './routes/proformas.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -83,6 +84,8 @@ app.get('/api/catalogos', requireAuth, async (req, res, next) => {
   }
 });
 
+// PDF de la proforma que abre el cliente desde WhatsApp o el correo (sin sesión, con enlace secreto).
+app.use('/documentos/proforma', publicProformaRouter);
 app.use('/', authRouter);
 app.use('/', homeRouter);
 app.use('/inventario', requireAuth, dashboardRouter);
@@ -101,6 +104,7 @@ app.use('/administracion/usuarios', requireAuth, adminUsersRouter);
 app.use('/administracion/actividad', requireAuth, adminActivityRouter);
 app.use('/administracion/empresa', requireAuth, adminCompanyRouter);
 app.use('/pedidos/vendedores', requireAuth, sellersRouter);
+app.use('/pedidos/proformas', requireAuth, proformasRouter);
 app.use('/pedidos', requireAuth, ordersRouter);
 app.use('/produccion/maquinas', requireAuth, machinesRouter);
 app.use('/produccion/planificar/turnos', requireAuth, planShiftsRouter);

@@ -1,0 +1,159 @@
+// Ventas › Proformas: reglas sin acceso a la base (totales, condiciones, estados, textos de envío).
+
+export const PROFORMA_STATUSES = [
+  { value: 'borrador', label: 'Borrador', color: '#64748b' },
+  { value: 'enviada', label: 'Enviada', color: '#2563eb' },
+  { value: 'aceptada', label: 'Aceptada por el cliente', color: '#16a34a' },
+  { value: 'aprobada', label: 'Aprobada', color: '#0d9488' },
+  { value: 'rechazada', label: 'Rechazada', color: '#dc2626' },
+  { value: 'convertida', label: 'Convertida en pedido', color: '#7c3aed' }
+];
+export const EXPIRED_STATUS = { value: 'vencida', label: 'Vencida', color: '#d97706' };
+// Estados que la persona puede marcar a mano (convertida la pone «Convertir en orden de pedido»).
+// «Aprobada» la pone solo el vendedor de la proforma con «Aprobar».
+export const MANUAL_STATUSES = ['borrador', 'enviada', 'aceptada', 'rechazada'];
+// Estados desde los que el vendedor puede aprobar.
+export const APPROVABLE_STATUSES = ['borrador', 'enviada', 'aceptada'];
+
+// Solo el usuario vinculado al vendedor de la proforma la aprueba (o le quita la aprobación).
+// sellerUserId: usuario del vendedor; userId: quien intenta aprobar; today: YYYY-MM-DD.
+export function approvalCheck(proforma, sellerUserId, userId, today) {
+  if (!proforma.seller_id) return { error: 'La proforma no tiene vendedor asignado.' };
+  if (!sellerUserId) return { error: 'El vendedor de esta proforma no tiene un usuario del sistema vinculado. Vincúlalo en Ventas › Vendedores.' };
+  if (Number(sellerUserId) !== Number(userId)) return { error: 'Solo el vendedor que realizó la proforma puede aprobarla.' };
+  if (!APPROVABLE_STATUSES.includes(proforma.status)) {
+    const label = PROFORMA_STATUSES.find((s) => s.value === proforma.status)?.label || proforma.status;
+    return { error: `No se puede aprobar una proforma en estado «${label}».` };
+  }
+  if (proforma.valid_until && today && proforma.valid_until < today) {
+    return { error: 'La proforma está vencida. Edítala y amplía la validez antes de aprobarla.' };
+  }
+  return { ok: true };
+}
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const text = (value) => String(value ?? '').trim();
+
+export function formatProformaCode(prefix, number) {
+  const n = String(number);
+  return `${prefix ?? 'PF-'}${n.padStart(Math.max(5, n.length), '0')}`;
+}
+
+// Fecha YYYY-MM-DD más n días (sin zona horaria).
+export function addDays(date, days) {
+  const [y, m, d] = String(date).split('-').map(Number);
+  const out = new Date(Date.UTC(y, m - 1, d + Number(days || 0)));
+  return out.toISOString().slice(0, 10);
+}
+
+// Subtotal de las líneas, descuento general, base imponible, IVA y total.
+export function computeTotals(items, discountPct = 0, ivaPct = 0) {
+  const subtotal = round2(items.reduce((sum, it) => sum + (Number(it.line_total) || 0), 0));
+  const discount = round2(subtotal * (Number(discountPct) || 0) / 100);
+  const taxable = round2(subtotal - discount);
+  const iva = round2(taxable * (Number(ivaPct) || 0) / 100);
+  return { subtotal, discount, taxable, iva, total: round2(taxable + iva) };
+}
+
+// Estado que se muestra: una proforma sin respuesta pasada su validez se ve «Vencida».
+export function displayStatus(proforma, today) {
+  if (['borrador', 'enviada'].includes(proforma.status) && proforma.valid_until && proforma.valid_until < today) return EXPIRED_STATUS;
+  return PROFORMA_STATUSES.find((s) => s.value === proforma.status) || PROFORMA_STATUSES[0];
+}
+
+function numberIn(value, { min, max, integer = false, fallback = null }) {
+  if (value === undefined || value === null || String(value).trim() === '') return { value: fallback };
+  const n = Number(String(value).replace(',', '.'));
+  if (!Number.isFinite(n) || n < min || n > max || (integer && !Number.isInteger(n))) return { error: true };
+  return { value: integer ? n : round2(n) };
+}
+
+// Condiciones comerciales y datos de contacto del formulario. defaults: datos de la empresa.
+export function parseProformaConditions(body, defaults = {}) {
+  const fields = {
+    validity_days: [body.validity_days, { min: 1, max: 365, integer: true, fallback: defaults.validityDays ?? 15 }, 'La validez debe ser de 1 a 365 días.'],
+    delivery_days: [body.delivery_days, { min: 0, max: 365, integer: true }, 'El tiempo de entrega debe ser de 0 a 365 días.'],
+    advance_pct: [body.advance_pct, { min: 0, max: 100, fallback: 0 }, 'El anticipo debe estar entre 0 y 100 %.'],
+    quantity_tolerance: [body.quantity_tolerance, { min: 0, max: 50, fallback: 0 }, 'La tolerancia de cantidad debe estar entre 0 y 50 %.'],
+    discount_pct: [body.discount_pct, { min: 0, max: 100, fallback: 0 }, 'El descuento debe estar entre 0 y 100 %.'],
+    iva_pct: [body.iva_pct, { min: 0, max: 100, fallback: defaults.ivaRate ?? 15 }, 'El IVA debe estar entre 0 y 100 %.']
+  };
+  const out = {};
+  for (const [key, [raw, opts, message]] of Object.entries(fields)) {
+    const parsed = numberIn(raw, opts);
+    if (parsed.error) return { error: message };
+    out[key] = parsed.value;
+  }
+  const email = text(body.contact_email);
+  if (email && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email)) return { error: 'El correo de contacto no es válido.' };
+  const phone = text(body.contact_phone);
+  if (phone && phone.replace(/\D/g, '').length < 7) return { error: 'El teléfono / WhatsApp de contacto no es válido.' };
+  return {
+    conditions: {
+      ...out,
+      payment_terms: text(body.payment_terms) || null,
+      warranty: text(body.warranty) || null,
+      contact_name: text(body.contact_name) || null,
+      contact_email: email || null,
+      contact_phone: phone || null
+    }
+  };
+}
+
+// Número para wa.me: solo dígitos con código de país (Ecuador 593 por defecto).
+export function whatsappNumber(phone, countryCode = '593') {
+  let digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return null;
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith(countryCode)) return digits.length >= countryCode.length + 8 ? digits : null;
+  if (digits.startsWith('0')) digits = digits.slice(1);
+  if (digits.length < 8 || digits.length > 10) return null;
+  return countryCode + digits;
+}
+
+const FUELLE_LABELS = { lateral: 'Fuelle lateral', fondo: 'Fuelle de fondo', superior_fondo: 'Fuelle superior y fondo' };
+const PRINTING_TYPE_LABELS = { serigrafia: 'Serigrafía', flexografia: 'Flexografía' };
+const PRINTING_SIDE_LABELS = { anverso: 'anverso', reverso: 'reverso', anverso_reverso: 'anverso y reverso' };
+const TYPE_LABELS = { funda: 'Funda', rollo: 'Rollo', lamina: 'Lámina' };
+const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+
+// Especificaciones de una línea en texto (para el PDF y la vista): medidas, fuelle, color, impresión.
+export function itemSpecs(item) {
+  const specs = [];
+  const measures = [num(item.width), num(item.length), num(item.thickness)];
+  if (measures.some((m) => m !== null)) {
+    specs.push(`${TYPE_LABELS[item.type] || 'Medidas'} ${measures.map((m) => (m === null ? '—' : m)).join(' × ')} (A × L × E)`);
+  } else if (TYPE_LABELS[item.type]) {
+    specs.push(TYPE_LABELS[item.type]);
+  }
+  if (item.has_fuelle && item.fuelle_type) {
+    const m1 = num(item.fuelle_measure_1);
+    const m2 = num(item.fuelle_measure_2);
+    specs.push(item.fuelle_type === 'superior_fondo'
+      ? `${FUELLE_LABELS.superior_fondo}: ${m1 ?? '—'} / ${m2 ?? '—'}`
+      : `${FUELLE_LABELS[item.fuelle_type]}: ${m1 ?? '—'}`);
+  }
+  if (item.color) specs.push(`Color: ${item.color}`);
+  if (item.has_printing) {
+    const bits = [PRINTING_TYPE_LABELS[item.printing_type], item.printing_side ? `a ${PRINTING_SIDE_LABELS[item.printing_side]}` : null]
+      .filter(Boolean).join(' ');
+    const colors = item.printing_colors_text || (item.printing_colors ? `${item.printing_colors} color(es)` : null);
+    specs.push(['Impresión', bits, colors ? `(${colors})` : null].filter(Boolean).join(' '));
+  }
+  if (num(item.qty_per_bundle)) specs.push(`Empaque: ${num(item.qty_per_bundle)} por bulto${num(item.qty_per_package) ? `, ${num(item.qty_per_package)} por paquete` : ''}`);
+  if (item.observation) specs.push(`Obs.: ${item.observation}`);
+  return specs;
+}
+
+// Mensaje para WhatsApp o el cuerpo del correo.
+export function shareMessage(proforma, { companyName = '', link = '', money = (n) => `$${Number(n).toFixed(2)}` } = {}) {
+  const greeting = proforma.contact_name ? `Estimado/a ${proforma.contact_name}` : `Estimado cliente ${proforma.client}`;
+  const lines = [
+    `${greeting}:`,
+    '',
+    `Le enviamos la proforma ${proforma.code}${companyName ? ` de ${companyName}` : ''} por un total de ${money(proforma.total)}, válida hasta el ${String(proforma.valid_until || '').split('-').reverse().join('/')}.`
+  ];
+  if (link) lines.push('', `Puede descargarla aquí: ${link}`);
+  lines.push('', 'Quedamos atentos a sus comentarios.');
+  return lines.join('\n');
+}

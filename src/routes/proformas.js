@@ -1,0 +1,486 @@
+// Ventas › Proformas: cotizaciones al cliente con las mismas líneas que la orden de pedido.
+// Se crean, se editan, se generan en PDF, se envían por correo o WhatsApp y se convierten en orden de pedido.
+import { Router } from 'express';
+import crypto from 'node:crypto';
+import db from '../db/index.js';
+import { hasPermission, requirePermission } from '../auth.js';
+import { asyncHandler } from '../asyncHandler.js';
+import { logActivity } from '../activityLog.js';
+import { getColorHexMap } from '../colorPalette.js';
+import { parseOrderDetails, todayInEcuador, deliveryMethodLabel, transportPaymentLabel } from '../orderDetails.js';
+import { isEmail, mailConfigured, parseRecipients, sendMail } from '../mailer.js';
+import { money, renderProformaPdf, unitPrice } from '../proformaPdf.js';
+import {
+  APPROVABLE_STATUSES, MANUAL_STATUSES, PROFORMA_STATUSES, EXPIRED_STATUS, addDays, approvalCheck, computeTotals, displayStatus, formatProformaCode,
+  itemSpecs, parseProformaConditions, shareMessage, whatsappNumber
+} from '../proformas.js';
+import { buildCharacteristicsDetail, formOptions, getInventoryItemsFormData, parseOrderItems, saveOrderItems } from './orders.js';
+
+const router = Router();
+const BASE = '/pedidos/proformas';
+
+const ITEMS_SQL = `
+  SELECT pi.*, img.filename AS printing_image_name, lbl.name AS label_name, un.name AS unit_name
+  FROM proforma_items pi
+  LEFT JOIN sales_item_images img ON img.id = pi.printing_image_id
+  LEFT JOIN product_labels lbl ON lbl.id = pi.label_id
+  LEFT JOIN products prod ON prod.id = pi.product_id
+  LEFT JOIN units un ON un.id = prod.unit_id
+  WHERE pi.proforma_id = ? ORDER BY pi.item_number
+`;
+
+const back = (res, url, error) => res.redirect(`${url}${url.includes('?') ? '&' : '?'}error=${encodeURIComponent(error)}`);
+
+async function getCompany() {
+  return (await db.prepare('SELECT * FROM company_settings WHERE id = 1').get()) || {};
+}
+
+async function getProforma(id) {
+  const proforma = await db.prepare(`
+    SELECT p.*, s.name AS seller_name, s.user_id AS seller_user_id, o.id AS order_id,
+      COALESCE(au.full_name, au.username) AS approved_by_name
+    FROM proformas p
+    LEFT JOIN sellers s ON s.id = p.seller_id
+    LEFT JOIN sales_orders o ON o.id = p.sales_order_id
+    LEFT JOIN users au ON au.id = p.approved_by
+    WHERE p.id = ?
+  `).get(id);
+  if (!proforma) return null;
+  proforma.items = await db.prepare(ITEMS_SQL).all(proforma.id);
+  return proforma;
+}
+
+// URL pública del PDF (para WhatsApp y el correo). APP_URL fija el dominio si la app está detrás de un proxy.
+function publicLink(req, proforma) {
+  const base = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+  return `${base}/documentos/proforma/${proforma.share_token}`;
+}
+
+const proformaDefaults = (company) => ({
+  validityDays: Number(company.proforma_validity_days) || 15,
+  ivaRate: company.iva_rate ?? 15,
+  warranty: company.default_warranty || '',
+  paymentTerms: company.default_payment_terms || ''
+});
+
+// Cabecera: cliente, vendedor y forma de entrega (opcional en la proforma) + condiciones comerciales.
+async function parseHeader(body, company) {
+  if (!body.client?.trim() || !body.seller_id) return { error: 'Cliente y vendedor son obligatorios' };
+  if (!(await db.prepare('SELECT 1 FROM sellers WHERE id = ?').get(Number(body.seller_id) || 0))) return { error: 'El vendedor elegido ya no existe' };
+  let details = { general_observation: String(body.general_observation || '').trim() || null, delivery_method: null, transport_id: null, transport_payment: null };
+  if (String(body.delivery_method || '').trim()) {
+    const transportIds = (await db.prepare('SELECT id FROM transports').all()).map((t) => t.id);
+    const parsed = parseOrderDetails(body, { transportIds });
+    if (parsed.error) return { error: parsed.error };
+    details = parsed.details;
+  }
+  const { conditions, error } = parseProformaConditions(body, proformaDefaults(company));
+  if (error) return { error };
+  const transport = details.transport_id ? await db.prepare('SELECT code, name FROM transports WHERE id = ?').get(details.transport_id) : null;
+  const clientId = Number(body.client_id) || null;
+  const person = clientId ? await db.prepare('SELECT id, ruc, cedula, passport, address, delivery_address FROM people WHERE id = ?').get(clientId) : null;
+  return {
+    header: {
+      client: body.client.trim(),
+      client_id: person ? person.id : null,
+      client_ruc: person ? (person.ruc || person.cedula || person.passport || null) : null,
+      client_address: person ? (person.address || person.delivery_address || null) : null,
+      city: String(body.city || '').trim() || null,
+      branch: String(body.branch || '').trim() || null,
+      seller_id: Number(body.seller_id),
+      ...details,
+      transport_name: transport ? `${transport.code} · ${transport.name}` : null,
+      ...conditions
+    }
+  };
+}
+
+const HEADER_COLUMNS = [
+  'client', 'client_id', 'client_ruc', 'client_address', 'contact_name', 'contact_email', 'contact_phone', 'city', 'branch', 'seller_id',
+  'validity_days', 'valid_until', 'delivery_days', 'payment_terms', 'advance_pct', 'warranty', 'quantity_tolerance',
+  'general_observation', 'delivery_method', 'transport_id', 'transport_name', 'transport_payment',
+  'discount_pct', 'iva_pct', 'subtotal', 'discount', 'taxable', 'iva', 'total'
+];
+
+// Una proforma aprobada o convertida ya no se edita ni se elimina.
+function lockedReason(proforma, action) {
+  if (proforma.status === 'convertida') return `La proforma ya se convirtió en orden de pedido; no se puede ${action}.`;
+  if (proforma.status === 'aprobada') return `La proforma está aprobada; para ${action}la, el vendedor debe quitar la aprobación.`;
+  return null;
+}
+
+// Vendedor vinculado al usuario que inició sesión (si lo hay).
+async function sellerOfUser(userId) {
+  return userId ? db.prepare('SELECT id, name FROM sellers WHERE user_id = ?').get(userId) : null;
+}
+
+async function renderForm(res, proforma, company, { defaultSellerId = null } = {}) {
+  const { items: inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes } = await getInventoryItemsFormData();
+  const colorHexByName = await getColorHexMap();
+  (proforma?.items || []).forEach((it) => { it.characteristicsDetail = buildCharacteristicsDetail(it, colorHexByName); });
+  res.render('orders/form', {
+    docType: 'proforma', order: proforma, defaultSellerId, proformaDefaults: proformaDefaults(company), ...(await formOptions()),
+    inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, colorHexByName
+  });
+}
+
+async function logSend(proformaId, channel, recipient, userId, ok = true, error = null) {
+  await db.prepare('INSERT INTO proforma_sends (proforma_id, channel, recipient, ok, error, created_by) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(proformaId, channel, recipient, ok, error, userId);
+}
+
+// Al enviarla, un borrador pasa a «Enviada».
+async function markSent(proforma) {
+  if (proforma.status === 'borrador') await db.prepare("UPDATE proformas SET status = 'enviada' WHERE id = ?").run(proforma.id);
+}
+
+// ---------------------------------------------------------------- Lista
+router.get('/', requirePermission('proformas', 'consultar'), asyncHandler(async (req, res) => {
+  const today = todayInEcuador();
+  const q = String(req.query.q || '').trim();
+  const estado = String(req.query.estado || '');
+  const desde = /^\d{4}-\d{2}-\d{2}$/.test(req.query.desde || '') ? req.query.desde : '';
+  const hasta = /^\d{4}-\d{2}-\d{2}$/.test(req.query.hasta || '') ? req.query.hasta : '';
+  const where = ['1 = 1'];
+  const params = [];
+  if (q) { where.push('(p.client ILIKE ? OR p.code ILIKE ? OR s.name ILIKE ?)'); params.push(`%${q}%`, `%${q}%`, `%${q}%`); }
+  if (desde) { where.push('p.issue_date >= ?'); params.push(desde); }
+  if (hasta) { where.push('p.issue_date <= ?'); params.push(hasta); }
+  const rows = await db.prepare(`
+    SELECT p.id, p.code, p.client, p.issue_date, p.valid_until, p.total, p.status, p.contact_email, p.contact_phone,
+      p.sales_order_id, p.seller_id, s.name AS seller_name, s.user_id AS seller_user_id,
+      (SELECT COUNT(*)::int FROM proforma_items i WHERE i.proforma_id = p.id) AS item_count,
+      (SELECT MAX(created_at) FROM proforma_sends ps WHERE ps.proforma_id = p.id AND ps.ok AND ps.channel <> 'enlace') AS last_sent
+    FROM proformas p LEFT JOIN sellers s ON s.id = p.seller_id
+    WHERE ${where.join(' AND ')}
+    ORDER BY p.id DESC
+  `).all(...params);
+  rows.forEach((r) => {
+    r.state = displayStatus(r, today);
+    // Pendiente de la aprobación de quien inició sesión (es el vendedor de la proforma).
+    r.mineToApprove = Boolean(approvalCheck(r, r.seller_user_id, req.user.id, today).ok);
+  });
+  const counts = Object.fromEntries([...PROFORMA_STATUSES, EXPIRED_STATUS].map((s) => [s.value, rows.filter((r) => r.state.value === s.value).length]));
+  const toApprove = rows.filter((r) => r.mineToApprove).length;
+  let proformas = rows;
+  if (estado === 'por_aprobar') proformas = rows.filter((r) => r.mineToApprove);
+  else if (estado) proformas = rows.filter((r) => r.state.value === estado);
+  res.render('proformas/list', {
+    proformas, counts, toApprove, total: rows.length, statuses: [...PROFORMA_STATUSES, EXPIRED_STATUS],
+    canConvert: hasPermission(req.user, 'proformas_pasar_pedido', 'agregar'),
+    filters: { q, estado, desde, hasta }, money
+  });
+}));
+
+// ---------------------------------------------------------------- Crear / editar
+router.get('/new', requirePermission('proformas', 'agregar'), asyncHandler(async (req, res) => {
+  const mySeller = await sellerOfUser(req.user?.id);
+  await renderForm(res, null, await getCompany(), { defaultSellerId: mySeller?.id || null });
+}));
+
+// Nueva proforma con las líneas y condiciones de otra (para cotizar de nuevo o con cambios).
+router.get('/:id(\\d+)/duplicar', requirePermission('proformas', 'agregar'), asyncHandler(async (req, res) => {
+  const source = await getProforma(req.params.id);
+  if (!source) return res.redirect(BASE);
+  const copy = { ...source, id: null, code: null, issue_date: null, status: 'borrador' };
+  await renderForm(res, copy, await getCompany());
+}));
+
+router.post('/', requirePermission('proformas', 'agregar'), asyncHandler(async (req, res) => {
+  const company = await getCompany();
+  const { header, error } = await parseHeader(req.body, company);
+  if (error) return back(res, `${BASE}/new`, error);
+  const parsed = parseOrderItems(req.body);
+  if (parsed.error) return back(res, `${BASE}/new`, parsed.error);
+
+  const issueDate = todayInEcuador();
+  const totals = computeTotals(parsed.items, header.discount_pct, header.iva_pct);
+  const data = { ...header, ...totals, valid_until: addDays(issueDate, header.validity_days) };
+  const tx = await db.beginTransaction();
+  let created;
+  try {
+    const { n } = await tx.prepare("SELECT nextval('proforma_number_seq')::int AS n").get();
+    const code = formatProformaCode(company.proforma_prefix, n);
+    created = await tx.prepare(`
+      INSERT INTO proformas (number, code, issue_date, share_token, created_by, ${HEADER_COLUMNS.join(', ')})
+      VALUES (?, ?, ?, ?, ?, ${HEADER_COLUMNS.map(() => '?').join(', ')})
+      RETURNING id, code
+    `).get(n, code, issueDate, crypto.randomBytes(24).toString('base64url'), req.user.id, ...HEADER_COLUMNS.map((c) => data[c] ?? null));
+    await saveOrderItems(created.id, parsed.items, { executor: tx, table: 'proforma_items', fk: 'proforma_id' });
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback();
+    throw err;
+  }
+  await logActivity(req, `Creó la proforma ${created.code} para "${header.client}"`);
+  res.redirect(`${BASE}/${created.id}?ok=${encodeURIComponent(`Proforma ${created.code} creada. Ya puedes descargarla o enviarla al cliente.`)}`);
+}));
+
+router.get('/:id(\\d+)/edit', requirePermission('proformas', 'modificar'), asyncHandler(async (req, res) => {
+  const proforma = await getProforma(req.params.id);
+  if (!proforma) return res.redirect(BASE);
+  const locked = lockedReason(proforma, 'editar');
+  if (locked) return back(res, `${BASE}/${proforma.id}`, locked);
+  await renderForm(res, proforma, await getCompany());
+}));
+
+router.post('/:id(\\d+)', requirePermission('proformas', 'modificar'), asyncHandler(async (req, res) => {
+  const current = await db.prepare('SELECT * FROM proformas WHERE id = ?').get(req.params.id);
+  if (!current) return res.redirect(BASE);
+  const url = `${BASE}/${current.id}`;
+  const locked = lockedReason(current, 'editar');
+  if (locked) return back(res, url, locked);
+  const { header, error } = await parseHeader(req.body, await getCompany());
+  if (error) return back(res, `${url}/edit`, error);
+  const parsed = parseOrderItems(req.body);
+  if (parsed.error) return back(res, `${url}/edit`, parsed.error);
+
+  const totals = computeTotals(parsed.items, header.discount_pct, header.iva_pct);
+  const data = { ...header, ...totals, valid_until: addDays(current.issue_date, header.validity_days) };
+  const tx = await db.beginTransaction();
+  try {
+    await tx.prepare(`
+      UPDATE proformas SET ${HEADER_COLUMNS.map((c) => `${c} = ?`).join(', ')},
+        updated_at = to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+      WHERE id = ?
+    `).run(...HEADER_COLUMNS.map((c) => data[c] ?? null), current.id);
+    await saveOrderItems(current.id, parsed.items, { executor: tx, table: 'proforma_items', fk: 'proforma_id' });
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback();
+    throw err;
+  }
+  await logActivity(req, `Editó la proforma ${current.code} de "${header.client}"`);
+  res.redirect(`${url}?ok=${encodeURIComponent('Proforma actualizada.')}`);
+}));
+
+router.post('/:id(\\d+)/delete', requirePermission('proformas', 'eliminar'), asyncHandler(async (req, res) => {
+  const proforma = await db.prepare('SELECT * FROM proformas WHERE id = ?').get(req.params.id);
+  if (!proforma) return res.redirect(BASE);
+  const locked = lockedReason(proforma, 'eliminar');
+  if (locked) return back(res, BASE, `${proforma.code}: ${locked}`);
+  await db.prepare('DELETE FROM proformas WHERE id = ?').run(proforma.id);
+  await logActivity(req, `Eliminó la proforma ${proforma.code} de "${proforma.client}"`);
+  res.redirect(`${BASE}?ok=${encodeURIComponent(`Proforma ${proforma.code} eliminada.`)}`);
+}));
+
+// ---------------------------------------------------------------- Ver, PDF y estado
+router.get('/:id(\\d+)', requirePermission('proformas', 'consultar'), asyncHandler(async (req, res) => {
+  const proforma = await getProforma(req.params.id);
+  if (!proforma) return res.redirect(BASE);
+  const today = todayInEcuador();
+  const sends = await db.prepare(`
+    SELECT ps.*, COALESCE(u.full_name, u.username) AS user_name
+    FROM proforma_sends ps LEFT JOIN users u ON u.id = ps.created_by
+    WHERE ps.proforma_id = ? ORDER BY ps.id DESC LIMIT 30
+  `).all(proforma.id);
+  proforma.items.forEach((it) => { it.specs = itemSpecs(it); });
+  const company = await getCompany();
+  const link = publicLink(req, proforma);
+  res.render('proformas/view', {
+    proforma, sends, link, money, unitPrice,
+    state: displayStatus(proforma, today),
+    statuses: PROFORMA_STATUSES.filter((s) => MANUAL_STATUSES.includes(s.value)),
+    deliveryLabel: [deliveryMethodLabel(proforma.delivery_method), proforma.transport_name, transportPaymentLabel(proforma.transport_payment)].filter(Boolean).join(' · '),
+    mailReady: mailConfigured(),
+    whatsapp: whatsappNumber(proforma.contact_phone),
+    shareText: shareMessage(proforma, { companyName: company.trade_name || company.business_name || '', link, money }),
+    canModify: hasPermission(req.user, 'proformas', 'modificar'),
+    canDelete: hasPermission(req.user, 'proformas', 'eliminar'),
+    canAdd: hasPermission(req.user, 'proformas', 'agregar'),
+    canConvert: hasPermission(req.user, 'proformas_pasar_pedido', 'agregar'),
+    isOwnerSeller: Boolean(proforma.seller_user_id) && proforma.seller_user_id === req.user.id,
+    approval: approvalCheck(proforma, proforma.seller_user_id, req.user.id, today),
+    approvable: APPROVABLE_STATUSES.includes(proforma.status)
+  });
+}));
+
+async function sendPdf(res, proforma, { download = false } = {}) {
+  const company = await getCompany();
+  const seller = proforma.seller_id ? await db.prepare('SELECT name FROM sellers WHERE id = ?').get(proforma.seller_id) : null;
+  const pdf = await renderProformaPdf({ proforma, items: proforma.items, company, seller });
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename="Proforma-${proforma.code}.pdf"`,
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff'
+  });
+  res.send(pdf);
+}
+
+router.get('/:id(\\d+)/pdf', requirePermission('proformas', 'consultar'), asyncHandler(async (req, res) => {
+  const proforma = await getProforma(req.params.id);
+  if (!proforma) return res.redirect(BASE);
+  await sendPdf(res, proforma, { download: req.query.descargar === '1' });
+}));
+
+router.post('/:id(\\d+)/estado', requirePermission('proformas', 'modificar'), asyncHandler(async (req, res) => {
+  const proforma = await db.prepare('SELECT * FROM proformas WHERE id = ?').get(req.params.id);
+  if (!proforma) return res.redirect(BASE);
+  const url = `${BASE}/${proforma.id}`;
+  const status = String(req.body.status || '');
+  if (proforma.status === 'convertida') return back(res, url, 'La proforma ya se convirtió en orden de pedido.');
+  if (proforma.status === 'aprobada') return back(res, url, 'La proforma está aprobada; solo el vendedor puede quitar la aprobación.');
+  if (!MANUAL_STATUSES.includes(status)) return back(res, url, 'Estado no válido.');
+  const note = String(req.body.note || '').trim().slice(0, 500) || null;
+  await db.prepare('UPDATE proformas SET status = ?, status_note = ? WHERE id = ?').run(status, note, proforma.id);
+  const label = PROFORMA_STATUSES.find((s) => s.value === status).label;
+  await logActivity(req, `Marcó la proforma ${proforma.code} como «${label}»${note ? `: ${note}` : ''}`);
+  res.redirect(`${url}?ok=${encodeURIComponent(`Proforma marcada como «${label}».`)}`);
+}));
+
+// ---------------------------------------------------------------- Aprobación del vendedor
+// Solo el usuario vinculado al vendedor de la proforma la aprueba; después la asistente de ventas la pasa a pedido.
+router.post('/:id(\\d+)/aprobar', requirePermission('proformas', 'consultar'), asyncHandler(async (req, res) => {
+  const proforma = await getProforma(req.params.id);
+  if (!proforma) return res.redirect(BASE);
+  const url = `${BASE}/${proforma.id}`;
+  const check = approvalCheck(proforma, proforma.seller_user_id, req.user.id, todayInEcuador());
+  if (check.error) return back(res, url, check.error);
+  const note = String(req.body.note || '').trim().slice(0, 500) || null;
+  const result = await db.prepare(`
+    UPDATE proformas SET status = 'aprobada', approved_by = ?, status_note = COALESCE(?, status_note),
+      approved_at = to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+    WHERE id = ? AND status = ?
+  `).run(req.user.id, note, proforma.id, proforma.status);
+  if (!result.changes) return back(res, url, 'La proforma cambió mientras la revisabas. Vuelve a intentarlo.');
+  await logActivity(req, `Aprobó la proforma ${proforma.code} de "${proforma.client}"`);
+  res.redirect(`${url}?ok=${encodeURIComponent('Proforma aprobada. La asistente de ventas ya puede pasarla a orden de pedido.')}`);
+}));
+
+router.post('/:id(\\d+)/quitar-aprobacion', requirePermission('proformas', 'consultar'), asyncHandler(async (req, res) => {
+  const proforma = await getProforma(req.params.id);
+  if (!proforma) return res.redirect(BASE);
+  const url = `${BASE}/${proforma.id}`;
+  if (proforma.status !== 'aprobada') return back(res, url, 'La proforma no está aprobada.');
+  if (!proforma.seller_user_id || proforma.seller_user_id !== req.user.id) return back(res, url, 'Solo el vendedor que realizó la proforma puede quitar la aprobación.');
+  await db.prepare("UPDATE proformas SET status = 'aceptada', approved_by = NULL, approved_at = NULL WHERE id = ? AND status = 'aprobada'").run(proforma.id);
+  await logActivity(req, `Quitó la aprobación de la proforma ${proforma.code}`);
+  res.redirect(`${url}?ok=${encodeURIComponent('Se quitó la aprobación. La proforma volvió a «Aceptada por el cliente» y ya se puede editar.')}`);
+}));
+
+// ---------------------------------------------------------------- Enviar al cliente
+router.post('/:id(\\d+)/correo', requirePermission('proformas', 'consultar'), asyncHandler(async (req, res) => {
+  const proforma = await getProforma(req.params.id);
+  if (!proforma) return res.status(404).json({ error: 'No se encontró la proforma.' });
+  if (!mailConfigured()) return res.status(400).json({ error: 'El envío de correos no está configurado en el servidor. Usa «Abrir en mi correo» o WhatsApp.' });
+  const to = parseRecipients(req.body.to);
+  const cc = parseRecipients(req.body.cc);
+  if (!to.length) return res.status(400).json({ error: 'Escribe al menos un correo de destino.' });
+  const invalid = [...to, ...cc].find((e) => !isEmail(e));
+  if (invalid) return res.status(400).json({ error: `El correo «${invalid}» no es válido.` });
+  if (to.length + cc.length > 10) return res.status(400).json({ error: 'Máximo 10 destinatarios.' });
+  const subject = String(req.body.subject || '').trim().slice(0, 200) || `Proforma ${proforma.code}`;
+  const message = String(req.body.message || '').trim().slice(0, 5000);
+
+  const company = await getCompany();
+  const seller = proforma.seller_id ? await db.prepare('SELECT name FROM sellers WHERE id = ?').get(proforma.seller_id) : null;
+  const pdf = await renderProformaPdf({ proforma, items: proforma.items, company, seller });
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const recipients = [...to, ...cc].join(', ');
+  try {
+    await sendMail({
+      to, cc: cc.length ? cc : undefined, subject,
+      text: message,
+      html: `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2933">${esc(message).replace(/\n/g, '<br>')}</div>`,
+      attachments: [{ filename: `Proforma-${proforma.code}.pdf`, content: pdf, contentType: 'application/pdf' }],
+      replyTo: company.company_email || undefined,
+      fromName: company.trade_name || company.business_name || undefined
+    });
+  } catch (err) {
+    await logSend(proforma.id, 'correo', recipients, req.user.id, false, String(err.message || err).slice(0, 300));
+    return res.status(502).json({ error: `No se pudo enviar el correo: ${err.message || err}` });
+  }
+  await logSend(proforma.id, 'correo', recipients, req.user.id);
+  await markSent(proforma);
+  await logActivity(req, `Envió por correo la proforma ${proforma.code} a ${recipients}`);
+  res.json({ ok: true, message: `Proforma enviada a ${recipients}.` });
+}));
+
+// WhatsApp no permite adjuntar desde un enlace: se abre el chat con el mensaje y el enlace al PDF.
+router.post('/:id(\\d+)/whatsapp', requirePermission('proformas', 'consultar'), asyncHandler(async (req, res) => {
+  const proforma = await db.prepare('SELECT * FROM proformas WHERE id = ?').get(req.params.id);
+  if (!proforma) return res.status(404).json({ error: 'No se encontró la proforma.' });
+  const number = whatsappNumber(req.body.phone);
+  if (!number) return res.status(400).json({ error: 'Escribe un número de WhatsApp válido (por ejemplo 0991234567).' });
+  const message = String(req.body.message || '').trim().slice(0, 3000);
+  if (!message) return res.status(400).json({ error: 'Escribe el mensaje.' });
+  await logSend(proforma.id, 'whatsapp', `+${number}`, req.user.id);
+  await markSent(proforma);
+  await logActivity(req, `Envió por WhatsApp la proforma ${proforma.code} a +${number}`);
+  res.json({ ok: true, url: `https://wa.me/${number}?text=${encodeURIComponent(message)}` });
+}));
+
+// Registro de «Abrir en mi correo» (mailto): no se puede confirmar el envío, solo que se preparó.
+router.post('/:id(\\d+)/correo-manual', requirePermission('proformas', 'consultar'), asyncHandler(async (req, res) => {
+  const proforma = await db.prepare('SELECT * FROM proformas WHERE id = ?').get(req.params.id);
+  if (!proforma) return res.status(404).json({ error: 'No se encontró la proforma.' });
+  const to = parseRecipients(req.body.to).filter(isEmail).join(', ');
+  await logSend(proforma.id, 'correo', `${to || 'sin destinatario'} (desde el correo del usuario)`, req.user.id);
+  await markSent(proforma);
+  res.json({ ok: true });
+}));
+
+// ---------------------------------------------------------------- Convertir en orden de pedido
+// Lo hace la asistente de ventas (permiso «Proformas › Pasar aprobadas a orden de pedido»), solo con proformas aprobadas.
+router.post('/:id(\\d+)/convertir', requirePermission('proformas_pasar_pedido', 'agregar'), asyncHandler(async (req, res) => {
+  const proforma = await getProforma(req.params.id);
+  if (!proforma) return res.redirect(BASE);
+  const url = `${BASE}/${proforma.id}`;
+  if (proforma.status === 'convertida') return back(res, url, 'La proforma ya se convirtió en orden de pedido.');
+  if (proforma.status !== 'aprobada') return back(res, url, 'Solo se pasan a orden de pedido las proformas aprobadas por su vendedor.');
+  if (!proforma.items.length) return back(res, url, 'La proforma no tiene productos.');
+
+  const tx = await db.beginTransaction();
+  let orderId;
+  try {
+    const locked = await tx.prepare('SELECT status FROM proformas WHERE id = ? FOR UPDATE').get(proforma.id);
+    if (locked.status !== 'aprobada') {
+      await tx.rollback();
+      return back(res, url, locked.status === 'convertida'
+        ? 'La proforma ya se convirtió en orden de pedido.'
+        : 'La proforma ya no está aprobada.');
+    }
+    const order = await tx.prepare(`
+      INSERT INTO sales_orders (
+        client, client_id, proforma_number, order_date, city, branch, seller_id,
+        general_observation, delivery_method, transport_id, transport_name, transport_payment
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      RETURNING id
+    `).get(
+      proforma.client, proforma.client_id, proforma.code, todayInEcuador(), proforma.city, proforma.branch, proforma.seller_id,
+      proforma.general_observation, proforma.delivery_method, proforma.transport_id, proforma.transport_name, proforma.transport_payment
+    );
+    orderId = order.id;
+    await saveOrderItems(orderId, proforma.items, { executor: tx });
+    await tx.prepare("UPDATE proformas SET status = 'convertida', sales_order_id = ? WHERE id = ?").run(orderId, proforma.id);
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback();
+    throw err;
+  }
+  await logActivity(req, `Convirtió la proforma ${proforma.code} en la orden de pedido #${orderId}`);
+  const canEditOrder = hasPermission(req.user, 'ordenes', 'modificar');
+  const message = `Orden de pedido #${orderId} creada desde la proforma ${proforma.code}.${canEditOrder ? ' Completa la fecha y la forma de entrega.' : ''}`;
+  const target = canEditOrder ? `/pedidos/${orderId}/edit` : `/pedidos/${orderId}`;
+  res.redirect(`${target}?ok=${encodeURIComponent(message)}`);
+}));
+
+export default router;
+
+// ---------------------------------------------------------------- Enlace público del PDF (sin sesión)
+// Lo abre el cliente desde WhatsApp o el correo. El token es aleatorio y largo; no expone otros datos.
+export const publicProformaRouter = Router();
+publicProformaRouter.get('/:token([A-Za-z0-9_-]{20,64})', asyncHandler(async (req, res) => {
+  const row = await db.prepare('SELECT id FROM proformas WHERE share_token = ?').get(req.params.token);
+  if (!row) return res.status(404).send('Documento no encontrado o ya no está disponible.');
+  const proforma = await getProforma(row.id);
+  // Se registra la apertura (como máximo una vez por hora) para saber que el cliente la vio.
+  // Si la abre alguien con sesión en el sistema (por ejemplo, el vendedor), no cuenta.
+  const recent = req.user ? true : await db.prepare(`
+    SELECT 1 FROM proforma_sends WHERE proforma_id = ? AND channel = 'enlace'
+      AND created_at > to_char((now() - interval '1 hour') AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+  `).get(proforma.id);
+  if (!recent) await logSend(proforma.id, 'enlace', 'El cliente abrió el enlace', null);
+  await sendPdf(res, proforma, { download: req.query.descargar === '1' });
+}));

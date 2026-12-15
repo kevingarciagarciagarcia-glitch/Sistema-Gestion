@@ -25,6 +25,9 @@
         <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Ocultar menú">✕</button>
       </div>
       <nav class="main-nav">
+        <% if (hasPermission('proformas', 'consultar')) { %>
+          <a href="/pedidos/proformas" class="<%= currentPage === 'proformas' ? 'active' : '' %>">Proformas</a>
+        <% } %>
         <% if (hasPermission('ordenes', 'consultar')) { %>
           <a href="/pedidos" class="<%= currentPage === 'orders' ? 'active' : '' %>">Órdenes de Pedido</a>
         <% } %>

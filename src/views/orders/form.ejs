@@ -1,6 +1,15 @@
-<%- include('../partials/orders-header', { currentPage: 'orders' }) %>
+<%
+  // El mismo formulario sirve para la orden de pedido y para la proforma (docType = 'proforma').
+  const isProforma = locals.docType === 'proforma';
+  const pf = isProforma ? (order || {}) : null;
+  const pfDefaults = locals.proformaDefaults || {};
+  const formAction = isProforma
+    ? (order?.id ? `/pedidos/proformas/${order.id}` : '/pedidos/proformas')
+    : (order ? `/pedidos/${order.id}` : '/pedidos');
+%>
+<%- include('../partials/orders-header', { currentPage: isProforma ? 'proformas' : 'orders' }) %>
 
-<h1><%= order ? `Editar orden #${order.id}` : 'Nueva orden de pedido' %></h1>
+<h1><%= isProforma ? (order?.id ? `Editar proforma ${order.code}` : 'Nueva proforma') : (order ? `Editar orden #${order.id}` : 'Nueva orden de pedido') %></h1>
 
 <% if (query.error) { %>
   <div class="alert error" style="position: relative; padding-right: 2.5rem;">
@@ -11,13 +20,13 @@
 <% } %>
 
 <div class="card">
-  <form method="post" action="<%= order ? `/pedidos/${order.id}` : '/pedidos' %>" id="order-form">
+  <form method="post" action="<%= formAction %>" id="order-form"<% if (isProforma) { %> data-doc="proforma"<% } %>>
     <div id="order-form-error" class="alert error" style="display: none; position: relative; padding-right: 2.5rem;">
       <button type="button" id="order-form-error-close" aria-label="Cerrar"
         style="position: absolute; top: 0.5rem; right: 0.6rem; background: none; border: none; font-size: 1.1rem; line-height: 1; cursor: pointer; color: inherit; opacity: 0.7;">✕</button>
       <span id="order-form-error-text"></span>
     </div>
-    <h2 style="margin-top: 0;">Datos de la orden</h2>
+    <h2 style="margin-top: 0;"><%= isProforma ? 'Datos de la proforma' : 'Datos de la orden' %></h2>
     <div class="form-grid">
       <div class="field" style="position: relative;">
         <label for="client_search">Cliente</label>
@@ -28,6 +37,25 @@
         <input type="hidden" id="client_id" name="client_id" value="<%= order?.client_id || '' %>">
         <div id="client_suggestions" class="suggestions-list"></div>
       </div>
+      <% if (isProforma) { %>
+      <div class="field">
+        <label>N° de proforma</label>
+        <input type="text" value="<%= pf.code || 'Se asigna al guardar' %>" readonly tabindex="-1" style="background: var(--bg, #f1f5f9); cursor: not-allowed;">
+      </div>
+      <div class="field">
+        <label for="issue_date">Fecha de emisión</label>
+        <input type="date" id="issue_date" value="<%= pf.issue_date || today %>" data-issue-date readonly tabindex="-1" style="background: var(--bg, #f1f5f9); cursor: not-allowed;">
+      </div>
+      <div class="field">
+        <label for="validity_days">Validez de la oferta (días)</label>
+        <input type="number" id="validity_days" name="validity_days" min="1" max="365" step="1" required value="<%= pf.validity_days ?? pfDefaults.validityDays ?? 15 %>">
+        <small class="muted" id="valid-until-hint">Válida hasta: —</small>
+      </div>
+      <div class="field">
+        <label for="delivery_days">Tiempo de entrega (días hábiles)</label>
+        <input type="number" id="delivery_days" name="delivery_days" min="0" max="365" step="1" value="<%= pf.delivery_days ?? '' %>" placeholder="Ej.: 15">
+      </div>
+      <% } else { %>
       <div class="field">
         <label for="proforma_number">N° Proforma</label>
         <input type="text" id="proforma_number" name="proforma_number" value="<%= order?.proforma_number || '' %>">
@@ -41,6 +69,7 @@
         <label for="delivery_date">Fecha de Entrega</label>
         <input type="date" id="delivery_date" name="delivery_date" value="<%= order?.delivery_date || '' %>">
       </div>
+      <% } %>
       <div class="field">
         <label for="city">Ciudad</label>
         <input type="text" id="city" name="city" value="<%= order?.city || '' %>">
@@ -57,22 +86,41 @@
         <select data-catalog="vendedores" id="seller_id" name="seller_id" required>
           <option value="">Selecciona un vendedor</option>
           <% sellers.forEach(s => { %>
-            <option value="<%= s.id %>" <%= order?.seller_id === s.id ? 'selected' : '' %>><%= s.name %></option>
+            <option value="<%= s.id %>" <%= (order ? order.seller_id === s.id : locals.defaultSellerId === s.id) ? 'selected' : '' %>><%= s.name %></option>
           <% }) %>
         </select>
       </div>
     </div>
 
+    <% if (isProforma) { %>
+    <h2>Contacto del cliente</h2>
+    <p class="muted" style="margin-top: -0.4rem;">Se llenan con los datos del cliente; puedes cambiarlos. Se usan en el PDF y para enviar la proforma.</p>
+    <div class="form-grid">
+      <div class="field">
+        <label for="contact_name">Atención a</label>
+        <input type="text" id="contact_name" name="contact_name" maxlength="120" value="<%= pf.contact_name || '' %>" placeholder="Persona de contacto">
+      </div>
+      <div class="field">
+        <label for="contact_email">Correo</label>
+        <input type="email" id="contact_email" name="contact_email" maxlength="160" value="<%= pf.contact_email || '' %>" placeholder="cliente@correo.com">
+      </div>
+      <div class="field">
+        <label for="contact_phone">Teléfono / WhatsApp</label>
+        <input type="tel" id="contact_phone" name="contact_phone" maxlength="40" value="<%= pf.contact_phone || '' %>" placeholder="0991234567">
+      </div>
+    </div>
+    <% } %>
+
     <h2>Detalles adicionales</h2>
     <div class="form-grid">
       <div class="field" style="grid-column: 1 / -1;">
         <label for="general_observation">Observación general</label>
-        <textarea id="general_observation" name="general_observation" rows="3" placeholder="Indicaciones generales del pedido"><%= order?.general_observation || '' %></textarea>
+        <textarea id="general_observation" name="general_observation" rows="3" placeholder="<%= isProforma ? 'Observaciones que verá el cliente en la proforma' : 'Indicaciones generales del pedido' %>"><%= order?.general_observation || '' %></textarea>
       </div>
       <div class="field">
         <label for="delivery_method">Forma de entrega</label>
-        <select id="delivery_method" name="delivery_method" required>
-          <option value="">Selecciona la forma de entrega</option>
+        <select id="delivery_method" name="delivery_method" <%= isProforma ? '' : 'required' %>>
+          <option value=""><%= isProforma ? 'Sin especificar' : 'Selecciona la forma de entrega' %></option>
           <% deliveryMethods.forEach(m => { %>
             <option value="<%= m.value %>" data-needs-transport="<%= m.needsTransport ? '1' : '' %>" <%= order?.delivery_method === m.value ? 'selected' : '' %>><%= m.label %></option>
           <% }) %>
@@ -121,12 +169,60 @@
     </div>
     <button type="button" id="add-row-btn" class="btn secondary" style="margin-top: 0.75rem;">+ Agregar línea</button>
 
+    <% if (isProforma) { %>
+    <div class="pf-bottom">
+      <div>
+        <h2 style="margin-top: 0.5rem;">Condiciones comerciales</h2>
+        <div class="form-grid">
+          <div class="field">
+            <label for="payment_terms">Forma de pago</label>
+            <input type="text" id="payment_terms" name="payment_terms" maxlength="200" list="payment-terms-options" value="<%= pf.payment_terms ?? pfDefaults.paymentTerms ?? '' %>" placeholder="Ej.: Contado / Crédito 30 días">
+            <datalist id="payment-terms-options">
+              <option value="Contado"><option value="Contado contra entrega"><option value="Crédito 15 días"><option value="Crédito 30 días"><option value="Crédito 45 días"><option value="Crédito 60 días"><option value="50 % de anticipo y saldo contra entrega">
+            </datalist>
+          </div>
+          <div class="field">
+            <label for="advance_pct">Anticipo (%)</label>
+            <input type="number" id="advance_pct" name="advance_pct" min="0" max="100" step="any" value="<%= pf.advance_pct ?? 0 %>">
+          </div>
+          <div class="field">
+            <label for="quantity_tolerance">Tolerancia de cantidad (± %)</label>
+            <input type="number" id="quantity_tolerance" name="quantity_tolerance" min="0" max="50" step="any" value="<%= pf.quantity_tolerance ?? 10 %>">
+            <small class="muted">Variación permitida en la cantidad producida.</small>
+          </div>
+          <div class="field" style="grid-column: 1 / -1;">
+            <label for="warranty">Garantía</label>
+            <input type="text" id="warranty" name="warranty" maxlength="300" value="<%= pf.warranty ?? pfDefaults.warranty ?? '' %>">
+          </div>
+        </div>
+      </div>
+      <div class="pf-totals">
+        <div class="pf-total-row"><span>Subtotal</span><strong id="order-subtotal">$0.00</strong></div>
+        <div class="pf-total-row">
+          <label for="discount_pct">Descuento</label>
+          <span><input type="number" id="discount_pct" name="discount_pct" min="0" max="100" step="any" value="<%= pf.discount_pct ?? 0 %>"> %</span>
+          <strong id="pf-discount">$0.00</strong>
+        </div>
+        <div class="pf-total-row"><span>Subtotal neto</span><strong id="pf-taxable">$0.00</strong></div>
+        <div class="pf-total-row">
+          <label for="iva_pct">IVA</label>
+          <span><input type="number" id="iva_pct" name="iva_pct" min="0" max="100" step="any" value="<%= pf.iva_pct ?? pfDefaults.ivaRate ?? 15 %>"> %</span>
+          <strong id="pf-iva">$0.00</strong>
+        </div>
+        <div class="pf-total-row pf-grand"><span>Total</span><strong id="pf-total">$0.00</strong></div>
+      </div>
+    </div>
+
+    <button class="btn" type="submit">Guardar proforma</button>
+    <a class="btn secondary" href="<%= order?.id ? `/pedidos/proformas/${order.id}` : '/pedidos/proformas' %>">Cancelar</a>
+    <% } else { %>
     <div style="text-align: right; margin: 1rem 0; font-size: 1.1rem;">
       Subtotal: <strong id="order-subtotal">$0.00</strong>
     </div>
 
     <button class="btn" type="submit">Guardar orden</button>
     <a class="btn secondary" href="/pedidos">Cancelar</a>
+    <% } %>
   </form>
 </div>
 
@@ -406,6 +502,7 @@
     if (!client) { fillBranches(null, ''); return; }
     cityInput.value = client.city || '';
     fillBranches(client, '');
+    document.dispatchEvent(new CustomEvent('order:client', { detail: client }));
   }
 
   (function initClient() {
@@ -688,6 +785,7 @@
       sum += qty * price;
     });
     subtotalEl.textContent = `$${sum.toFixed(2)}`;
+    document.dispatchEvent(new CustomEvent('order:subtotal', { detail: sum }));
   }
 
   function updateRowTotal(row) {
@@ -1515,7 +1613,7 @@
 
     if (!anyProduct) {
       e.preventDefault();
-      showFormError('Agrega al menos un producto a la orden.');
+      showFormError(`Agrega al menos un producto a la ${document.getElementById('order-form').dataset.doc === 'proforma' ? 'proforma' : 'orden'}.`);
       document.getElementById('items-table-wrapper').scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
@@ -1564,5 +1662,71 @@
 
   updateSubtotal();
 </script>
+
+<% if (isProforma) { %>
+<style>
+  .pf-bottom { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1.5rem; align-items: start; margin: 1rem 0 1.25rem; }
+  .pf-totals { border: 1px solid var(--border); border-radius: 12px; padding: 0.75rem 1rem; background: var(--bg); }
+  .pf-total-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 0.5rem; padding: 0.3rem 0; font-size: 0.95rem; }
+  .pf-total-row > span:first-child, .pf-total-row > label { color: var(--muted); margin: 0; font-size: 0.95rem; }
+  .pf-total-row > strong { grid-column: 3; text-align: right; min-width: 6.5rem; }
+  .pf-total-row input { width: 4.8rem; padding: 0.25rem 0.4rem; text-align: right; }
+  .pf-grand { border-top: 2px solid var(--border); margin-top: 0.3rem; padding-top: 0.55rem; font-size: 1.15rem; }
+  .pf-grand > span:first-child { color: var(--text); font-weight: 700; }
+  .pf-grand > strong { color: var(--primary); font-size: 1.25rem; }
+  @media (max-width: 860px) { .pf-bottom { grid-template-columns: 1fr; } }
+</style>
+<script>
+  (function () {
+    const money = (n) => `$${(Math.round(n * 100) / 100).toFixed(2)}`;
+    const discountInput = document.getElementById('discount_pct');
+    const ivaInput = document.getElementById('iva_pct');
+    let subtotal = 0;
+    function totals() {
+      const discount = Math.round(subtotal * (Number(discountInput.value) || 0)) / 100;
+      const taxable = Math.round((subtotal - discount) * 100) / 100;
+      const iva = Math.round(taxable * (Number(ivaInput.value) || 0)) / 100;
+      document.getElementById('pf-discount').textContent = discount > 0 ? `- ${money(discount)}` : money(0);
+      document.getElementById('pf-taxable').textContent = money(taxable);
+      document.getElementById('pf-iva').textContent = money(iva);
+      document.getElementById('pf-total').textContent = money(taxable + iva);
+    }
+    document.addEventListener('order:subtotal', (e) => { subtotal = Number(e.detail) || 0; totals(); });
+    discountInput.addEventListener('input', totals);
+    ivaInput.addEventListener('input', totals);
+
+    // Válida hasta = fecha de emisión + días de validez.
+    const issue = document.querySelector('[data-issue-date]');
+    const validity = document.getElementById('validity_days');
+    const hint = document.getElementById('valid-until-hint');
+    function validUntil() {
+      const days = Number(validity.value);
+      if (!issue.value || !Number.isInteger(days) || days < 1) { hint.textContent = 'Válida hasta: —'; return; }
+      const [y, m, d] = issue.value.split('-').map(Number);
+      const date = new Date(Date.UTC(y, m - 1, d + days));
+      hint.textContent = `Válida hasta: ${date.toISOString().slice(0, 10).split('-').reverse().join('/')}`;
+    }
+    validity.addEventListener('input', validUntil);
+    validUntil();
+
+    // Al elegir el cliente se proponen su contacto, correo, teléfono y forma de pago.
+    const contactName = document.getElementById('contact_name');
+    const contactEmail = document.getElementById('contact_email');
+    const contactPhone = document.getElementById('contact_phone');
+    const paymentTerms = document.getElementById('payment_terms');
+    document.addEventListener('order:client', (e) => {
+      const c = e.detail || {};
+      if (c.contact) contactName.value = c.contact;
+      if (c.email) contactEmail.value = c.email;
+      if (c.phone) contactPhone.value = c.phone;
+      if (c.paymentDays > 0 && !paymentTerms.dataset.touched) paymentTerms.value = `Crédito ${c.paymentDays} días`;
+    });
+    paymentTerms.addEventListener('input', () => { paymentTerms.dataset.touched = '1'; });
+    // Las líneas guardadas ya calcularon el subtotal antes de cargar este script.
+    subtotal = Number(document.getElementById('order-subtotal').textContent.replace(/[^0-9.]/g, '')) || 0;
+    totals();
+  })();
+</script>
+<% } %>
 
 <%- include('../partials/footer') %>

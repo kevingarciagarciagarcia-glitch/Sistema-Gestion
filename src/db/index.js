@@ -764,6 +764,117 @@ async function initSchema() {
     ALTER TABLE products ADD COLUMN IF NOT EXISTS created_from_order BOOLEAN NOT NULL DEFAULT false;
   `);
 
+  // Ventas › Proformas: cotización al cliente con las mismas líneas que la orden de pedido,
+  // condiciones comerciales, IVA, PDF y envío por correo o WhatsApp. Se puede convertir en orden de pedido.
+  await exec(`
+    CREATE SEQUENCE IF NOT EXISTS proforma_number_seq;
+    CREATE TABLE IF NOT EXISTS proformas (
+      id SERIAL PRIMARY KEY,
+      number INTEGER NOT NULL UNIQUE,
+      code TEXT NOT NULL UNIQUE,
+      client TEXT NOT NULL,
+      client_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+      client_ruc TEXT,
+      client_address TEXT,
+      contact_name TEXT,
+      contact_email TEXT,
+      contact_phone TEXT,
+      city TEXT,
+      branch TEXT,
+      seller_id INTEGER REFERENCES sellers(id) ON DELETE SET NULL,
+      issue_date TEXT NOT NULL,
+      validity_days INTEGER NOT NULL DEFAULT 15 CHECK (validity_days BETWEEN 1 AND 365),
+      valid_until TEXT NOT NULL,
+      delivery_days INTEGER CHECK (delivery_days BETWEEN 0 AND 365),
+      payment_terms TEXT,
+      advance_pct DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (advance_pct BETWEEN 0 AND 100),
+      warranty TEXT,
+      quantity_tolerance DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (quantity_tolerance BETWEEN 0 AND 50),
+      general_observation TEXT,
+      delivery_method TEXT CHECK (delivery_method IN ('encomienda', 'carga_pesada', 'interno')),
+      transport_id INTEGER REFERENCES transports(id) ON DELETE SET NULL,
+      transport_name TEXT,
+      transport_payment TEXT CHECK (transport_payment IN ('flete_al_cobro', 'flete_pagado')),
+      discount_pct DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (discount_pct BETWEEN 0 AND 100),
+      iva_pct DOUBLE PRECISION NOT NULL DEFAULT 15 CHECK (iva_pct BETWEEN 0 AND 100),
+      subtotal DOUBLE PRECISION NOT NULL DEFAULT 0,
+      discount DOUBLE PRECISION NOT NULL DEFAULT 0,
+      taxable DOUBLE PRECISION NOT NULL DEFAULT 0,
+      iva DOUBLE PRECISION NOT NULL DEFAULT 0,
+      total DOUBLE PRECISION NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'borrador' CHECK (status IN ('borrador', 'enviada', 'aceptada', 'aprobada', 'rechazada', 'convertida')),
+      status_note TEXT,
+      sales_order_id INTEGER REFERENCES sales_orders(id) ON DELETE SET NULL,
+      share_token TEXT NOT NULL UNIQUE,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS'),
+      updated_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS proforma_items (
+      id SERIAL PRIMARY KEY,
+      proforma_id INTEGER NOT NULL REFERENCES proformas(id) ON DELETE CASCADE,
+      item_number INTEGER NOT NULL,
+      source_type TEXT NOT NULL DEFAULT 'personalizado' CHECK (source_type IN ('inventario', 'personalizado')),
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      product_code TEXT,
+      type TEXT NOT NULL CHECK (type IN ('rollo', 'funda', 'lamina')),
+      product TEXT NOT NULL,
+      color TEXT,
+      width DOUBLE PRECISION,
+      length DOUBLE PRECISION,
+      thickness DOUBLE PRECISION,
+      has_fuelle INTEGER NOT NULL DEFAULT 0,
+      fuelle_type TEXT CHECK (fuelle_type IN ('lateral', 'fondo', 'superior_fondo')),
+      fuelle_measure_1 DOUBLE PRECISION,
+      fuelle_measure_2 DOUBLE PRECISION,
+      has_printing INTEGER NOT NULL DEFAULT 0,
+      printing_type TEXT CHECK (printing_type IN ('serigrafia', 'flexografia')),
+      printing_side TEXT CHECK (printing_side IN ('anverso', 'reverso', 'anverso_reverso')),
+      printing_colors INTEGER,
+      printing_colors_text TEXT,
+      printing_reference TEXT,
+      printing_image_id INTEGER REFERENCES sales_item_images(id) ON DELETE SET NULL,
+      quantity DOUBLE PRECISION NOT NULL DEFAULT 0,
+      qty_per_bundle DOUBLE PRECISION,
+      qty_per_package DOUBLE PRECISION,
+      total_kg DOUBLE PRECISION,
+      unit_price DOUBLE PRECISION NOT NULL DEFAULT 0,
+      line_total DOUBLE PRECISION NOT NULL DEFAULT 0,
+      observation TEXT,
+      label_id INTEGER REFERENCES product_labels(id) ON DELETE SET NULL,
+      fulfillment TEXT NOT NULL DEFAULT 'producir' CHECK (fulfillment IN ('producir', 'stock'))
+    );
+    CREATE INDEX IF NOT EXISTS proforma_items_proforma_idx ON proforma_items (proforma_id);
+    -- Historial de envíos (correo, WhatsApp, descarga del enlace).
+    CREATE TABLE IF NOT EXISTS proforma_sends (
+      id SERIAL PRIMARY KEY,
+      proforma_id INTEGER NOT NULL REFERENCES proformas(id) ON DELETE CASCADE,
+      channel TEXT NOT NULL CHECK (channel IN ('correo', 'whatsapp', 'enlace')),
+      recipient TEXT,
+      ok BOOLEAN NOT NULL DEFAULT true,
+      error TEXT,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+    );
+    CREATE INDEX IF NOT EXISTS proforma_sends_proforma_idx ON proforma_sends (proforma_id);
+    -- Configuración de la proforma en «Datos de la empresa».
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS proforma_prefix TEXT NOT NULL DEFAULT 'PF-';
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS proforma_validity_days INTEGER NOT NULL DEFAULT 15;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS iva_rate DOUBLE PRECISION NOT NULL DEFAULT 15;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS company_email TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS website TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS bank_accounts TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS proforma_terms TEXT;
+
+    -- Aprobación: cada vendedor se vincula a su usuario del sistema; solo ese usuario aprueba sus proformas.
+    ALTER TABLE sellers ADD COLUMN IF NOT EXISTS user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL;
+    ALTER TABLE proformas ADD COLUMN IF NOT EXISTS approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+    ALTER TABLE proformas ADD COLUMN IF NOT EXISTS approved_at TEXT;
+    ALTER TABLE proformas DROP CONSTRAINT IF EXISTS proformas_status_check;
+    ALTER TABLE proformas ADD CONSTRAINT proformas_status_check
+      CHECK (status IN ('borrador', 'enviada', 'aceptada', 'aprobada', 'rechazada', 'convertida'));
+  `);
+
   // Producción › Conf. de Máquinas: cada máquina con su tipo, número correlativo por tipo y su configuración.
   await exec(`
     CREATE TABLE IF NOT EXISTS machines (

@@ -41,7 +41,7 @@ function printingColorsHtml(text, colorHexByName) {
   return text.split('/').map((s) => s.trim()).filter(Boolean).map((c) => swatchHtml(c, colorHexByName)).join('');
 }
 
-function buildCharacteristicsDetail(f, colorHexByName) {
+export function buildCharacteristicsDetail(f, colorHexByName) {
   const parts = [];
   // Solo los productos del inventario traen product_type (las líneas guardadas muestran el tipo en su propia columna).
   if (f.product_type) parts.push(`Tipo: ${escapeHtml(PRODUCT_TYPE_LABELS[f.product_type] || f.product_type)}`);
@@ -147,7 +147,7 @@ function inventoryItemFromProduct(p, colorHexByName) {
   };
 }
 
-async function getInventoryItemsFormData() {
+export async function getInventoryItemsFormData() {
   const products = await db.prepare(`${INVENTORY_PRODUCT_SELECT} ORDER BY p.name`).all();
   const colorHexByName = await getColorHexMap();
   const colors = await db.prepare('SELECT * FROM colors ORDER BY name').all();
@@ -176,7 +176,7 @@ function getSellers() {
   return db.prepare('SELECT * FROM sellers ORDER BY name').all();
 }
 
-const CLIENT_COLUMNS = 'p.id, p.name, p.commercial_name, p.ruc, p.cedula, p.city, p.address, p.delivery_address, p.has_branches';
+const CLIENT_COLUMNS = 'p.id, p.name, p.commercial_name, p.ruc, p.cedula, p.passport, p.city, p.address, p.delivery_address, p.has_branches, p.email, p.phone, p.payment_days, p.delivery_contact, p.delivery_phone';
 
 async function branchesByPerson(personIds) {
   const byPerson = {};
@@ -192,6 +192,13 @@ function clientEntry(p, branches) {
     name: p.name,
     city: p.city || '',
     branches: branchOptions(p, branches),
+    // Para la proforma: identificación, dirección y contacto del cliente.
+    ruc: p.ruc || p.cedula || p.passport || '',
+    address: p.address || '',
+    email: String(p.email || '').split(/[,;\s]+/).filter(Boolean)[0] || '',
+    phone: p.phone || p.delivery_phone || '',
+    contact: p.delivery_contact || '',
+    paymentDays: Number(p.payment_days) || 0,
     detail: [p.commercial_name, p.ruc || p.cedula, p.city].filter(Boolean).join(' · '),
     searchText: [p.name, p.commercial_name, p.ruc, p.cedula].filter((v) => v).join(' ').toLowerCase()
   };
@@ -223,7 +230,7 @@ async function getTransports() {
   }));
 }
 
-async function formOptions() {
+export async function formOptions() {
   return {
     sellers: await getSellers(), clients: await getClients(), transports: await getTransports(),
     deliveryMethods: DELIVERY_METHODS, transportPayments: TRANSPORT_PAYMENTS, today: todayInEcuador()
@@ -289,7 +296,7 @@ function round(num) {
   return Math.round(num * 100) / 100;
 }
 
-function parseOrderItems(body) {
+export function parseOrderItems(body) {
   const rawItems = body.items ? Object.values(body.items) : [];
   const items = [];
   let itemNumber = 1;
@@ -358,25 +365,26 @@ function parseOrderItems(body) {
   return { items };
 }
 
-async function saveOrderItems(orderId, items) {
+// table/fk: también guarda las líneas de la proforma (proforma_items / proforma_id).
+export async function saveOrderItems(orderId, items, { executor = db, table = 'sales_order_items', fk = 'order_id' } = {}) {
   // Solo se enlazan imágenes que existen.
   const imageIds = [...new Set(items.map((it) => it.printing_image_id).filter(Boolean))];
   const existing = imageIds.length
-    ? new Set((await db.prepare('SELECT id FROM sales_item_images WHERE id = ANY(?)').all(imageIds)).map((r) => r.id))
+    ? new Set((await executor.prepare('SELECT id FROM sales_item_images WHERE id = ANY(?)').all(imageIds)).map((r) => r.id))
     : new Set();
   items.forEach((it) => { if (it.printing_image_id && !existing.has(it.printing_image_id)) it.printing_image_id = null; });
   const labelIds = [...new Set(items.map((it) => it.label_id).filter(Boolean))];
   const labels = labelIds.length
-    ? new Set((await db.prepare('SELECT id FROM product_labels WHERE id = ANY(?)').all(labelIds)).map((r) => r.id))
+    ? new Set((await executor.prepare('SELECT id FROM product_labels WHERE id = ANY(?)').all(labelIds)).map((r) => r.id))
     : new Set();
   items.forEach((it) => { if (it.label_id && !labels.has(it.label_id)) it.label_id = null; });
 
-  await db.prepare('DELETE FROM sales_order_items WHERE order_id = ?').run(orderId);
+  await executor.prepare(`DELETE FROM ${table} WHERE ${fk} = ?`).run(orderId);
 
   for (const it of items) {
-    await db.prepare(`
-      INSERT INTO sales_order_items (
-        order_id, item_number, source_type, product_id, product_code, type, product, color, width, length, thickness,
+    await executor.prepare(`
+      INSERT INTO ${table} (
+        ${fk}, item_number, source_type, product_id, product_code, type, product, color, width, length, thickness,
         has_fuelle, fuelle_type, fuelle_measure_1, fuelle_measure_2,
         has_printing, printing_type, printing_side, printing_colors, printing_colors_text, printing_reference,
         quantity, qty_per_bundle, qty_per_package, total_kg, unit_price, line_total, observation, printing_image_id, label_id, fulfillment
@@ -470,9 +478,10 @@ router.post('/', requirePermission('ordenes', 'agregar'), asyncHandler(async (re
 }));
 
 // ---- Imagen de referencia de impresión ----
-const canEditOrders = (req) => hasPermission(req.user, 'ordenes', 'agregar') || hasPermission(req.user, 'ordenes', 'modificar');
+// También desde la proforma, que usa el mismo editor de líneas.
+const canEditOrders = (req) => ['ordenes', 'proformas'].some((key) => hasPermission(req.user, key, 'agregar') || hasPermission(req.user, key, 'modificar'));
 // Las ven quienes consultan pedidos, producción o la ficha de Producto Terminado (donde también se guardan).
-const IMAGE_VIEW_WINDOWS = ['ordenes', 'ordenes_produccion', 'detalle_planificacion', 'terminado'];
+const IMAGE_VIEW_WINDOWS = ['ordenes', 'proformas', 'ordenes_produccion', 'detalle_planificacion', 'terminado'];
 const canSeeImages = (req) => IMAGE_VIEW_WINDOWS.some((key) => hasPermission(req.user, key, 'consultar'));
 
 // Se sube al elegirla en el formulario y devuelve su id, que viaja con la línea al guardar la orden.
@@ -656,7 +665,8 @@ router.get('/imagenes/:id', asyncHandler(async (req, res) => {
 }));
 
 // Ciudad y sucursales de un cliente (para el cliente recién creado desde la orden).
-router.get('/clientes/:id', requirePermission('ordenes', 'consultar'), asyncHandler(async (req, res) => {
+router.get('/clientes/:id', asyncHandler(async (req, res) => {
+  if (!['ordenes', 'proformas'].some((key) => hasPermission(req.user, key, 'consultar'))) return res.status(403).json({ error: 'Sin permiso' });
   const person = await db.prepare(`SELECT ${CLIENT_COLUMNS} FROM people p WHERE p.id = ?`).get(req.params.id);
   if (!person) return res.status(404).json({ error: 'Cliente no encontrado' });
   const branches = await branchesByPerson([person.id]);
