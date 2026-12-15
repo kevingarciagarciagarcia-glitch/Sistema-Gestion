@@ -10,26 +10,39 @@
 <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
 <% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
 
-<% if (!order.is_manual) { %>
+<% if (!order.is_manual) {
+  const productItems = [
+    { label: 'Producto', value: order.product },
+    { label: 'Color', value: order.item_color }
+  ];
+  if (order.process === 'extrusion') productItems.unshift({ label: 'Descripción', value: order.product_description });
+  if (order.process === 'impresion') productItems.push({ label: 'Ref. de impresión', value: order.printing_reference });
+  if (order.process === 'sellado') {
+    productItems.push({ label: 'Cantidad (millares)', value: order.quantity });
+    productItems.push({ label: 'Fundas por bulto', value: order.qty_per_bundle });
+    productItems.push({ label: 'Fundas por paquete', value: order.qty_per_package });
+  }
+  const groups = [
+    { title: 'Pedido', icon: '🧾', items: [
+      { label: 'N° de pedido', value: `OP-${order.sales_order_id} · Ítem ${order.item_number}` },
+      { label: 'Cliente', value: order.client },
+      { label: 'Fecha de pedido', value: order.order_date },
+      { label: 'Entrega máxima', value: order.delivery_date }
+    ] },
+    { title: 'Producto', icon: '📦', items: productItems },
+    { title: 'Medidas de la funda', icon: '📐', funda }
+  ];
+  if (order.process !== 'extrusion') {
+    groups.push({ title: 'Orden de Extrusión', icon: '🏭', items: [
+      { label: 'N° de OE', value: order.source_extrusion_code },
+      { label: 'Medida del rollo', value: rollMeasure },
+      { label: 'Kg a fabricar', value: order.source_kg_to_produce == null ? null : `${order.source_kg_to_produce} kg`, note: kgNote }
+    ] });
+  }
+%>
   <div class="card" style="margin-bottom: 1rem;">
-    <h2 style="margin-top: 0;">Datos del pedido</h2>
-    <div class="form-grid">
-      <div><span class="muted">N° de pedido</span><br><strong>OP-<%= order.sales_order_id %></strong></div>
-      <div><span class="muted">Ítem</span><br><strong><%= order.item_number %></strong></div>
-      <div><span class="muted">Fecha de pedido</span><br><strong><%= order.order_date || '—' %></strong></div>
-      <div><span class="muted">Cliente</span><br><strong><%= order.client %></strong></div>
-      <div><span class="muted">Entrega máxima</span><br><strong><%= order.delivery_date || '—' %></strong></div>
-      <div><span class="muted">Producto</span><br><strong><%= order.product %></strong></div>
-      <div><span class="muted">Color</span><br><strong><%= order.item_color || '—' %></strong></div>
-      <% if (order.process === 'impresion') { %>
-        <div><span class="muted">Referencia de impresión</span><br><strong><%= order.printing_reference || '—' %></strong></div>
-      <% } %>
-      <% if (order.process === 'sellado') { %>
-        <div><span class="muted">Cantidad (millares)</span><br><strong><%= order.quantity ?? '—' %></strong></div>
-        <div><span class="muted">Fundas por bulto</span><br><strong><%= order.qty_per_bundle ?? '—' %></strong></div>
-        <div><span class="muted">Fundas por paquete</span><br><strong><%= order.qty_per_package ?? '—' %></strong></div>
-      <% } %>
-    </div>
+    <h2 style="margin-top: 0;">Datos del pedido <span class="muted" style="font-size: 0.85rem; font-weight: normal;">(solo lectura)</span></h2>
+    <%- include('order-summary', { groups }) %>
   </div>
 <% } %>
 
@@ -138,8 +151,6 @@
       <div id="extrusion-data">
       <h2>Datos de Extrusión</h2>
       <div class="form-grid">
-        <div class="field"><label>Descripción del producto</label><input value="<%= order.product_description %>" readonly></div>
-        <div class="field"><label>Color</label><input value="<%= order.color || '' %>" readonly></div>
         <div class="field"><label for="kg_to_produce">Kg a fabricar <span class="kg-note" data-kg-note data-ordered="<%= order.total_kg ?? '' %>"><% if (kgNote) { %>(<%= kgNote %>)<% } %></span></label><input id="kg_to_produce" name="kg_to_produce" type="number" min="0.01" step="any" value="<%= order.kg_to_produce %>" <%= canModify ? '' : 'disabled' %> required data-kg></div>
         <div class="field">
           <label for="roll_width_source">Origen del ancho del rollo</label>
@@ -150,10 +161,6 @@
           </select>
         </div>
         <div class="field"><label for="roll_width">Ancho del rollo</label><input id="roll_width" name="roll_width" type="number" min="0.01" step="any" value="<%= order.roll_width %>" <%= canModify ? '' : 'disabled' %> <%= order.roll_width_source === 'manual' ? '' : 'readonly class="is-locked"' %> required data-width-input></div>
-        <div class="field"><label>Espesor</label><input value="<%= order.thickness ?? '' %>" readonly></div>
-        <div class="field"><label>Fuelle lateral (FL)</label><input value="<%= order.fuelle_lateral %>" readonly></div>
-        <div class="field"><label>Fuelle superior (FS)</label><input value="<%= order.fuelle_superior %>" readonly></div>
-        <div class="field"><label>Fuelle fondo (FF)</label><input value="<%= order.fuelle_fondo %>" readonly></div>
         <div class="field"><label for="kg_per_stop">Kg por parada</label><input id="kg_per_stop" name="kg_per_stop" type="number" min="0" step="any" value="<%= order.kg_per_stop ?? '' %>" <%= canModify ? '' : 'disabled' %>></div>
       </div>
 
@@ -207,12 +214,9 @@
     <% } else if (order.process === 'impresion') { %>
       <h2>Datos de Impresión</h2>
       <div class="form-grid">
-        <div><span class="muted">N° de Extrusión</span><br><strong><%= order.source_extrusion_code || '—' %></strong></div>
-        <div><span class="muted">Kg a fabricar</span><br><strong><%= order.source_kg_to_produce ?? '—' %> kg</strong><% if (kgNote) { %> <span class="kg-note">(<%= kgNote %>)</span><% } %></div>
-        <div><span class="muted">Medida del rollo (ancho + FL + FF + FS × espesor)</span><br><strong><%= rollMeasure %></strong></div>
         <div class="field">
           <label for="art_code_id">Código de arte</label>
-          <select data-catalog="artes" id="art_code_id" name="art_code_id" required <%= canModify ? '' : 'disabled' %>>
+          <select data-catalog="artes" id="art_code_id" name="art_code_id" required data-search-select data-placeholder="Buscar por código o referencia…" <%= canModify ? '' : 'disabled' %>>
             <option value="">Selecciona un código</option>
             <% artCodes.forEach((code) => { %>
               <option value="<%= code.id %>" data-reference="<%= code.reference %>" <%= Number(order.art_code_id) === code.id ? 'selected' : '' %>><%= code.code %> · <%= code.reference %></option>
@@ -223,14 +227,14 @@
           <% } %>
         </div>
       </div>
-      <div class="card" style="margin-top: 1rem; background: var(--bg);">
-        <h3 style="margin-top: 0;">Datos del código de arte</h3>
-        <div class="form-grid">
+      <section class="ro-group ro-wide" style="margin: 0.75rem 0 1rem;">
+        <h4 class="ro-title"><span aria-hidden="true">🎨</span>Datos del código de arte</h4>
+        <dl class="ro-list ro-cols">
           <% [['Referencia', 'art_reference'], ['Medida', 'art_measure'], ['Área impresa', 'printed_area'], ['Sellado', 'art_sealing'], ['Lados a imprimir', 'sides_to_print'], ['Rodillo', 'roller'], ['Clises', 'clises'], ['Plancha', 'plate']].forEach(([label, field]) => { %>
-            <div><span class="muted"><%= label %></span><br><strong data-art-field="<%= field %>"><%= order[field] || '—' %></strong></div>
+            <div class="ro-row"><dt><%= label %></dt><dd data-art-field="<%= field %>"><%= order[field] || '—' %></dd></div>
           <% }) %>
-        </div>
-      </div>
+        </dl>
+      </section>
 
     <% } else if (order.is_manual) { %>
       <h2>Datos manuales de Sellado</h2>
@@ -252,11 +256,6 @@
       <%- include('sealing-fields', { order, canModify, sackTypes }) %>
     <% } else { %>
       <h2>Datos técnicos de Sellado</h2>
-      <div class="form-grid">
-        <div><span class="muted">N° de Extrusión</span><br><strong><%= order.source_extrusion_code || '—' %></strong></div>
-        <div><span class="muted">Kg a fabricar</span><br><strong><%= order.source_kg_to_produce ?? '—' %> kg</strong><% if (kgNote) { %> <span class="kg-note">(<%= kgNote %>)</span><% } %></div>
-        <div><span class="muted">Medida del rollo (ancho + FL + FF + FS × espesor)</span><br><strong><%= rollMeasure %></strong></div>
-      </div>
       <%- include('sealing-fields', { order, canModify, sackTypes }) %>
     <% } %>
 
@@ -298,6 +297,7 @@
 <% } %>
 
 <% if (order.process === 'impresion' && canModify) { %>
+  <script src="/js/search-select.js"></script>
   <script>
     (function () {
       const select = document.getElementById('art_code_id');

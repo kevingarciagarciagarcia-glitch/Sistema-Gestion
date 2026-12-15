@@ -6,6 +6,7 @@ import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import {
   defaultKgToProduce,
+  fundaMeasures,
   parseRecipe,
   productionDescription,
   productionFuelleMeasures,
@@ -549,7 +550,8 @@ router.get('/pedidos/:orderId', requirePermission('ordenes_produccion', 'agregar
       width: Number(item.width) || 0,
       length: Number(item.length) || 0,
       thickness: item.thickness,
-      fuelle
+      fuelle,
+      funda: fundaMeasures(item)
     };
   });
   const artCodes = await db.prepare('SELECT * FROM art_codes ORDER BY code').all();
@@ -1029,6 +1031,11 @@ router.get('/ordenes/:id', requirePermission('ordenes_produccion', 'consultar'),
   // OP apagada: su proceso anterior todavía no termina (ni llega al % configurado).
   const gate = ['pendiente', 'planificado'].includes(order.status) ? (await orderGates(db, [order.production_id]))[order.production_id] : null;
   res.render('production/form', {
+    funda: order.is_manual ? null : fundaMeasures({
+      width: order.item_width, length: order.item_length, thickness: order.item_thickness,
+      has_fuelle: order.has_fuelle, fuelle_type: order.fuelle_type,
+      fuelle_measure_1: order.fuelle_measure_1, fuelle_measure_2: order.fuelle_measure_2
+    }),
     orderShifts,
     orderRecords,
     recordProgress,

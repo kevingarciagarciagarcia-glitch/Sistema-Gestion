@@ -36,6 +36,15 @@ export function productionFuelleMeasures(item) {
   return { lateral: 0, superior: 0, fondo: 0 };
 }
 
+// Medidas de la funda del pedido: ancho × largo × espesor y solo los fuelles que tiene.
+export function fundaMeasures(item) {
+  const fuelle = productionFuelleMeasures(item);
+  const fuelles = [['FL', 'Fuelle lateral', fuelle.lateral], ['FS', 'Fuelle superior', fuelle.superior], ['FF', 'Fuelle de fondo', fuelle.fondo]]
+    .filter(([, , value]) => Number(value) > 0)
+    .map(([code, name, value]) => ({ code, name, value: Number(value) }));
+  return { width: item.width ?? null, length: item.length ?? null, thickness: item.thickness ?? null, fuelles };
+}
+
 export function kgForRecipeMaterial(kgToProduce, percentage) {
   return (Number(kgToProduce) * Number(percentage)) / 100;
 }
@@ -97,7 +106,13 @@ export function defaultKgToProduce(totalKg) {
 }
 
 // La medida del rollo se muestra siempre como "ancho + FL + FF + FS × espesor".
+// Los fuelles en 0 (o sin dato) no se muestran: «60 + FL 12 × 0.05» o «60 × 0.05».
 export function rollMeasureLabel({ width, lateral, fondo, superior, thickness }) {
-  const show = (value) => (value === null || value === undefined || value === '' ? '—' : Number(value));
-  return `${show(width)} + FL ${show(lateral)} + FF ${show(fondo)} + FS ${show(superior)} × ${show(thickness)}`;
+  const empty = (value) => value === null || value === undefined || value === '';
+  const show = (value) => (empty(value) ? '—' : Number(value));
+  const fuelles = [['FL', lateral], ['FF', fondo], ['FS', superior]]
+    .filter(([, value]) => !empty(value) && Number(value) !== 0)
+    .map(([label, value]) => ` + ${label} ${Number(value)}`)
+    .join('');
+  return `${show(width)}${fuelles} × ${show(thickness)}`;
 }
