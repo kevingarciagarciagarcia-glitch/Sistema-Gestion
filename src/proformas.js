@@ -125,8 +125,10 @@ export function parseProformaConditions(body, defaults = {}) {
 }
 
 // Número para wa.me: solo dígitos con código de país (Ecuador 593 por defecto).
+// Si vienen varios teléfonos («099..., 098...») se usa el primero.
 export function whatsappNumber(phone, countryCode = '593') {
-  let digits = String(phone || '').replace(/\D/g, '');
+  const first = String(phone || '').split(/[,;/]+/).map((t) => t.trim()).find(Boolean) || '';
+  let digits = first.replace(/\D/g, '');
   if (!digits) return null;
   if (digits.startsWith('00')) digits = digits.slice(2);
   if (digits.startsWith(countryCode)) return digits.length >= countryCode.length + 8 ? digits : null;

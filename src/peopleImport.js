@@ -6,6 +6,7 @@ import {
   PERSON_TYPE_LABELS,
   WEEKDAYS,
   parsePersonForm,
+  splitPhones,
   validateEmails
 } from './personFields.js';
 
@@ -374,7 +375,8 @@ export function validateClientRows(clientRows, branchRows, context) {
     }
 
     required('name');
-    const phone = required('phone') ? phoneFromCell(v.phone) : '';
+    // La celda puede traer varios teléfonos separados por coma, punto y coma o «/».
+    const phone = required('phone') ? splitPhones(phoneFromCell(v.phone)).join(', ') : '';
     // La celda puede traer varios correos separados por coma o punto y coma.
     let email = '';
     if (required('email')) {

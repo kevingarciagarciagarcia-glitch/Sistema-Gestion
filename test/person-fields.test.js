@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CITIES_BY_PROVINCE, PROVINCES } from '../src/ecuadorCities.js';
-import { parsePersonForm } from '../src/personFields.js';
+import { MAX_PHONES, firstPhone, parsePersonForm, splitPhones } from '../src/personFields.js';
 
 const general = {
   type: 'natural', cedula: '0912345678', name: 'Ana Pérez', commercial_name: '',
@@ -77,4 +77,19 @@ test('a person can have several emails', () => {
   assert.equal(parsePersonForm({ ...general, email: 'a@x.com; b@y.com' }, { isClient: false }).general.email, 'a@x.com, b@y.com');
   assert.match(parsePersonForm({ ...general, email: undefined, emails: ['', ''] }, { isClient: false }).error, /correo es obligatorio/);
   assert.match(parsePersonForm({ ...general, email: undefined, emails: ['ana@example.com', 'malo'] }, { isClient: false }).error, /«malo» no es válido/);
+});
+
+test('splitPhones: varios teléfonos sin repetir; los espacios no separan', () => {
+  assert.deepEqual(splitPhones(['0991234567', ' 02 234 5678 ', '', '099-123-4567']), ['0991234567', '02 234 5678']);
+  assert.deepEqual(splitPhones('0991234567, 0987654321; 042 111 222 / 0991234567'), ['0991234567', '0987654321', '042 111 222']);
+  assert.equal(firstPhone('0987654321, 0991234567'), '0987654321');
+  assert.equal(firstPhone(''), '');
+});
+
+test('parsePersonForm guarda varios teléfonos juntos y limita la cantidad', () => {
+  const parsed = parsePersonForm({ ...general, phone: undefined, phones: ['0991234567', '022345678'] }, { isClient: false });
+  assert.equal(parsed.general.phone, '0991234567, 022345678');
+  assert.match(parsePersonForm({ ...general, phone: undefined, phones: ['', ' '] }, { isClient: false }).error, /teléfono/);
+  const many = Array.from({ length: MAX_PHONES + 1 }, (_, i) => `09900000${String(i).padStart(2, '0')}`);
+  assert.match(parsePersonForm({ ...general, phones: many }, { isClient: false }).error, /hasta/);
 });

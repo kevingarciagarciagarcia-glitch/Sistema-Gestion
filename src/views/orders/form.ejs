@@ -580,6 +580,16 @@
     transportSuggestions.style.display = 'block';
   }
 
+  // La lista de transportes se mantiene al día sola (public/js/catalog-sync.js): al volver a
+  // la pestaña, cada minuto y al instante cuando se crea o modifica un transporte en otra pestaña.
+  (window.CatalogSyncWatchers = window.CatalogSyncWatchers || []).push(['transportes', (options) => {
+    TRANSPORTS.splice(0, TRANSPORTS.length, ...options.map((o) => o.data).filter(Boolean));
+    const current = TRANSPORTS.find((t) => String(t.id) === String(transportIdInput.value));
+    // El elegido se actualiza si cambió su código o nombre; si se eliminó, se conserva.
+    if (current && document.activeElement !== transportSearch) transportSearch.value = `${current.code} · ${current.name}`;
+    if (transportSuggestions.style.display === 'block') renderTransportSuggestions();
+  }]);
+
   transportSearch.addEventListener('input', () => { transportIdInput.value = ''; renderTransportSuggestions(); });
   transportSearch.addEventListener('focus', renderTransportSuggestions);
   transportSearch.addEventListener('blur', () => { setTimeout(() => { transportSuggestions.style.display = 'none'; }, 150); });

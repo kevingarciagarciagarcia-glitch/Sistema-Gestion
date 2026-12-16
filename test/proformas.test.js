@@ -120,3 +120,8 @@ test('only the user linked to the proforma seller approves it', () => {
   assert.match(approvalCheck({ ...p, status: 'convertida' }, 7, 7, today).error, /Convertida/);
   assert.match(approvalCheck({ ...p, valid_until: '2026-12-14' }, 7, 7, today).error, /vencida/);
 });
+
+test('whatsappNumber usa el primero de varios teléfonos', () => {
+  assert.equal(whatsappNumber('0991234567, 0987654321'), '593991234567');
+  assert.equal(whatsappNumber('099 123 4567 / 02 2345678'), '593991234567');
+});

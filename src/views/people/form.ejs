@@ -65,7 +65,16 @@
       </div>
       <div class="field">
         <label for="phone">Teléfono</label>
-        <input type="text" id="phone" name="phone" value="<%= value(p.phone) %>" required>
+        <% const phoneList = String(p.phone || '').split(/[,;/]+/).map((t) => t.trim()).filter(Boolean); if (phoneList.length === 0) phoneList.push(''); %>
+        <div id="phone-list">
+          <% phoneList.forEach((ph, i) => { %>
+            <div class="email-row phone-row">
+              <input type="text" <%= i === 0 ? 'id=phone' : '' %> name="phones" aria-label="Teléfono" value="<%= ph %>" <%= i === 0 ? 'required' : '' %>>
+              <button type="button" class="btn secondary phone-remove" aria-label="Quitar teléfono">✕</button>
+            </div>
+          <% }) %>
+        </div>
+        <button type="button" class="btn secondary" id="add-phone" style="margin-top: 0.4rem;">+ Agregar teléfono</button>
       </div>
       <div class="field">
         <label for="email">Correo</label>
@@ -101,6 +110,20 @@
       </div>
     </div>
 
+    <% const locked = typeof rolesLocked !== 'undefined' && rolesLocked; %>
+    <% if (locked) { %>
+      <%# Usuario vendedor: solo ve el rol Cliente, fijo. Los otros roles quedan ocultos
+          para que las secciones se muestren igual; el servidor ignora cualquier cambio. %>
+      <% if (roles.includes('cliente')) { %><h2>Rol</h2><% } %>
+      <div style="margin-bottom: 1.5rem;">
+        <% ROLES.forEach(role => { %>
+          <label style="<%= role === 'cliente' && roles.includes(role) ? 'display: flex;' : 'display: none;' %> align-items: center; gap: 0.5rem; margin-bottom: 0;">
+            <input type="checkbox" name="roles" value="<%= role %>" style="width: auto;" onclick="return false;" <%= roles.includes(role) ? 'checked' : '' %> <%= role === 'cliente' ? 'id=role-cliente' : '' %> <%= role === 'empleado' ? 'id=role-empleado' : '' %>>
+            <%= ROLE_LABELS[role] %>
+          </label>
+        <% }) %>
+      </div>
+    <% } else { %>
     <h2>Roles</h2>
     <p class="muted" style="margin: -0.25rem 0 1rem;">Selecciona uno o más roles. Al marcar <strong>Cliente</strong> se piden los datos comerciales y de entrega; al marcar <strong>Empleado</strong>, el departamento y el cargo.</p>
     <div class="form-grid" style="margin-bottom: 1.5rem;">
@@ -111,6 +134,7 @@
         </label>
       <% }) %>
     </div>
+    <% } %>
 
     <fieldset id="client-section" class="person-section">
       <h2>Datos de cliente</h2>
@@ -148,8 +172,10 @@
           <label for="invoice_cutoff_day">Fecha límite de factura</label>
           <select id="invoice_cutoff_day" name="invoice_cutoff_day" required>
             <option value="">Día del mes...</option>
+            <%# Por defecto, el último día del mes (31: en meses más cortos, su último día). %>
+            <% const cutoffDay = Number(p.invoice_cutoff_day) || 31; %>
             <% for (let day = 1; day <= 31; day += 1) { %>
-              <option value="<%= day %>" <%= Number(p.invoice_cutoff_day) === day ? 'selected' : '' %>>Día <%= day %></option>
+              <option value="<%= day %>" <%= cutoffDay === day ? 'selected' : '' %>><%= day === 31 ? 'Último día del mes' : `Día ${day}` %></option>
             <% } %>
           </select>
         </div>
@@ -252,6 +278,37 @@
     window.parent.postMessage({ type: 'person-modal-cancel' }, window.location.origin);
   });
   <% } %>
+
+  // Teléfonos: se pueden agregar varios; el primero es el principal y es obligatorio.
+  (function () {
+    const MAX_PHONES = <%= MAX_PHONES %>;
+    const list = document.getElementById('phone-list');
+    const addBtn = document.getElementById('add-phone');
+    const refresh = () => {
+      const rows = list.querySelectorAll('.phone-row');
+      rows.forEach((row, i) => {
+        const input = row.querySelector('input');
+        input.required = i === 0;
+        if (i === 0) input.id = 'phone'; else input.removeAttribute('id');
+        row.querySelector('.phone-remove').style.visibility = rows.length > 1 ? 'visible' : 'hidden';
+      });
+      addBtn.style.display = rows.length >= MAX_PHONES ? 'none' : '';
+    };
+    list.addEventListener('click', (e) => {
+      const btn = e.target.closest('.phone-remove');
+      if (!btn) return;
+      btn.closest('.phone-row').remove();
+      refresh();
+    });
+    addBtn.addEventListener('click', () => {
+      const row = list.querySelector('.phone-row').cloneNode(true);
+      row.querySelector('input').value = '';
+      list.appendChild(row);
+      refresh();
+      row.querySelector('input').focus();
+    });
+    refresh();
+  })();
 
   // Correos: se pueden agregar varios; el primero es obligatorio.
   (function () {

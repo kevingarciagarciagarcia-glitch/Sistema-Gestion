@@ -13,6 +13,8 @@ import {
 import { MAX_IMAGE_BYTES, imageIdOrNull, parseImageUpload } from '../orderImages.js';
 import { validateFirstCode } from '../productCodes.js';
 import { PRODUCT_TYPES, PRODUCT_TYPE_LABELS, createLabel, getLabels, labelExists, parseCustomProduct } from '../productLabels.js';
+import { getTransports } from '../transportsList.js';
+import { firstPhone } from '../personFields.js';
 
 const router = Router();
 // defParamCharset utf8: conserva tildes y «ñ» en el nombre de la imagen.
@@ -197,7 +199,7 @@ function clientEntry(p, branches) {
     ruc: p.ruc || p.cedula || p.passport || '',
     address: p.address || '',
     email: String(p.email || '').split(/[,;\s]+/).filter(Boolean)[0] || '',
-    phone: p.phone || p.delivery_phone || '',
+    phone: firstPhone(p.phone) || p.delivery_phone || '',
     contact: p.delivery_contact || '',
     paymentDays: Number(p.payment_days) || 0,
     detail: [p.commercial_name, p.ruc || p.cedula, p.city].filter(Boolean).join(' · '),
@@ -215,20 +217,6 @@ async function getClients() {
   `).all();
   const branches = await branchesByPerson(rows.map((p) => p.id));
   return rows.map((p) => clientEntry(p, branches[p.id]));
-}
-
-async function getTransports() {
-  const rows = await db.prepare(`
-    SELECT t.id, t.code, t.name, string_agg(d.name, ', ' ORDER BY d.position) AS destinations
-    FROM transports t
-    LEFT JOIN transport_destinations d ON d.transport_id = t.id
-    GROUP BY t.id
-    ORDER BY t.name
-  `).all();
-  return rows.map((t) => ({
-    id: t.id, code: t.code, name: t.name, destinations: t.destinations || '',
-    searchText: [t.code, t.name, t.destinations].filter(Boolean).join(' ').toLowerCase()
-  }));
 }
 
 export async function formOptions() {

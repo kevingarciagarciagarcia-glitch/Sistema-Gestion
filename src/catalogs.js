@@ -4,6 +4,7 @@
 // Cada opción: { value, label, attrs? } con el mismo texto que pinta la plantilla.
 
 import { hasPermission } from './auth.js';
+import { getTransports } from './transportsList.js';
 
 const ART_FIELDS = ['reference', 'measure', 'printed_area', 'sealing', 'barcode', 'sides_to_print', 'roller', 'clises', 'machine', 'plate', 'client_name'];
 const dataName = (field) => `data-${field.replace(/_/g, '-')}`;
@@ -35,6 +36,9 @@ export const CATALOGS = {
   subcategorias_terminado: async (db) => (await children(db, 'Producto Terminado')).map((c) => ({ value: c.id, label: c.name })),
   unidades: async (db) => (await db.prepare('SELECT id, name FROM units ORDER BY name').all()).map((u) => ({ value: u.id, label: u.name })),
   bodegas: async (db) => (await db.prepare('SELECT id, name FROM warehouses ORDER BY name').all()).map((w) => ({ value: w.id, label: w.name })),
+  // Transportes del buscador de la orden de pedido y la proforma: cada opción lleva
+  // en data el transporte completo (código, nombre, destinos y texto de búsqueda).
+  transportes: async (db) => (await getTransports(db)).map((t) => ({ value: t.id, label: `${t.code} · ${t.name}`, data: t })),
   vendedores: async (db) => (await db.prepare('SELECT id, name FROM sellers ORDER BY name').all()).map((s) => ({ value: s.id, label: s.name })),
   perfiles: {
     allowed: (user) => hasPermission(user, 'usuarios', 'consultar') || hasPermission(user, 'perfiles', 'consultar'),
@@ -61,6 +65,7 @@ export const CATALOG_PAGES = {
   '/inventario/unidades': ['unidades'],
   '/inventario/bodegas': ['bodegas'],
   '/pedidos/vendedores': ['vendedores'],
+  '/personas/transportes': ['transportes'],
   '/administracion/perfiles': ['perfiles'],
   '/produccion/codigos-arte': ['artes'],
   '/produccion/configuracion': ['tipos_saco', 'aditivos', 'materiales_receta']
