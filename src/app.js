@@ -39,6 +39,9 @@ import shiftSettingsRouter from './routes/shift-settings.js';
 import productionRecordsRouter from './routes/production-records.js';
 import tareSettingsRouter from './routes/tare-settings.js';
 import proformasRouter, { publicProformaRouter } from './routes/proformas.js';
+import accountsRouter from './routes/accounts.js';
+import journalRouter from './routes/journal.js';
+import accountingReportsRouter from './routes/accounting-reports.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -122,6 +125,10 @@ app.use('/logistica', requireAuth, logisticsRouter);
 app.use('/personas/transportes', requireAuth, transportsRouter);
 app.use('/personas/departamentos', requireAuth, departmentsRouter);
 app.use('/personas', requireAuth, peopleRouter);
+app.use('/contabilidad/plan-cuentas', requireAuth, accountsRouter);
+app.use('/contabilidad/diario', requireAuth, journalRouter);
+app.use('/contabilidad', requireAuth, accountingReportsRouter);
+app.get('/contabilidad', requireAuth, (req, res) => res.redirect('/contabilidad/plan-cuentas'));
 
 app.use((err, req, res, next) => {
   console.error(err);

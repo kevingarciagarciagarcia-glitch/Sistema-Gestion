@@ -81,6 +81,24 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 - **Carga masiva de clientes**: se descarga una plantilla Excel (con ejemplos, listas desplegables e instrucciones) y se sube llena. Si alguna celda está vacía o tiene un formato no válido no se guarda nada y se indica la hoja, fila, celda y columna por corregir; al guardar se informa cuántos clientes y sucursales se cargaron.
 - **Transporte** (`/personas/transportes`): registro de transportistas con código automático (`TR-00001`…), RUC o cédula (opcional), nombre, contacto y teléfono, **enlace de la ubicación** (por ejemplo, Google Maps), horario de atención, frecuencia de salidas (días, horas de recepción y horas de salida), destinos (rutas), precios por tipo de cobro (unidad de medida y valor) y mercadería asegurada. La lista se filtra por transporte, destino y texto. Los transportes se eligen en la orden de pedido (forma de entrega). La dirección anterior `/logistica/transportes` redirige aquí.
 
+### Módulo: Contabilidad (`/contabilidad`)
+
+- **Plan de cuentas** (`/contabilidad/plan-cuentas`): viene precargado con el catálogo NIIF de la Superintendencia de Compañías (304 cuentas, códigos numéricos que crecen por dígitos: `1`, `101`, `10101`, `1010101`). No incluye las líneas que el formulario usa solo como totales (42, 60 a 64, grupos 7, 8 y 9). Se carga una sola vez, cuando la tabla está vacía.
+- Árbol plegable por niveles, buscador por código o nombre y exportación a Excel. Columnas: código, nombre, naturaleza (deudora o acreedora), tipo, movimiento y estado.
+- **Subcuentas propias** debajo de cualquier cuenta: el código se asigna solo (el de la madre más el número siguiente, por ejemplo `1010301` → `101030101`) y la madre pasa a ser de grupo. Las hijas heredan naturaleza y tipo, que se pueden cambiar en las cuentas de contrapartida.
+- Solo las cuentas de **movimiento** recibirán asientos. Una cuenta con movimientos no admite subcuentas ni cambios de naturaleza o tipo, y lo explica en una ventana emergente. El nombre se puede editar siempre; el código, nunca.
+- Las cuentas del catálogo no se borran, se **desactivan** (junto con su rama); las propias se pueden borrar si no tienen subcuentas ni movimientos. Altas, cambios, desactivaciones y borrados quedan en el Log de actividades.
+- **Libro diario** (`/contabilidad/diario`): asientos de partida doble que siempre saben de qué documento vienen (manual, hoja de movimiento, despacho, registro de producción o, más adelante, factura). Formulario con filas dinámicas, buscador de cuenta por código o nombre, tercero opcional por línea y total debe/haber en vivo. Filtros por fechas, estado, origen y cuenta (incluye sus subcuentas); exportación a Excel e impresión.
+  - **Borrador**: se edita y se borra; puede quedar descuadrado.
+  - **Contabilizado**: recibe número correlativo y exige debe = haber al centavo, al menos 2 líneas, cuentas de movimiento activas y período abierto. Ya no se edita ni se borra: solo se **reversa**.
+  - **Reverso**: asiento nuevo con el debe y el haber invertidos, enlazado al original (que queda «Reversado»). Si el período del original está cerrado, el reverso se fecha el primer día del primer período abierto.
+  - Comprobante imprimible con firmas *Elaborado por* y *Aprobado por*. Desde el asiento se abre el documento de origen.
+  - Los documentos generan su asiento llamando a `postFromSource` dentro de su propia transacción (y `reverseFromSource` al anularse); la conexión con inventario llega con el costeo.
+- **Mayor** (`/contabilidad/mayor`): por cuenta (una de grupo incluye sus subcuentas) y fechas: saldo inicial, saldo acumulado por línea según la naturaleza y saldo final; cada línea enlaza a su asiento y a su documento. Excel.
+- **Balance de comprobación** (`/contabilidad/balance`): por mes o año completo y hasta un nivel de cuenta; saldo inicial, movimientos y saldo final en columnas deudor/acreedor. Las cuentas de grupo suman a sus hijas y se indica si cuadra. Excel.
+- **Períodos** (`/contabilidad/periodos`): los 12 meses de un año con su estado y cantidad de asientos. Un período cerrado no recibe asientos nuevos ni reversos; no se cierra si tiene borradores. Se puede reabrir.
+- Contabilizar, reversar, cerrar y reabrir períodos quedan en el Log de actividades. Ventanas de permisos: Libro diario, Reversar asientos, Mayor, Balance de comprobación y Períodos contables.
+
 Futuros módulos (compras, etc.) se agregarán como tarjetas nuevas en la pantalla de inicio, cada uno bajo su propio prefijo de URL. Si un perfil no tiene acceso a la página principal de un módulo, su tarjeta abre la primera ventana permitida.
 
 ### Tecnologías
@@ -126,6 +144,12 @@ src/
   peopleImport.js        # Plantilla e importación Excel de clientes (todo o nada, errores por celda)
   personFields.js        # Validación del formulario de Personas
   transportFields.js     # Validación del formulario de Transporte
+  accounting/
+    superciasCatalog.js  # Catálogo de cuentas NIIF de la Supercias (código y nombre), transcrito del instructivo
+    accountRules.js      # Reglas del plan de cuentas: naturaleza, código siguiente, subcuentas, editar y borrar
+    accountStore.js      # Lecturas del plan de cuentas en la base (accountUsage cuenta las líneas de asiento)
+    journalRules.js      # Reglas del libro diario: importes en centavos, cuadre, estados, reverso, períodos, mayor y balance
+    journalStore.js      # Asientos en la base: crear, contabilizar, reversar, postFromSource y enlaces al documento
   production/
     rules.js             # Reglas de producción: receta al 100 %, kg × 1.05, descripción «Rollo», medida del rollo
     settings.js          # Códigos automáticos (prefijo + número) y tipos de saco
@@ -164,8 +188,11 @@ src/
     logistics.js                                # Módulo Logística → Despachos con egreso automático ("/logistica")
     transports.js                               # Módulo Personas → Transporte ("/personas/transportes")
     people.js                                   # Módulo Personas, incluida la carga masiva de clientes ("/personas")
+    accounts.js                                 # Módulo Contabilidad → Plan de cuentas ("/contabilidad/plan-cuentas")
+    journal.js                                  # Contabilidad → Libro diario y comprobante ("/contabilidad/diario")
+    accounting-reports.js                       # Contabilidad → Mayor, Balance de comprobación y Períodos
     admin-activity.js, admin-company.js         # Administración → Log de actividades y Config. Empresa
-  views/              # Plantillas EJS por módulo (login, home, 403, admin/, inventario, pedidos, producción, logística y personas)
+  views/              # Plantillas EJS por módulo (login, home, 403, admin/, inventario, pedidos, producción, logística, personas y contabilidad)
 test/                 # Pruebas unitarias (npm test, con node --test)
 public/
   css/style.css       # Estilos

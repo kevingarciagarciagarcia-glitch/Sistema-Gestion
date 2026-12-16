@@ -1,0 +1,159 @@
+<%- include('../partials/accounting-header', { currentPage: 'libro_diario' }) %>
+<%- include('../partials/accounting-styles') %>
+<% const title = entry.number ? `Asiento N° ${entry.number}` : `Borrador #${entry.id}`; %>
+
+<div class="acc-head no-print">
+  <div>
+    <h1><%= title %>
+      <span class="acc-status <%= entry.reversal_of_id ? 'reverso' : entry.status %>" style="vertical-align: middle;"><%= entry.reversal_of_id ? 'Reverso' : ENTRY_STATUS_LABELS[entry.status] %></span>
+    </h1>
+  </div>
+  <div class="acc-head-actions">
+    <button type="button" class="btn secondary" onclick="window.print()">🖨 Imprimir comprobante</button>
+    <% if (can.edit) { %><a class="btn secondary" href="/contabilidad/diario/<%= entry.id %>/editar">✏️ Editar</a><% } %>
+    <% if (can.post) { %>
+      <form method="post" action="/contabilidad/diario/<%= entry.id %>/contabilizar" class="inline"
+            data-confirm="¿Contabilizar este asiento? Una vez contabilizado ya no se edita ni se borra: solo se puede reversar." data-confirm-tone="question" data-confirm-ok="Sí, contabilizar">
+        <button type="submit" class="btn" <%= pending.length ? 'disabled title="Corrige lo indicado abajo para contabilizar"' : '' %>>✔ Contabilizar</button>
+      </form>
+    <% } %>
+    <% if (can.remove) { %>
+      <form method="post" action="/contabilidad/diario/<%= entry.id %>/eliminar" class="inline"
+            data-confirm="¿Eliminar este borrador? Esta acción no se puede deshacer." data-confirm-tone="danger" data-confirm-icon="trash" data-confirm-ok="Sí, eliminar">
+        <button type="submit" class="btn danger">Eliminar</button>
+      </form>
+    <% } %>
+    <% if (can.reverse) { %><button type="button" class="btn danger" id="je-reverse-btn">↩ Reversar</button><% } %>
+    <a class="btn secondary" href="/contabilidad/diario?desde=<%= entry.date.slice(0, 7) %>-01">Volver</a>
+  </div>
+</div>
+
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (pending.length) { %>
+  <div class="alert error no-print">
+    <strong>Para contabilizar falta:</strong>
+    <ul style="margin: 0.3rem 0 0; padding-left: 1.2rem;"><% pending.forEach(p => { %><li><%= p %></li><% }) %></ul>
+  </div>
+<% } %>
+<% if (entry.status === 'reversado') { %>
+  <div class="alert error no-print">Este asiento fue anulado por el <a href="/contabilidad/diario/<%= entry.reversed_by_id %>">asiento N° <%= entry.reversed_by_number %></a>. Ambos quedan en el libro y se compensan.</div>
+<% } %>
+<% if (entry.reversal_of_id) { %>
+  <div class="alert no-print">Este asiento reversa al <a href="/contabilidad/diario/<%= entry.reversal_of_id %>">asiento N° <%= entry.reversal_of_number %></a>.</div>
+<% } %>
+
+<div class="card" id="print-area">
+  <div class="jv-print-title">
+    <div><strong>COMPROBANTE DE DIARIO</strong></div>
+    <div><strong><%= title %></strong></div>
+  </div>
+  <div class="form-grid jv-meta">
+    <div><span class="muted">Fecha</span><br><strong><%= entry.date %></strong></div>
+    <div><span class="muted">Estado</span><br><strong><%= entry.reversal_of_id ? 'Reverso' : ENTRY_STATUS_LABELS[entry.status] %></strong></div>
+    <div>
+      <span class="muted">Documento de origen</span><br>
+      <strong>
+        <% if (entry.source_type === 'manual') { %>Asiento manual<%
+           } else if (source && source.url) { %><a href="<%= source.url %>"><%= source.label %></a><%
+           } else { %><%= source ? source.label : SOURCE_LABELS[entry.source_type] %><% } %>
+      </strong>
+    </div>
+    <div><span class="muted">Contabilizado</span><br><strong><%= entry.posted_at || '—' %></strong></div>
+    <div style="grid-column: 1 / -1;"><span class="muted">Glosa</span><br><strong><%= entry.description %></strong></div>
+  </div>
+
+  <div style="overflow-x: auto;">
+    <table class="acc-table">
+      <thead>
+        <tr>
+          <th style="width: 36px;">N°</th>
+          <th style="width: 110px;">Código</th>
+          <th>Cuenta</th>
+          <th>Detalle</th>
+          <th>Tercero</th>
+          <th class="acc-num" style="width: 120px;">Debe</th>
+          <th class="acc-num" style="width: 120px;">Haber</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% entry.lines.forEach(l => { %>
+          <tr>
+            <td><%= l.line_no %></td>
+            <td class="acc-code"><a href="/contabilidad/mayor?cuenta=<%= l.account_id %>&desde=<%= entry.date.slice(0, 4) %>-01-01&hasta=<%= entry.date.slice(0, 4) %>-12-31" title="Ver el mayor de la cuenta"><%= l.account_code %></a></td>
+            <td><%= l.account_name %></td>
+            <td><%= l.description || '' %></td>
+            <td><%= l.person_name || '' %></td>
+            <td class="acc-num"><%= l.debit ? formatMoney(l.debit) : '' %></td>
+            <td class="acc-num"><%= l.credit ? formatMoney(l.credit) : '' %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="5" style="text-align: right;">
+            Totales
+            <% if (totals.difference !== 0) { %><span class="acc-bad"> · descuadre <%= formatMoney(Math.abs(totals.difference)) %></span><% } %>
+          </td>
+          <td class="acc-num"><%= formatMoney(totals.debit) %></td>
+          <td class="acc-num"><%= formatMoney(totals.credit) %></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <div class="jv-signatures">
+    <div>
+      <div class="jv-sign-line"><strong><%= entry.created_by_name || entry.created_by_username || '—' %></strong></div>
+      <div class="muted">Elaborado por</div>
+    </div>
+    <div>
+      <div class="jv-sign-line"><strong><%= entry.posted_by_name || entry.posted_by_username || '&nbsp;' %></strong></div>
+      <div class="muted">Aprobado por</div>
+    </div>
+  </div>
+</div>
+
+<% if (can.reverse) { %>
+<dialog class="jv-dialog" id="je-reverse-dialog">
+  <form method="post" action="/contabilidad/diario/<%= entry.id %>/reversar" class="jv-dialog-body">
+    <h3 style="margin: 0;">↩ Reversar el asiento N° <%= entry.number %></h3>
+    <p style="margin: 0;">Se crea un asiento nuevo con las mismas cuentas y el debe y el haber invertidos, enlazado a este. Los dos quedan en el libro.</p>
+    <p class="muted" style="margin: 0; font-size: 0.85rem;">Se fecha el <%= entry.date %> si su período sigue abierto; si está cerrado, el primer día del primer período abierto.</p>
+    <label style="display: grid; gap: 0.25rem; margin: 0;">Motivo (opcional)
+      <input type="text" name="reason" maxlength="150" placeholder="Ej.: Error en la cuenta">
+    </label>
+    <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+      <button type="button" class="btn secondary" data-close>Cancelar</button>
+      <button type="submit" class="btn danger">Sí, reversar</button>
+    </div>
+  </form>
+</dialog>
+<% } %>
+
+<style>
+  .jv-print-title { display: none; }
+  .jv-meta { margin-bottom: 1.25rem; }
+  .jv-signatures { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3rem; margin-top: 3.5rem; text-align: center; }
+  .jv-sign-line { border-top: 1px solid var(--text, #0f172a); padding-top: 0.5rem; }
+  .jv-dialog { border: 0; border-radius: 16px; padding: 0; width: min(480px, 94vw); box-shadow: 0 25px 60px rgba(15, 23, 42, 0.3); border-top: 5px solid #dc2626; }
+  .jv-dialog::backdrop { background: rgba(15, 23, 42, 0.5); }
+  .jv-dialog-body { display: grid; gap: 0.75rem; padding: 1.25rem 1.4rem; }
+  @media print {
+    .jv-print-title { display: flex; justify-content: space-between; border-bottom: 2px solid #000; padding-bottom: 0.4rem; margin-bottom: 0.75rem; }
+    .jv-meta { grid-template-columns: repeat(4, 1fr) !important; font-size: 0.8rem; }
+    #print-area { border: none; }
+  }
+</style>
+
+<% if (can.reverse) { %>
+<script>
+  (function () {
+    const dialog = document.getElementById('je-reverse-dialog');
+    document.getElementById('je-reverse-btn').addEventListener('click', () => dialog.showModal());
+    dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
+  })();
+</script>
+<% } %>
+
+<%- include('../partials/footer') %>

@@ -93,6 +93,22 @@ export const MODULES = [
     ]
   },
   {
+    key: 'contabilidad',
+    label: 'Contabilidad',
+    icon: '📒',
+    description: 'Plan de cuentas NIIF, libro diario con trazabilidad al documento, mayor, balance de comprobación y períodos.',
+    homeUrl: '/contabilidad/plan-cuentas',
+    windows: [
+      { key: 'plan_cuentas', label: 'Plan de cuentas', url: '/contabilidad/plan-cuentas', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
+      // Agregar: crear borradores · Modificar: editarlos y contabilizarlos · Eliminar: borrar borradores.
+      { key: 'libro_diario', label: 'Libro diario', url: '/contabilidad/diario', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
+      { key: 'reversar_asientos', label: 'Libro diario › Reversar asientos contabilizados', url: '/contabilidad/diario', actions: ['eliminar'] },
+      { key: 'mayor', label: 'Mayor por cuenta', url: '/contabilidad/mayor', actions: ['consultar'] },
+      { key: 'balance_comprobacion', label: 'Balance de comprobación', url: '/contabilidad/balance', actions: ['consultar'] },
+      { key: 'periodos_contables', label: 'Períodos contables', url: '/contabilidad/periodos', actions: ['consultar', 'modificar'] }
+    ]
+  },
+  {
     key: 'administracion',
     label: 'Administración',
     icon: '🛡️',

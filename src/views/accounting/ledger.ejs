@@ -1,0 +1,104 @@
+<%- include('../partials/accounting-header', { currentPage: 'mayor' }) %>
+<%- include('../partials/accounting-styles') %>
+<% const selected = accounts.find((a) => a.id === filters.cuenta); %>
+<% const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== '' && v != null)).toString(); %>
+
+<div class="acc-head">
+  <div>
+    <h1>Mayor<% if (result) { %> · <span class="acc-code"><%= result.account.code %></span> <%= result.account.name %><% } %></h1>
+    <p class="muted">
+      Del <%= filters.desde %> al <%= filters.hasta %>
+      <% if (result) { %> · naturaleza <%= result.account.nature %><% if (result.isGroup) { %> · cuenta de grupo: incluye todas sus subcuentas<% } %><% } %>
+    </p>
+  </div>
+  <div class="acc-head-actions no-print">
+    <% if (result) { %><a class="btn secondary" href="/contabilidad/mayor/exportar?<%= qs %>">⬇ Excel</a><% } %>
+    <button type="button" class="btn secondary" onclick="window.print()">🖨 Imprimir</button>
+  </div>
+</div>
+
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+
+<div class="card no-print">
+  <form method="get" class="acc-filters">
+    <div class="field wide">
+      <label for="cuenta-text">Cuenta</label>
+      <input type="text" id="cuenta-text" data-pick-list="acc-all-accounts" data-pick-target="cuenta" placeholder="Código o nombre" required
+             value="<%= selected ? `${selected.code} · ${selected.name}` : '' %>" autocomplete="off">
+      <input type="hidden" id="cuenta" name="cuenta" value="<%= filters.cuenta %>">
+    </div>
+    <div class="field"><label for="desde">Desde</label><input type="date" id="desde" name="desde" value="<%= filters.desde %>"></div>
+    <div class="field"><label for="hasta">Hasta</label><input type="date" id="hasta" name="hasta" value="<%= filters.hasta %>"></div>
+    <button class="btn" type="submit">Ver mayor</button>
+  </form>
+  <datalist id="acc-all-accounts">
+    <% accounts.forEach(a => { %><option value="<%= a.code %> · <%= a.name %>" data-id="<%= a.id %>" data-code="<%= a.code %>"></option><% }) %>
+  </datalist>
+</div>
+
+<% if (!result) { %>
+  <div class="card"><p class="empty">Elige una cuenta para ver sus movimientos contabilizados, con el saldo inicial, el saldo después de cada línea y el saldo final.</p></div>
+<% } else { const L = result.ledger; %>
+  <div class="card" style="padding: 0; overflow-x: auto;">
+    <table class="acc-table">
+      <thead>
+        <tr>
+          <th style="width: 92px;">Fecha</th>
+          <th style="width: 70px;">Asiento</th>
+          <% if (result.isGroup) { %><th style="width: 110px;">Código</th><% } %>
+          <th>Glosa / detalle</th>
+          <th>Origen</th>
+          <th class="acc-num">Debe</th>
+          <th class="acc-num">Haber</th>
+          <th class="acc-num">Saldo</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr style="background: var(--bg, #f8fafc);">
+          <td><%= filters.desde %></td>
+          <td></td>
+          <% if (result.isGroup) { %><td></td><% } %>
+          <td colspan="2"><strong>Saldo inicial</strong></td>
+          <td></td><td></td>
+          <td class="acc-num"><strong><%= formatMoney(L.openingBalance) %></strong></td>
+        </tr>
+        <% L.rows.forEach(r => { const link = result.links[sourceKey(r)]; %>
+          <tr>
+            <td><%= r.date %></td>
+            <td><a class="acc-link" href="/contabilidad/diario/<%= r.entry_id %>">N° <%= r.number %></a></td>
+            <% if (result.isGroup) { %><td class="acc-code" title="<%= r.account_name %>"><%= r.account_code %></td><% } %>
+            <td>
+              <%= r.description %>
+              <% if (r.line_description || r.person_name) { %><div class="muted" style="font-size: 0.78rem;"><%= [r.line_description, r.person_name].filter(Boolean).join(' · ') %></div><% } %>
+            </td>
+            <td>
+              <% if (r.source_type === 'manual') { %><span class="muted">Manual</span><%
+                 } else if (link && link.url) { %><a href="<%= link.url %>"><%= link.label %></a><%
+                 } else { %><%= link ? link.label : r.source_type %><% } %>
+              <% if (r.reversal_of_id) { %><span class="acc-status reverso">Reverso</span><% } %>
+              <% if (r.status === 'reversado') { %><span class="acc-status reversado">Reversado</span><% } %>
+            </td>
+            <td class="acc-num"><%= r.debit ? formatMoney(r.debit) : '' %></td>
+            <td class="acc-num"><%= r.credit ? formatMoney(r.credit) : '' %></td>
+            <td class="acc-num"><%= formatMoney(r.balance) %></td>
+          </tr>
+        <% }) %>
+        <% if (!L.rows.length) { %>
+          <tr><td colspan="<%= result.isGroup ? 8 : 7 %>" class="empty">Sin movimientos contabilizados en estas fechas.</td></tr>
+        <% } %>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="<%= result.isGroup ? 5 : 4 %>" style="text-align: right;">Totales del período y saldo final</td>
+          <td class="acc-num"><%= formatMoney(L.debit) %></td>
+          <td class="acc-num"><%= formatMoney(L.credit) %></td>
+          <td class="acc-num"><%= formatMoney(L.closingBalance) %></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  <p class="muted" style="font-size: 0.8rem;">Saldo según la naturaleza de la cuenta: un saldo negativo es contrario a su naturaleza.</p>
+<% } %>
+
+<script src="/js/list-picker.js"></script>
+<%- include('../partials/footer') %>

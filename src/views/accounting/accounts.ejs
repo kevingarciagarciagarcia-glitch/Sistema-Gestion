@@ -1,0 +1,400 @@
+<%- include('../partials/accounting-header', { currentPage: 'plan_cuentas' }) %>
+
+<div class="ac-head">
+  <div>
+    <h1>Plan de cuentas</h1>
+    <p class="muted">
+      Catálogo NIIF de la Superintendencia de Compañías · <%= counts.total %> cuentas, <%= counts.movement %> de movimiento
+      <% if (counts.own) { %>· <%= counts.own %> propias<% } %>
+      <% if (counts.inactive) { %>· <%= counts.inactive %> inactivas<% } %>
+    </p>
+  </div>
+  <div class="ac-head-actions">
+    <a class="btn secondary" href="/contabilidad/plan-cuentas/exportar">⬇ Exportar a Excel</a>
+  </div>
+</div>
+
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+
+<div class="card ac-card">
+  <div class="ac-toolbar">
+    <input type="search" id="ac-search" placeholder="Buscar por código o nombre… (ej.: 10103, inventarios)" aria-label="Buscar cuenta" autocomplete="off">
+    <div class="ac-levels" role="group" aria-label="Mostrar hasta el nivel">
+      <span class="muted">Mostrar hasta nivel:</span>
+      <% for (let l = 1; l <= 5; l += 1) { %><button type="button" class="btn secondary" data-level="<%= l %>"><%= l %></button><% } %>
+      <button type="button" class="btn secondary" data-level="99">Todo</button>
+    </div>
+    <label class="ac-inactive-toggle"><input type="checkbox" id="ac-show-inactive" checked> Mostrar inactivas</label>
+  </div>
+  <p class="ac-search-info muted" id="ac-search-info" hidden></p>
+
+  <div class="ac-table-wrap">
+    <table class="ac-table">
+      <thead>
+        <tr>
+          <th style="width: 130px;">Código</th>
+          <th>Nombre</th>
+          <th style="width: 95px;">Naturaleza</th>
+          <th style="width: 90px;">Tipo</th>
+          <th style="width: 95px;" title="Las cuentas de movimiento reciben asientos; las de grupo solo suman a sus subcuentas">Movimiento</th>
+          <th style="width: 90px;">Estado</th>
+          <% if (canAdd || canModify || canRemove) { %><th style="width: 150px;">Acciones</th><% } %>
+        </tr>
+      </thead>
+      <tbody>
+        <% rows.forEach(a => { %>
+          <tr class="ac-row ac-l<%= Math.min(a.level, 6) %><%= a.active ? '' : ' ac-inactive' %><%= a.is_movement ? '' : ' ac-group' %><%= focusId === a.id ? ' ac-focus' : '' %>"
+              data-id="<%= a.id %>" data-parent="<%= a.parent_id || '' %>" data-level="<%= a.level %>" data-children="<%= a.child_count %>"
+              data-search="<%= (a.code + ' ' + a.name).toLowerCase() %>" data-active="<%= a.active ? 1 : 0 %>">
+            <td class="ac-code"><%= a.code %></td>
+            <td class="ac-name" style="--lvl: <%= a.level - 1 %>;">
+              <% if (a.child_count > 0) { %>
+                <button type="button" class="ac-toggle" aria-label="Abrir o cerrar <%= a.name %>" aria-expanded="false">▸</button>
+              <% } else { %><span class="ac-toggle-space"></span><% } %>
+              <span><%= a.name %></span>
+              <% if (!a.is_system) { %><span class="ac-badge own" title="Subcuenta creada en el sistema">Propia</span><% } %>
+            </td>
+            <td><span class="ac-nature <%= a.nature %>"><%= NATURE_LABELS[a.nature] %></span></td>
+            <td><%= TYPE_LABELS[a.type] %></td>
+            <td><%- a.is_movement ? '<span class="ac-badge mov">Sí</span>' : '<span class="muted">Grupo</span>' %></td>
+            <td><%- a.active ? '<span class="ac-badge ok">Activa</span>' : '<span class="ac-badge off">Inactiva</span>' %></td>
+            <% if (canAdd || canModify || canRemove) { %>
+              <td class="ac-actions">
+                <% if (canAdd) { %>
+                  <% if (a.addAllowed) { %>
+                    <button type="button" class="ac-btn" title="Agregar subcuenta" data-add
+                            data-id="<%= a.id %>" data-code="<%= a.code %>" data-name="<%= a.name %>" data-next="<%= a.nextCode %>"
+                            data-nature="<%= a.nature %>" data-type="<%= a.type %>">➕</button>
+                  <% } else { %>
+                    <button type="button" class="ac-btn ac-locked" title="No admite subcuentas" data-blocked
+                            data-code="<%= a.code %>" data-name="<%= a.name %>" data-reason="<%= a.addReason %>" data-count="<%= a.addCount %>">➕</button>
+                  <% } %>
+                <% } %>
+                <% if (canModify) { %>
+                  <button type="button" class="ac-btn" title="Editar" data-edit
+                          data-id="<%= a.id %>" data-code="<%= a.code %>" data-name="<%= a.name %>" data-nature="<%= a.nature %>" data-type="<%= a.type %>"
+                          data-locked="<%= a.natureLocked ? 1 : 0 %>" data-reason="<%= a.editReason %>" data-system="<%= a.is_system ? 1 : 0 %>">✏️</button>
+                  <% if (a.active) { %>
+                    <form method="post" action="/contabilidad/plan-cuentas/<%= a.id %>/desactivar" class="ac-inline"
+                          data-confirm="¿Desactivar <%= a.code %> <%= a.name %>?<%= a.child_count ? ' También se desactivan sus subcuentas.' : '' %> Una cuenta inactiva no aparece al elegir cuenta en un asiento; se puede volver a activar."
+                          data-confirm-tone="warning" data-confirm-ok="Sí, desactivar">
+                      <button type="submit" class="ac-btn" title="Desactivar">⏸</button>
+                    </form>
+                  <% } else { %>
+                    <form method="post" action="/contabilidad/plan-cuentas/<%= a.id %>/activar" class="ac-inline">
+                      <button type="submit" class="ac-btn" title="Activar">▶</button>
+                    </form>
+                  <% } %>
+                <% } %>
+                <% if (canRemove && !a.is_system) { %>
+                  <% if (a.deleteAllowed) { %>
+                    <form method="post" action="/contabilidad/plan-cuentas/<%= a.id %>/eliminar" class="ac-inline"
+                          data-confirm="¿Eliminar la subcuenta <%= a.code %> <%= a.name %>? Esta acción no se puede deshacer."
+                          data-confirm-tone="danger" data-confirm-icon="trash" data-confirm-ok="Sí, eliminar">
+                      <button type="submit" class="ac-btn" title="Eliminar">🗑</button>
+                    </form>
+                  <% } else { %>
+                    <button type="button" class="ac-btn ac-disabled" title="<%= a.deleteReason %>" disabled>🗑</button>
+                  <% } %>
+                <% } %>
+              </td>
+            <% } %>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<p class="muted ac-foot">
+  Solo las cuentas de <strong>movimiento</strong> reciben asientos; las de grupo suman a sus subcuentas.
+  Al crear una subcuenta, su código se asigna solo (código de la madre + número siguiente) y la madre pasa a ser de grupo.
+  Las cuentas del catálogo de la Superintendencia no se borran: se desactivan.
+</p>
+
+<% if (canAdd) { %>
+<%# ---------- Agregar subcuenta ---------- %>
+<dialog class="ac-dialog" id="ac-add-dialog">
+  <form method="post" class="ac-dialog-body" id="ac-add-form">
+    <div class="ac-dialog-head add">
+      <div class="ac-dialog-icon">➕</div>
+      <div><h3>Agregar subcuenta</h3><p data-parent-label></p></div>
+    </div>
+    <div class="ac-code-preview">Código que se asignará: <strong data-next-code></strong></div>
+    <label>Nombre de la subcuenta
+      <input type="text" name="name" maxlength="<%= NAME_MAX %>" required placeholder="Ej.: Banco Pichincha cta. cte. 2100…">
+    </label>
+    <div class="ac-dialog-grid">
+      <label>Naturaleza
+        <select name="nature"><% NATURES.forEach(n => { %><option value="<%= n %>"><%= NATURE_LABELS[n] %></option><% }) %></select>
+      </label>
+      <label>Tipo
+        <select name="type"><% TYPES.forEach(t => { %><option value="<%= t %>"><%= TYPE_LABELS[t] %></option><% }) %></select>
+      </label>
+    </div>
+    <p class="muted ac-dialog-note">Hereda la naturaleza y el tipo de la cuenta madre. Cámbialos solo en cuentas de contrapartida (por ejemplo, una depreciación acumulada).</p>
+    <div class="ac-dialog-foot">
+      <button type="button" class="btn secondary" data-close>Cancelar</button>
+      <button type="submit" class="btn">Crear subcuenta</button>
+    </div>
+  </form>
+</dialog>
+
+<%# ---------- No admite subcuentas (mismo estilo que «No se puede reversar» de Producción) ---------- %>
+<dialog class="ac-dialog ac-blocked" id="ac-blocked-dialog">
+  <div class="ac-dialog-body" style="text-align: center;">
+    <div class="ac-lock-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path><circle cx="12" cy="16" r="1.2" fill="currentColor"></circle>
+      </svg>
+    </div>
+    <h3 style="margin: 0;">No se puede agregar subcuenta</h3>
+    <p class="ac-blocked-account" data-blocked-account></p>
+    <p class="ac-blocked-reason" data-blocked-reason></p>
+    <p class="ac-blocked-count" data-blocked-count hidden></p>
+    <p class="muted ac-dialog-note">ℹ️ Una cuenta admite subcuentas solo mientras no tenga asientos ni esté enlazada a una configuración.</p>
+    <button type="button" class="btn" data-close style="width: 100%; justify-content: center;">Entendido</button>
+  </div>
+</dialog>
+<% } %>
+
+<% if (canModify) { %>
+<%# ---------- Editar cuenta ---------- %>
+<dialog class="ac-dialog" id="ac-edit-dialog">
+  <form method="post" class="ac-dialog-body" id="ac-edit-form">
+    <div class="ac-dialog-head edit">
+      <div class="ac-dialog-icon">✏️</div>
+      <div><h3>Editar cuenta</h3><p>Código <strong data-edit-code></strong> · el código no se cambia.</p></div>
+    </div>
+    <label>Nombre
+      <input type="text" name="name" maxlength="<%= NAME_MAX %>" required>
+    </label>
+    <div class="ac-dialog-grid">
+      <label>Naturaleza
+        <select name="nature"><% NATURES.forEach(n => { %><option value="<%= n %>"><%= NATURE_LABELS[n] %></option><% }) %></select>
+      </label>
+      <label>Tipo
+        <select name="type"><% TYPES.forEach(t => { %><option value="<%= t %>"><%= TYPE_LABELS[t] %></option><% }) %></select>
+      </label>
+    </div>
+    <p class="ac-note-warn" data-edit-locked hidden></p>
+    <p class="muted ac-dialog-note" data-edit-system hidden>Es una cuenta del catálogo de la Superintendencia: conviene conservar su nombre para que el reporte coincida.</p>
+    <div class="ac-dialog-foot">
+      <button type="button" class="btn secondary" data-close>Cancelar</button>
+      <button type="submit" class="btn">Guardar</button>
+    </div>
+  </form>
+</dialog>
+<% } %>
+
+<style>
+  .ac-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+  .ac-head h1 { margin-bottom: 0.2rem; }
+  .ac-head p { margin: 0 0 1rem; }
+  .ac-card { padding: 0; overflow: hidden; }
+  .ac-toolbar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; padding: 0.9rem 1rem; border-bottom: 1px solid var(--border); }
+  .ac-toolbar input[type="search"] { flex: 1 1 280px; max-width: 460px; }
+  .ac-levels { display: flex; align-items: center; gap: 0.3rem; flex-wrap: wrap; }
+  .ac-levels .btn { padding: 0.25rem 0.6rem; font-size: 0.82rem; }
+  .ac-levels .btn.active { background: var(--primary, #2563eb); color: #fff; border-color: var(--primary, #2563eb); }
+  .ac-inactive-toggle { display: flex; align-items: center; gap: 0.35rem; margin: 0; font-size: 0.88rem; }
+  .ac-inactive-toggle input { width: auto; }
+  .ac-search-info { margin: 0; padding: 0.5rem 1rem; font-size: 0.85rem; background: var(--bg); }
+  .ac-table-wrap { overflow-x: auto; }
+  .ac-table { width: 100%; border-collapse: collapse; }
+  .ac-table th { position: sticky; top: 0; background: var(--card, #fff); z-index: 1; }
+  .ac-table td, .ac-table th { padding: 0.4rem 0.6rem; font-size: 0.88rem; }
+  .ac-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #334155; white-space: nowrap; }
+  .ac-name { padding-left: calc(0.4rem + var(--lvl) * 1.15rem) !important; }
+  .ac-group .ac-name > span:not(.ac-badge), .ac-group .ac-code { font-weight: 700; }
+  .ac-l1 { background: #eef2ff; } .ac-l1 td { font-size: 0.95rem; }
+  .ac-l2 { background: #f8fafc; }
+  .ac-inactive td { color: #94a3b8; }
+  .ac-inactive .ac-name > span:not(.ac-badge) { text-decoration: line-through; }
+  .ac-focus td { background: #fef9c3 !important; transition: background 1.5s; }
+  .ac-toggle { width: 1.3rem; height: 1.3rem; border: 0; background: none; cursor: pointer; padding: 0; color: #475569; font-size: 0.85rem; transition: transform 0.15s; }
+  .ac-toggle[aria-expanded="true"] { transform: rotate(90deg); }
+  .ac-toggle-space { display: inline-block; width: 1.3rem; }
+  .ac-badge { display: inline-block; padding: 0.05rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+  .ac-badge.mov { background: #dcfce7; color: #15803d; }
+  .ac-badge.ok { background: #e0f2fe; color: #0369a1; }
+  .ac-badge.off { background: #f1f5f9; color: #64748b; }
+  .ac-badge.own { background: #fef3c7; color: #b45309; margin-left: 0.35rem; }
+  .ac-nature { font-size: 0.82rem; }
+  .ac-nature.deudora { color: #1d4ed8; }
+  .ac-nature.acreedora { color: #9333ea; }
+  .ac-actions { white-space: nowrap; }
+  .ac-inline { display: inline; margin: 0; }
+  .ac-btn { border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 0.15rem 0.4rem; cursor: pointer; font-size: 0.85rem; line-height: 1.3; }
+  .ac-btn:hover { background: var(--bg); }
+  .ac-btn.ac-locked { position: relative; opacity: 0.55; }
+  .ac-btn.ac-locked::after { content: '🔒'; position: absolute; right: -6px; bottom: -6px; font-size: 0.62rem; }
+  .ac-btn.ac-disabled { opacity: 0.35; cursor: not-allowed; }
+  .ac-foot { font-size: 0.82rem; margin-top: 0.75rem; }
+  .ac-dialog { border: 0; border-radius: 16px; padding: 0; width: min(520px, 94vw); box-shadow: 0 25px 60px rgba(15, 23, 42, 0.3); }
+  .ac-dialog::backdrop { background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px); }
+  .ac-dialog-body { display: grid; gap: 0.75rem; padding: 1.25rem 1.4rem; }
+  .ac-dialog-body label { display: grid; gap: 0.25rem; margin: 0; }
+  .ac-dialog-head { display: flex; gap: 0.8rem; align-items: center; margin: -1.25rem -1.4rem 0.2rem; padding: 1rem 1.4rem; border-radius: 16px 16px 0 0; }
+  .ac-dialog-head.add { background: linear-gradient(90deg, #dcfce7, #fff); border-top: 5px solid #16a34a; }
+  .ac-dialog-head.edit { background: linear-gradient(90deg, #dbeafe, #fff); border-top: 5px solid #2563eb; }
+  .ac-dialog-head h3 { margin: 0; }
+  .ac-dialog-head p { margin: 0.1rem 0 0; color: var(--muted); font-size: 0.88rem; }
+  .ac-dialog-icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #fff; font-size: 1.2rem; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12); }
+  .ac-dialog-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  .ac-code-preview { background: var(--bg); border-radius: 10px; padding: 0.55rem 0.8rem; font-size: 0.92rem; }
+  .ac-code-preview strong { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1rem; }
+  .ac-dialog-note { margin: 0; font-size: 0.82rem; }
+  .ac-note-warn { margin: 0; font-size: 0.85rem; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 10px; padding: 0.5rem 0.75rem; }
+  .ac-dialog-foot { display: flex; justify-content: flex-end; gap: 0.5rem; }
+  .ac-blocked { width: min(440px, 94vw); border-top: 5px solid #dc2626; }
+  .ac-lock-icon { width: 64px; height: 64px; margin: 0.25rem auto 0.25rem; border-radius: 50%; display: grid; place-items: center; background: #fee2e2; color: #dc2626; box-shadow: 0 0 0 8px #fef2f2; }
+  .ac-blocked-account { margin: 0; color: var(--muted); font-size: 0.88rem; }
+  .ac-blocked-reason { margin: 0; color: #b91c1c; font-weight: 600; }
+  .ac-blocked-count { margin: 0; font-size: 0.88rem; }
+  @media (max-width: 640px) { .ac-dialog-grid { grid-template-columns: 1fr; } }
+</style>
+
+<script>
+  (function () {
+    // form.name devolvería el nombre del formulario: los campos se leen de form.elements.
+    const field = (form, name) => form.elements.namedItem(name);
+    const rows = [...document.querySelectorAll('.ac-row')];
+    const byId = new Map(rows.map((r) => [r.dataset.id, r]));
+    const expanded = new Set();
+    const search = document.getElementById('ac-search');
+    const searchInfo = document.getElementById('ac-search-info');
+    const showInactive = document.getElementById('ac-show-inactive');
+    const levelButtons = [...document.querySelectorAll('.ac-levels [data-level]')];
+    let matches = null; // ids que coinciden con la búsqueda y sus madres
+
+    const fold = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+    function ancestors(row) {
+      const list = [];
+      let parent = byId.get(row.dataset.parent);
+      while (parent) { list.push(parent); parent = byId.get(parent.dataset.parent); }
+      return list;
+    }
+
+    function render() {
+      rows.forEach((row) => {
+        let visible;
+        if (matches) {
+          visible = matches.has(row.dataset.id);
+        } else {
+          visible = ancestors(row).every((a) => expanded.has(a.dataset.id));
+        }
+        if (!showInactive.checked && row.dataset.active === '0') visible = false;
+        row.hidden = !visible;
+        const toggle = row.querySelector('.ac-toggle');
+        if (toggle) toggle.setAttribute('aria-expanded', matches ? 'true' : String(expanded.has(row.dataset.id)));
+      });
+    }
+
+    function expandToLevel(level) {
+      expanded.clear();
+      rows.forEach((row) => { if (Number(row.dataset.level) < level && row.dataset.children !== '0') expanded.add(row.dataset.id); });
+      levelButtons.forEach((b) => b.classList.toggle('active', Number(b.dataset.level) === level));
+      matches = null;
+      search.value = '';
+      searchInfo.hidden = true;
+      render();
+    }
+
+    document.querySelector('.ac-table').addEventListener('click', (e) => {
+      const toggle = e.target.closest('.ac-toggle');
+      if (!toggle || matches) return;
+      const id = toggle.closest('.ac-row').dataset.id;
+      if (expanded.has(id)) expanded.delete(id); else expanded.add(id);
+      levelButtons.forEach((b) => b.classList.remove('active'));
+      render();
+    });
+
+    levelButtons.forEach((b) => b.addEventListener('click', () => expandToLevel(Number(b.dataset.level))));
+    showInactive.addEventListener('change', render);
+
+    // Buscar por código o nombre: muestra las cuentas que coinciden con toda su rama.
+    search.addEventListener('input', () => {
+      const q = fold(search.value);
+      if (!q) { matches = null; searchInfo.hidden = true; render(); return; }
+      matches = new Set();
+      let found = 0;
+      rows.forEach((row) => {
+        const text = fold(row.dataset.search);
+        if (row.querySelector('.ac-code').textContent.startsWith(q) || text.includes(q)) {
+          found += 1;
+          matches.add(row.dataset.id);
+          ancestors(row).forEach((a) => matches.add(a.dataset.id));
+        }
+      });
+      searchInfo.hidden = false;
+      searchInfo.textContent = found ? `${found} ${found === 1 ? 'cuenta coincide' : 'cuentas coinciden'} (se muestran con sus cuentas madre).` : 'Ninguna cuenta coincide.';
+      render();
+    });
+
+    // Al volver de una acción: abrir la rama de la cuenta tocada y resaltarla.
+    expandToLevel(2);
+    const focus = document.querySelector('.ac-focus');
+    if (focus) {
+      levelButtons.forEach((b) => b.classList.remove('active'));
+      ancestors(focus).forEach((a) => expanded.add(a.dataset.id));
+      if (focus.dataset.children !== '0') expanded.add(focus.dataset.id);
+      render();
+      focus.scrollIntoView({ block: 'center' });
+      setTimeout(() => focus.classList.remove('ac-focus'), 2500);
+    }
+
+    // Ventanas emergentes.
+    document.querySelectorAll('.ac-dialog [data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
+
+    const addDialog = document.getElementById('ac-add-dialog');
+    if (addDialog) {
+      const form = document.getElementById('ac-add-form');
+      document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => {
+        form.action = `/contabilidad/plan-cuentas/${b.dataset.id}/subcuentas`;
+        addDialog.querySelector('[data-parent-label]').textContent = `Bajo ${b.dataset.code} ${b.dataset.name}`;
+        addDialog.querySelector('[data-next-code]').textContent = b.dataset.next;
+        field(form, 'name').value = '';
+        field(form, 'nature').value = b.dataset.nature;
+        field(form, 'type').value = b.dataset.type;
+        addDialog.showModal();
+        field(form, 'name').focus();
+      }));
+      const blocked = document.getElementById('ac-blocked-dialog');
+      document.querySelectorAll('[data-blocked]').forEach((b) => b.addEventListener('click', () => {
+        blocked.querySelector('[data-blocked-account]').textContent = `${b.dataset.code} ${b.dataset.name}`;
+        blocked.querySelector('[data-blocked-reason]').textContent = b.dataset.reason;
+        const count = Number(b.dataset.count) || 0;
+        const countEl = blocked.querySelector('[data-blocked-count]');
+        countEl.hidden = !count;
+        countEl.textContent = count ? `Movimientos registrados: ${count}` : '';
+        blocked.showModal();
+      }));
+    }
+
+    const editDialog = document.getElementById('ac-edit-dialog');
+    if (editDialog) {
+      const form = document.getElementById('ac-edit-form');
+      document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+        form.action = `/contabilidad/plan-cuentas/${b.dataset.id}`;
+        editDialog.querySelector('[data-edit-code]').textContent = b.dataset.code;
+        field(form, 'name').value = b.dataset.name;
+        field(form, 'nature').value = b.dataset.nature;
+        field(form, 'type').value = b.dataset.type;
+        const locked = b.dataset.locked === '1';
+        field(form, 'nature').disabled = locked;
+        field(form, 'type').disabled = locked;
+        const warn = editDialog.querySelector('[data-edit-locked]');
+        warn.hidden = !locked;
+        warn.textContent = b.dataset.reason;
+        editDialog.querySelector('[data-edit-system]').hidden = b.dataset.system !== '1';
+        editDialog.showModal();
+        field(form, 'name').focus();
+      }));
+    }
+  })();
+</script>
+
+<%- include('../partials/footer') %>

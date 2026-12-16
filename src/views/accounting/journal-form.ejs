@@ -1,0 +1,186 @@
+<%- include('../partials/accounting-header', { currentPage: 'libro_diario' }) %>
+<%- include('../partials/accounting-styles') %>
+<% const editing = entry && entry.id; %>
+<% const accountById = Object.fromEntries(accounts.map((a) => [a.id, a])); %>
+<% const personById = Object.fromEntries(people.map((p) => [p.id, p])); %>
+<%# Una cuenta que ya no se puede elegir (desactivada o de grupo) se muestra igual; al salir del campo se pide otra. %>
+<% const accountText = (l) => accountById[l.account_id] ? `${accountById[l.account_id].code} · ${accountById[l.account_id].name}` : (l.account_code ? `${l.account_code} · ${l.account_name}` : ''); %>
+<% const personText = (id) => personById[id] ? `${personById[id].name}${personById[id].doc ? ` (${personById[id].doc})` : ''}` : ''; %>
+<% const money = (c) => c ? (c / 100).toFixed(2) : ''; %>
+<% const startLines = lines.length ? lines : [{}, {}]; %>
+
+<div class="acc-head">
+  <div>
+    <h1><%= editing ? `Editar borrador #${entry.id}` : 'Nuevo asiento' %></h1>
+    <p class="muted">Asiento manual. Se guarda como borrador y se puede contabilizar cuando cuadre.</p>
+  </div>
+  <div class="acc-head-actions">
+    <a class="btn secondary" href="<%= editing ? `/contabilidad/diario/${entry.id}` : '/contabilidad/diario' %>">Volver</a>
+  </div>
+</div>
+
+<% if (error) { %><div class="alert error"><%= error %></div><% } %>
+
+<form method="post" action="<%= editing ? `/contabilidad/diario/${entry.id}` : '/contabilidad/diario' %>" id="je-form" class="card">
+  <div class="form-grid" style="grid-template-columns: 180px 1fr;">
+    <div class="field">
+      <label for="date">Fecha</label>
+      <input type="date" id="date" name="date" value="<%= entry?.date || today %>" required>
+    </div>
+    <div class="field">
+      <label for="description">Glosa</label>
+      <input type="text" id="description" name="description" maxlength="<%= DESCRIPTION_MAX %>" value="<%= entry?.description || '' %>"
+             placeholder="Ej.: Pago de arriendo de diciembre" required>
+    </div>
+  </div>
+
+  <div style="overflow-x: auto;">
+    <table class="acc-table je-table">
+      <thead>
+        <tr>
+          <th style="width: 34px;">N°</th>
+          <th style="min-width: 260px;">Cuenta</th>
+          <th style="min-width: 170px;">Detalle</th>
+          <th style="min-width: 170px;">Tercero (opcional)</th>
+          <th class="acc-num" style="width: 130px;">Debe</th>
+          <th class="acc-num" style="width: 130px;">Haber</th>
+          <th style="width: 40px;"></th>
+        </tr>
+      </thead>
+      <tbody id="je-lines">
+        <% startLines.forEach((l, i) => { %>
+          <tr class="je-line">
+            <td class="je-n"><%= i + 1 %></td>
+            <td>
+              <input type="text" class="je-account" data-pick-list="je-accounts" value="<%= accountText(l) %>" placeholder="Código o nombre de la cuenta" autocomplete="off">
+              <input type="hidden" class="pick-id" name="lines[<%= i %>][account_id]" value="<%= l.account_id || '' %>">
+            </td>
+            <td><input type="text" name="lines[<%= i %>][description]" value="<%= l.description || '' %>" maxlength="<%= DESCRIPTION_MAX %>"></td>
+            <td>
+              <input type="text" data-pick-list="je-people" value="<%= personText(l.person_id) %>" placeholder="Cliente, proveedor…" autocomplete="off">
+              <input type="hidden" class="pick-id" name="lines[<%= i %>][person_id]" value="<%= l.person_id || '' %>">
+            </td>
+            <td><input type="number" class="je-debit acc-num" name="lines[<%= i %>][debit]" min="0" step="0.01" value="<%= money(l.debit) %>"></td>
+            <td><input type="number" class="je-credit acc-num" name="lines[<%= i %>][credit]" min="0" step="0.01" value="<%= money(l.credit) %>"></td>
+            <td><button type="button" class="btn secondary je-remove" aria-label="Quitar línea">✕</button></td>
+          </tr>
+        <% }) %>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="4">
+            <button type="button" class="btn secondary" id="je-add">+ Agregar línea</button>
+            <span id="je-balance" class="je-balance"></span>
+          </td>
+          <td class="acc-num" id="je-total-debit">0.00</td>
+          <td class="acc-num" id="je-total-credit">0.00</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <datalist id="je-accounts">
+    <% accounts.forEach(a => { %><option value="<%= a.code %> · <%= a.name %>" data-id="<%= a.id %>" data-code="<%= a.code %>"></option><% }) %>
+  </datalist>
+  <datalist id="je-people">
+    <% people.forEach(p => { %><option value="<%= p.name %><%= p.doc ? ` (${p.doc})` : '' %>" data-id="<%= p.id %>"></option><% }) %>
+  </datalist>
+
+  <p class="muted" style="font-size: 0.82rem;">Solo aparecen las cuentas activas de movimiento. Cada línea va al debe o al haber, no a los dos. Para contabilizar, el asiento debe cuadrar al centavo y tener al menos 2 líneas.</p>
+
+  <div style="display: flex; gap: 0.5rem; justify-content: flex-end; flex-wrap: wrap;">
+    <button type="submit" class="btn secondary" name="action" value="borrador">Guardar borrador</button>
+    <% if (canPost) { %><button type="submit" class="btn" name="action" value="contabilizar" id="je-post">Guardar y contabilizar</button><% } %>
+  </div>
+</form>
+
+<style>
+  .je-table input { width: 100%; margin: 0; }
+  .je-n { color: var(--muted); text-align: center; }
+  .je-remove { padding: 0.3rem 0.55rem; }
+  .je-balance { margin-left: 0.75rem; font-size: 0.9rem; }
+  #je-total-debit, #je-total-credit { font-size: 1rem; }
+</style>
+
+<script src="/js/list-picker.js"></script>
+<script>
+  (function () {
+    const body = document.getElementById('je-lines');
+    const addBtn = document.getElementById('je-add');
+    const balance = document.getElementById('je-balance');
+    const toCents = (v) => Math.round((parseFloat(v) || 0) * 100);
+    const fmt = (c) => (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    // Renumera las filas y sus nombres lines[i][…] para que lleguen en orden.
+    function renumber() {
+      [...body.querySelectorAll('.je-line')].forEach((row, i) => {
+        row.querySelector('.je-n').textContent = i + 1;
+        row.querySelectorAll('[name^="lines"]').forEach((el) => { el.name = el.name.replace(/^lines\[\d+\]/, `lines[${i}]`); });
+        row.querySelector('.je-remove').style.visibility = body.children.length > 2 ? 'visible' : 'hidden';
+      });
+    }
+
+    function update() {
+      let debit = 0;
+      let credit = 0;
+      body.querySelectorAll('.je-line').forEach((row) => {
+        debit += toCents(row.querySelector('.je-debit').value);
+        credit += toCents(row.querySelector('.je-credit').value);
+      });
+      document.getElementById('je-total-debit').textContent = fmt(debit);
+      document.getElementById('je-total-credit').textContent = fmt(credit);
+      const diff = debit - credit;
+      if (!debit && !credit) { balance.textContent = ''; balance.className = 'je-balance'; }
+      else if (diff === 0) { balance.textContent = '✔ Cuadrado'; balance.className = 'je-balance acc-ok'; }
+      else { balance.textContent = `Descuadre: ${fmt(Math.abs(diff))} (falta ${diff > 0 ? 'haber' : 'debe'})`; balance.className = 'je-balance acc-bad'; }
+    }
+
+    function addLine(focus = true) {
+      const row = body.querySelector('.je-line').cloneNode(true);
+      row.querySelectorAll('input').forEach((el) => { el.value = ''; el.classList.remove('pick-invalid'); });
+      body.appendChild(row);
+      renumber();
+      update();
+      if (focus) row.querySelector('.je-account').focus();
+      return row;
+    }
+
+    body.addEventListener('input', (e) => {
+      // Una línea va al debe o al haber: escribir en uno limpia el otro.
+      if (e.target.matches('.je-debit') && e.target.value) e.target.closest('tr').querySelector('.je-credit').value = '';
+      if (e.target.matches('.je-credit') && e.target.value) e.target.closest('tr').querySelector('.je-debit').value = '';
+      update();
+    });
+    body.addEventListener('click', (e) => {
+      const btn = e.target.closest('.je-remove');
+      if (!btn || body.children.length <= 2) return;
+      btn.closest('tr').remove();
+      renumber();
+      update();
+    });
+    addBtn.addEventListener('click', () => addLine());
+    // Enter en el último monto agrega otra línea en lugar de enviar el formulario.
+    body.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || !e.target.matches('input')) return;
+      e.preventDefault();
+      const row = e.target.closest('tr');
+      if (row === body.lastElementChild && e.target.matches('.je-debit, .je-credit')) addLine();
+    });
+
+    document.getElementById('je-form').addEventListener('submit', (e) => {
+      const bad = [...body.querySelectorAll('[data-pick-list]')].find((el) => el.value.trim() && !el.parentElement.querySelector('.pick-id').value);
+      if (bad) {
+        e.preventDefault();
+        bad.classList.add('pick-invalid');
+        bad.focus();
+        (window.appAlert || window.alert)('Elige la cuenta o el tercero de la lista (puedes escribir el código de la cuenta).');
+      }
+    });
+
+    renumber();
+    update();
+  })();
+</script>
+
+<%- include('../partials/footer') %>

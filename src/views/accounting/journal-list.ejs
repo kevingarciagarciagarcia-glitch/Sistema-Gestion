@@ -1,0 +1,133 @@
+<%- include('../partials/accounting-header', { currentPage: 'libro_diario' }) %>
+<%- include('../partials/accounting-styles') %>
+<% const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== '' && v != null)).toString(); %>
+<% const selectedAccount = accounts.find((a) => a.id === filters.cuenta); %>
+
+<div class="acc-head">
+  <div>
+    <h1>Libro diario</h1>
+    <p class="muted">Del <%= filters.desde %> al <%= filters.hasta %> · <%= entries.length %> asiento<%= entries.length === 1 ? '' : 's' %><% if (draftCount) { %> (<%= draftCount %> en borrador)<% } %></p>
+  </div>
+  <div class="acc-head-actions no-print">
+    <% if (canAdd) { %><a class="btn" href="/contabilidad/diario/nuevo">+ Nuevo asiento</a><% } %>
+    <a class="btn secondary" href="/contabilidad/diario/exportar?<%= qs %>">⬇ Excel</a>
+    <button type="button" class="btn secondary" onclick="window.print()">🖨 Imprimir</button>
+  </div>
+</div>
+
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+
+<div class="card no-print">
+  <form method="get" class="acc-filters">
+    <div class="field"><label for="desde">Desde</label><input type="date" id="desde" name="desde" value="<%= filters.desde %>"></div>
+    <div class="field"><label for="hasta">Hasta</label><input type="date" id="hasta" name="hasta" value="<%= filters.hasta %>"></div>
+    <div class="field">
+      <label for="estado">Estado</label>
+      <select id="estado" name="estado">
+        <option value="">Todos</option>
+        <% ENTRY_STATUSES.forEach(s => { %><option value="<%= s %>" <%= filters.estado === s ? 'selected' : '' %>><%= ENTRY_STATUS_LABELS[s] %></option><% }) %>
+      </select>
+    </div>
+    <div class="field">
+      <label for="origen">Origen</label>
+      <select id="origen" name="origen">
+        <option value="">Todos</option>
+        <% SOURCE_TYPES.forEach(s => { %><option value="<%= s %>" <%= filters.origen === s ? 'selected' : '' %>><%= SOURCE_LABELS[s] %></option><% }) %>
+      </select>
+    </div>
+    <div class="field wide">
+      <label for="cuenta-text">Cuenta (incluye sus subcuentas)</label>
+      <input type="text" id="cuenta-text" data-pick-list="acc-all-accounts" data-pick-target="cuenta" placeholder="Código o nombre"
+             value="<%= selectedAccount ? `${selectedAccount.code} · ${selectedAccount.name}` : '' %>" autocomplete="off">
+      <input type="hidden" id="cuenta" name="cuenta" value="<%= filters.cuenta %>">
+    </div>
+    <button class="btn" type="submit">Filtrar</button>
+    <a class="btn secondary" href="/contabilidad/diario">Limpiar</a>
+  </form>
+  <datalist id="acc-all-accounts">
+    <% accounts.forEach(a => { %><option value="<%= a.code %> · <%= a.name %>" data-id="<%= a.id %>" data-code="<%= a.code %>"></option><% }) %>
+  </datalist>
+</div>
+
+<% if (truncated) { %>
+  <div class="alert error">Se muestran los primeros <%= MAX_LIST %> asientos. Acota las fechas o usa el Excel para verlos todos.</div>
+<% } %>
+
+<div class="card" style="padding: 0;">
+  <h2 class="print-only" style="display: none;">Libro diario · del <%= filters.desde %> al <%= filters.hasta %></h2>
+  <% if (entries.length === 0) { %>
+    <p class="empty" style="padding: 1rem;">No hay asientos con estos filtros.</p>
+  <% } else { %>
+    <div style="overflow-x: auto;">
+      <table class="acc-table jl-table">
+        <thead>
+          <tr>
+            <th style="width: 92px;">Fecha</th>
+            <th style="width: 95px;">Asiento</th>
+            <th style="width: 120px;">Código</th>
+            <th>Cuenta / detalle</th>
+            <th class="acc-num" style="width: 120px;">Debe</th>
+            <th class="acc-num" style="width: 120px;">Haber</th>
+          </tr>
+        </thead>
+        <% entries.forEach(e => { %>
+          <% const link = links[sourceKey(e)]; %>
+          <tbody class="jl-entry jl-<%= e.status %>">
+            <tr class="jl-head">
+              <td><%= e.date %></td>
+              <td>
+                <a class="acc-link" href="/contabilidad/diario/<%= e.id %>"><%= e.number ? `N° ${e.number}` : `Borrador #${e.id}` %></a>
+              </td>
+              <td colspan="4">
+                <strong><%= e.description %></strong>
+                <span class="acc-status <%= e.reversal_of_id ? 'reverso' : e.status %>"><%= e.reversal_of_id ? 'Reverso' : ENTRY_STATUS_LABELS[e.status] %></span>
+                <% if (e.source_type !== 'manual') { %>
+                  · <span class="muted">Origen:</span>
+                  <% if (link && link.url) { %><a href="<%= link.url %>"><%= link.label %></a><% } else { %><%= link ? link.label : SOURCE_LABELS[e.source_type] %><% } %>
+                <% } %>
+                <% if (e.reversal_of_id) { %> · <span class="muted">reversa al</span> <a href="/contabilidad/diario/<%= e.reversal_of_id %>">N° <%= e.reversal_of_number %></a><% } %>
+                <% if (e.reversed_by_id) { %> · <span class="muted">reversado por</span> <a href="/contabilidad/diario/<%= e.reversed_by_id %>">N° <%= e.reversed_by_number %></a><% } %>
+              </td>
+            </tr>
+            <% e.lines.forEach(l => { %>
+              <tr class="jl-line">
+                <td></td><td></td>
+                <td class="acc-code"><%= l.account_code %></td>
+                <td class="<%= l.credit ? 'jl-credit' : '' %>">
+                  <%= l.account_name %>
+                  <% if (l.description || l.person_name) { %><div class="muted jl-detail"><%= [l.description, l.person_name].filter(Boolean).join(' · ') %></div><% } %>
+                </td>
+                <td class="acc-num"><%= l.debit ? formatMoney(l.debit) : '' %></td>
+                <td class="acc-num"><%= l.credit ? formatMoney(l.credit) : '' %></td>
+              </tr>
+            <% }) %>
+            <% if (e.status === 'borrador' && e.totals.difference !== 0) { %>
+              <tr class="jl-line"><td colspan="4" class="acc-bad" style="text-align: right;">Descuadre</td><td colspan="2" class="acc-num acc-bad"><%= formatMoney(Math.abs(e.totals.difference)) %></td></tr>
+            <% } %>
+          </tbody>
+        <% }) %>
+        <tfoot>
+          <tr>
+            <td colspan="4" style="text-align: right;">Total contabilizado (sin borradores)</td>
+            <td class="acc-num"><%= formatMoney(bookTotals.debit) %></td>
+            <td class="acc-num"><%= formatMoney(bookTotals.credit) %></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<style>
+  .jl-entry .jl-head td { background: var(--bg, #f8fafc); border-top: 2px solid var(--border, #e2e8f0); }
+  .jl-entry.jl-borrador .jl-head td { background: #fffbeb; }
+  .jl-entry.jl-reversado .jl-head td strong { text-decoration: line-through; text-decoration-color: #b91c1c; }
+  .jl-line td { border-top: 0; }
+  .jl-credit { padding-left: 2rem !important; }
+  .jl-detail { font-size: 0.78rem; }
+  @media print { .print-only { display: block !important; font-size: 1rem; margin: 0 0 0.5rem; } }
+</style>
+
+<script src="/js/list-picker.js"></script>
+<%- include('../partials/footer') %>

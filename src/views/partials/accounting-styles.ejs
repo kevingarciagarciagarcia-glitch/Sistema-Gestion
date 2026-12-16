@@ -1,0 +1,34 @@
+<%# Estilos comunes de las pantallas de Contabilidad (libro diario, mayor, balance, períodos). %>
+<style>
+  .acc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+  .acc-head h1 { margin: 0 0 0.15rem; }
+  .acc-head p { margin: 0; }
+  .acc-head-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .acc-filters { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
+  .acc-filters .field { margin: 0; min-width: 140px; }
+  .acc-filters .field.wide { flex: 1 1 280px; }
+  .acc-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .acc-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; }
+  .acc-status { display: inline-block; padding: 0.1rem 0.6rem; border-radius: 999px; font-size: 0.76rem; font-weight: 700; white-space: nowrap; }
+  .acc-status.borrador { background: #fef3c7; color: #92400e; }
+  .acc-status.contabilizado { background: #dcfce7; color: #15803d; }
+  .acc-status.reversado { background: #fee2e2; color: #b91c1c; }
+  .acc-status.reverso { background: #ede9fe; color: #6d28d9; }
+  .acc-status.cerrado { background: #fee2e2; color: #b91c1c; }
+  .acc-status.abierto { background: #dcfce7; color: #15803d; }
+  .acc-table { width: 100%; border-collapse: collapse; }
+  .acc-table th, .acc-table td { padding: 0.4rem 0.55rem; font-size: 0.87rem; vertical-align: top; }
+  .acc-table tfoot td { font-weight: 700; border-top: 2px solid var(--text, #0f172a); }
+  .acc-ok { color: #15803d; font-weight: 600; }
+  .acc-bad { color: #b91c1c; font-weight: 600; }
+  .pick-invalid { border-color: var(--danger, #dc2626) !important; background: #fef2f2 !important; }
+  .acc-link { font-weight: 600; }
+  @media print {
+    @page { size: A4 portrait; margin: 10mm; }
+    .sidebar, .sidebar-open-btn, .sidebar-backdrop, .no-print, .alert { display: none !important; }
+    .content-area main { padding: 0; max-width: none; }
+    .card { box-shadow: none; border: none; padding: 0; }
+    .acc-table th, .acc-table td { font-size: 0.68rem; padding: 0.2rem 0.3rem; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>

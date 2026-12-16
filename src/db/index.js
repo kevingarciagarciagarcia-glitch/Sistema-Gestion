@@ -1,5 +1,7 @@
 import pg from 'pg';
 import { hashPassword } from '../password.js';
+import { SUPERCIAS_ACCOUNTS } from '../accounting/superciasCatalog.js';
+import { buildChart } from '../accounting/accountRules.js';
 
 const { Pool } = pg;
 
@@ -61,6 +63,30 @@ async function beginTransaction() {
 }
 
 const db = { prepare, exec, beginTransaction };
+
+// Plan de cuentas predeterminado (catálogo NIIF de la Superintendencia de Compañías).
+// Se carga solo si la tabla está vacía, así al reiniciar no se duplica; todas las cuentas
+// sembradas quedan como del sistema (no se borran, se desactivan).
+export async function seedChartOfAccounts(executor = db) {
+  const { n } = await executor.prepare('SELECT COUNT(*) AS n FROM accounts').get();
+  if (Number(n) > 0) return 0;
+  const tx = await beginTransaction();
+  try {
+    const idByCode = new Map();
+    for (const row of buildChart(SUPERCIAS_ACCOUNTS)) {
+      const info = await tx.prepare(`
+        INSERT INTO accounts (code, name, parent_id, level, nature, type, is_movement, is_system, active)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1) RETURNING id
+      `).run(row.code, row.name, row.parentCode ? idByCode.get(row.parentCode) : null, row.level, row.nature, row.type, row.is_movement);
+      idByCode.set(row.code, info.lastInsertRowid);
+    }
+    await tx.commit();
+    return idByCode.size;
+  } catch (err) {
+    await tx.rollback();
+    throw err;
+  }
+}
 
 async function initSchema() {
   await exec(`
@@ -1121,6 +1147,81 @@ async function initSchema() {
   for (const table of TIMEZONE_TABLES) {
     await exec(`ALTER TABLE ${table} ALTER COLUMN created_at SET DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')`);
   }
+
+  // Contabilidad: plan de cuentas. El codigo crece por digitos (1, 101, 10101, 1010101...);
+  // level no tiene tope para que el plan crezca con subcuentas propias.
+  await exec(`
+    CREATE TABLE IF NOT EXISTS accounts (
+      id SERIAL PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      parent_id INTEGER REFERENCES accounts(id),
+      level INTEGER NOT NULL,
+      nature TEXT NOT NULL CHECK (nature IN ('deudora', 'acreedora')),
+      type TEXT NOT NULL CHECK (type IN ('activo', 'pasivo', 'patrimonio', 'ingreso', 'costo', 'gasto')),
+      is_movement INTEGER NOT NULL DEFAULT 1,
+      is_system INTEGER NOT NULL DEFAULT 0,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS'),
+      updated_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+    );
+    CREATE INDEX IF NOT EXISTS idx_accounts_parent ON accounts(parent_id);
+  `);
+  await seedChartOfAccounts();
+
+  // Contabilidad: libro diario. Cada asiento sabe de que documento viene (source_type +
+  // source_id); un asiento contabilizado no se borra, se reversa con otro asiento.
+  // Un periodo sin fila se considera abierto.
+  await exec(`
+    CREATE TABLE IF NOT EXISTS accounting_periods (
+      id SERIAL PRIMARY KEY,
+      year INTEGER NOT NULL CHECK (year BETWEEN 2000 AND 2999),
+      month INTEGER NOT NULL CHECK (month BETWEEN 1 AND 12),
+      status TEXT NOT NULL DEFAULT 'abierto' CHECK (status IN ('abierto', 'cerrado')),
+      closed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      closed_at TEXT,
+      UNIQUE (year, month)
+    );
+
+    CREATE SEQUENCE IF NOT EXISTS journal_entry_number_seq;
+
+    CREATE TABLE IF NOT EXISTS journal_entries (
+      id SERIAL PRIMARY KEY,
+      number INTEGER UNIQUE,
+      date TEXT NOT NULL CHECK (date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+      description TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'borrador' CHECK (status IN ('borrador', 'contabilizado', 'reversado')),
+      source_type TEXT NOT NULL DEFAULT 'manual'
+        CHECK (source_type IN ('manual', 'movimiento', 'despacho', 'registro_produccion', 'factura')),
+      source_id INTEGER,
+      reversal_of_id INTEGER REFERENCES journal_entries(id),
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS'),
+      updated_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS'),
+      posted_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      posted_at TEXT,
+      CHECK ((source_type = 'manual') = (source_id IS NULL))
+    );
+    CREATE INDEX IF NOT EXISTS idx_journal_entries_date ON journal_entries(date);
+    CREATE INDEX IF NOT EXISTS idx_journal_entries_source ON journal_entries(source_type, source_id);
+    -- Un documento se contabiliza una sola vez mientras su asiento no este reversado.
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_journal_entries_source ON journal_entries(source_type, source_id)
+      WHERE source_type <> 'manual' AND status = 'contabilizado' AND reversal_of_id IS NULL;
+
+    CREATE TABLE IF NOT EXISTS journal_entry_lines (
+      id SERIAL PRIMARY KEY,
+      entry_id INTEGER NOT NULL REFERENCES journal_entries(id) ON DELETE CASCADE,
+      line_no INTEGER NOT NULL,
+      account_id INTEGER NOT NULL REFERENCES accounts(id),
+      debit NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (debit >= 0),
+      credit NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (credit >= 0),
+      description TEXT,
+      person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+      CHECK ((debit > 0 AND credit = 0) OR (credit > 0 AND debit = 0)),
+      UNIQUE (entry_id, line_no)
+    );
+    CREATE INDEX IF NOT EXISTS idx_journal_lines_account ON journal_entry_lines(account_id);
+  `);
 
   const FIXED_CATEGORIES = ['Materia Prima', 'Producto Terminado', 'Producto en Producción', 'Suministros Varios'];
   const existingCategoryNames = (await prepare('SELECT name FROM categories').all()).map((c) => c.name);
