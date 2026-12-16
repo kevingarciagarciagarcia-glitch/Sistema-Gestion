@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Proforma <%= proforma.code %></title>
+<%
+  const p = proforma;
+  const companyName = company.trade_name || company.business_name || '';
+  const dmy = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—');
+  const qty = (v) => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 3 });
+  const base = `/documentos/proforma/${token}`;
+%>
+  <style>
+    :root { --primary: <%= theme.primary %>; --on-primary: <%= theme.onPrimary %>; --accent: <%= theme.accent %>; --text: #0f172a; --muted: #64748b; --line: #e2e8f0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: #f1f5f9; }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 1rem; }
+    .card { background: #fff; border-radius: 14px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08); padding: 1.1rem 1.25rem; margin-bottom: 1rem; }
+    .head { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    .head img { max-height: 56px; max-width: 180px; object-fit: contain; }
+    .head h1 { margin: 0; font-size: 1.3rem; }
+    .muted { color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.6rem 1rem; margin-top: 0.8rem; }
+    .grid small { display: block; color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.03em; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; padding: 0.7rem 1.1rem; border-radius: 10px; border: 1px solid var(--primary);
+      background: var(--primary); color: var(--on-primary); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+    .btn.secondary { background: #fff; color: var(--primary); }
+    .btn.big { font-size: 1.05rem; padding: 0.9rem 1.4rem; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+    .items { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    .items th { text-align: left; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; border-bottom: 1px solid var(--line); padding: 0.4rem; }
+    .items td { padding: 0.5rem 0.4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .num { text-align: right; white-space: nowrap; }
+    .total { display: flex; justify-content: space-between; align-items: center; margin-top: 0.8rem; padding: 0.7rem 1rem; border-radius: 10px; background: var(--primary); color: var(--on-primary); font-weight: 700; font-size: 1.1rem; }
+    .alert { padding: 0.8rem 1rem; border-radius: 10px; margin-bottom: 1rem; background: #dcfce7; color: #166534; }
+    .alert.error { background: #fee2e2; color: #991b1b; }
+    .accepted { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+    .accepted img { max-height: 70px; max-width: 220px; border-bottom: 1px solid var(--text); }
+    dialog { border: 0; border-radius: 16px; padding: 0; width: min(560px, 96vw); box-shadow: 0 25px 60px rgba(15, 23, 42, 0.35); }
+    dialog::backdrop { background: rgba(15, 23, 42, 0.55); }
+    .dlg { display: grid; gap: 0.75rem; padding: 1.2rem; }
+    .dlg h2 { margin: 0; font-size: 1.15rem; }
+    .dlg label { display: grid; gap: 0.25rem; font-size: 0.88rem; font-weight: 600; }
+    .dlg input[type="text"] { font: inherit; padding: 0.6rem 0.7rem; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .pad-box { position: relative; border: 2px dashed #94a3b8; border-radius: 10px; background: #fff; }
+    .pad-box canvas { display: block; width: 100%; height: 190px; touch-action: none; cursor: crosshair; }
+    .pad-hint { position: absolute; inset: auto 0 0.6rem 0; text-align: center; color: #94a3b8; font-size: 0.85rem; pointer-events: none; }
+    .pad-line { position: absolute; left: 8%; right: 8%; bottom: 2.2rem; border-top: 1px solid #cbd5e1; pointer-events: none; }
+    .dlg-foot { display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+    .check { display: flex !important; grid-template-columns: none; align-items: flex-start; gap: 0.5rem; font-weight: 400 !important; }
+    @media (max-width: 560px) { .items .hide-sm { display: none; } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="head">
+      <% if (logo) { %><img src="<%= logo %>" alt="<%= companyName %>"><% } %>
+      <div>
+        <h1>Proforma <%= p.code %></h1>
+        <div class="muted"><%= companyName %></div>
+      </div>
+    </div>
+    <div class="grid">
+      <div><small>Cliente</small><%= p.client %></div>
+      <div><small>Emitida</small><%= dmy(p.issue_date) %></div>
+      <div><small>Válida hasta</small><%= dmy(p.valid_until) %></div>
+      <% if (p.seller_name) { %><div><small>Asesor</small><%= p.seller_name %></div><% } %>
+    </div>
+  </div>
+
+  <% if (accepted) { %><div class="alert">✔ ¡Gracias! Recibimos tu aceptación de la proforma <%= p.code %>. Tu asesor continuará con el pedido.</div><% } %>
+  <% if (error) { %><div class="alert error"><%= error %></div><% } %>
+
+  <div class="card">
+    <table class="items">
+      <thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="hide-sm">Unidad</th><th class="num">Total</th></tr></thead>
+      <tbody>
+        <% p.items.forEach((it) => { %>
+          <tr>
+            <td><strong><%= it.title %></strong><% if (it.specs.length) { %><div class="muted" style="font-size: 0.8rem;"><%= it.specs.join(' · ') %></div><% } %></td>
+            <td class="num"><%= qty(it.quantity) %></td>
+            <td class="hide-sm"><%= it.unit_name || '' %></td>
+            <td class="num"><%= money(it.line_total) %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    <div class="total"><span>TOTAL (con IVA)</span><span><%= money(p.total) %></span></div>
+  </div>
+
+  <div class="card">
+    <% if (p.client_accepted_at) { %>
+      <div class="accepted">
+        <img src="data:image/png;base64,<%= Buffer.from(p.client_signature_data).toString('base64') %>" alt="Firma del cliente">
+        <div>
+          <strong>✔ Proforma aceptada</strong><br>
+          <span class="muted">por <%= p.client_accepted_name %><%= p.client_accepted_doc ? ` (${p.client_accepted_doc})` : '' %> el <%= dmy(p.client_accepted_at) %> a las <%= String(p.client_accepted_at).slice(11, 16) %></span>
+        </div>
+      </div>
+      <div class="actions" style="margin-top: 1rem;">
+        <a class="btn secondary" href="<%= base %>/pdf" target="_blank" rel="noopener">📄 Ver PDF</a>
+        <a class="btn secondary" href="<%= base %>/pdf?descargar=1">⬇ Descargar PDF</a>
+      </div>
+    <% } else { %>
+      <div class="actions">
+        <% if (accept.ok) { %><button type="button" class="btn big" id="accept-btn">✍️ Aceptar proforma</button><% } %>
+        <a class="btn secondary" href="<%= base %>/pdf" target="_blank" rel="noopener">📄 Ver PDF</a>
+        <a class="btn secondary" href="<%= base %>/pdf?descargar=1">⬇ Descargar PDF</a>
+      </div>
+      <% if (accept.ok) { %>
+        <p class="muted" style="margin: 0.7rem 0 0; font-size: 0.85rem;">Revisa el PDF con el detalle y las condiciones. Al aceptar firmarás en tu pantalla con el dedo o el mouse.</p>
+      <% } else if (!accepted) { %>
+        <p class="muted" style="margin: 0.7rem 0 0;"><%= accept.error %></p>
+      <% } %>
+    <% } %>
+  </div>
+</div>
+
+<% if (accept.ok) { %>
+<dialog id="sign-dialog" aria-labelledby="sign-title">
+  <form method="post" action="<%= base %>/aceptar" class="dlg" id="sign-form">
+    <h2 id="sign-title">Aceptar la proforma <%= p.code %></h2>
+    <p class="muted" style="margin: 0; font-size: 0.88rem;">Total <strong><%= money(p.total) %></strong> · válida hasta el <%= dmy(p.valid_until) %></p>
+    <label>Nombre completo
+      <input type="text" name="name" maxlength="120" required autocomplete="name" value="<%= p.contact_name || '' %>">
+    </label>
+    <label>Cédula o RUC (opcional)
+      <input type="text" name="doc" maxlength="20" inputmode="numeric" value="">
+    </label>
+    <div>
+      <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.3rem;">
+        <strong style="font-size: 0.88rem;">Tu firma</strong>
+        <button type="button" class="btn secondary" id="sign-clear" style="padding: 0.3rem 0.7rem; font-size: 0.85rem;">Borrar</button>
+      </div>
+      <div class="pad-box">
+        <canvas id="sign-pad" aria-label="Recuadro para firmar"></canvas>
+        <div class="pad-line"></div>
+        <div class="pad-hint" id="sign-hint">Firma aquí</div>
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" id="sign-agree" required> <span>Acepto la proforma <%= p.code %> con sus precios y condiciones.</span></label>
+    <input type="hidden" name="signature" id="sign-data">
+    <div class="dlg-foot">
+      <button type="button" class="btn secondary" id="sign-cancel">Cancelar</button>
+      <button type="submit" class="btn" id="sign-submit" disabled>✔ Aceptar y firmar</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  (function () {
+    const dialog = document.getElementById('sign-dialog');
+    const canvas = document.getElementById('sign-pad');
+    const ctx = canvas.getContext('2d');
+    const hint = document.getElementById('sign-hint');
+    const submit = document.getElementById('sign-submit');
+    const agree = document.getElementById('sign-agree');
+    let drawing = false;
+    let strokes = 0;
+    let last = null;
+
+    function resize() {
+      const ratio = Math.max(window.devicePixelRatio || 1, 1);
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.round(rect.width * ratio);
+      canvas.height = Math.round(rect.height * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#0f172a';
+      strokes = 0;
+      refresh();
+    }
+    function refresh() {
+      hint.style.display = strokes ? 'none' : '';
+      submit.disabled = !strokes || !agree.checked;
+    }
+    const point = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      drawing = true;
+      last = point(e);
+      ctx.beginPath();
+      ctx.arc(last.x, last.y, 1.1, 0, Math.PI * 2);
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drawing) return;
+      const p = point(e);
+      ctx.beginPath();
+      ctx.moveTo(last.x, last.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      last = p;
+    });
+    const end = () => { if (drawing) { drawing = false; strokes += 1; refresh(); } };
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+    canvas.addEventListener('pointerleave', end);
+
+    document.getElementById('sign-clear').addEventListener('click', () => { ctx.clearRect(0, 0, canvas.width, canvas.height); strokes = 0; refresh(); });
+    agree.addEventListener('change', refresh);
+    document.getElementById('accept-btn').addEventListener('click', () => { dialog.showModal(); resize(); });
+    document.getElementById('sign-cancel').addEventListener('click', () => dialog.close());
+    window.addEventListener('resize', () => { if (dialog.open && !strokes) resize(); });
+
+    // La firma se guarda reducida (600 px de ancho, fondo transparente) para que viaje liviana.
+    document.getElementById('sign-form').addEventListener('submit', (e) => {
+      if (!strokes) { e.preventDefault(); return; }
+      const out = document.createElement('canvas');
+      out.width = 600;
+      out.height = Math.round(600 * canvas.height / canvas.width);
+      out.getContext('2d').drawImage(canvas, 0, 0, out.width, out.height);
+      document.getElementById('sign-data').value = out.toDataURL('image/png');
+      submit.disabled = true;
+      submit.textContent = 'Enviando…';
+    });
+  })();
+</script>
+<% } %>
+</body>
+</html>

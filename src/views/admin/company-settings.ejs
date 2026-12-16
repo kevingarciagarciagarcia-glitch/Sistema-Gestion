@@ -221,6 +221,18 @@
         </tr>
         <tr class="section-row"><td colspan="2"><strong>Proformas</strong> <span class="hint" style="display: inline;">Datos que salen en el PDF que se envía al cliente</span></td></tr>
         <tr>
+          <td><label>Aprueban las proformas:</label><span class="hint">Solo estos usuarios pueden aprobar (o quitar la aprobación de) una proforma</span></td>
+          <td>
+            <% const chosen = (s.proforma_approver_ids || []).map(Number); %>
+            <div class="approver-list">
+              <% users.forEach((u) => { %>
+                <label class="approver-item"><input type="checkbox" name="proforma_approvers" value="<%= u.id %>" <%= chosen.includes(u.id) ? 'checked' : '' %> <%= dis %>> <%= u.full_name || u.username %> <span class="muted">(<%= u.username %>)</span></label>
+              <% }) %>
+            </div>
+            <% if (!chosen.length) { %><span class="hint" style="color: #b91c1c;">Sin aprobadores, ninguna proforma se puede aprobar.</span><% } %>
+          </td>
+        </tr>
+        <tr>
           <td><label for="proforma_prefix">Prefijo de numeración:</label><span class="hint">Ej.: PF- → PF-00001</span></td>
           <td><input type="text" id="proforma_prefix" name="proforma_prefix" maxlength="10" value="<%= s.proforma_prefix ?? 'PF-' %>" <%= dis %>></td>
         </tr>
@@ -264,6 +276,8 @@
 </div>
 
 <style>
+  .approver-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.3rem 1rem; }
+  .approver-item { display: flex; align-items: center; gap: 0.4rem; font-weight: 400; margin: 0; }
   .company-table { width: 100%; border-collapse: collapse; }
   .company-table th { background: #f1f5f9; text-align: left; }
   .company-table th, .company-table td { border: 1px solid var(--border); padding: 0.5rem 0.75rem; vertical-align: middle; }

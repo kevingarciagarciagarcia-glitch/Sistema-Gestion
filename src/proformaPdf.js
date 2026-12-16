@@ -238,7 +238,7 @@ function textBlock(doc, title, body, y) {
   return doc.y + 10;
 }
 
-function signatures(doc, { company, seller }, y) {
+function signatures(doc, { company, seller, proforma }, y) {
   const needed = 95;
   if (y + needed > BOTTOM) { doc.addPage(); y = M; }
   const colWidth = 200;
@@ -255,8 +255,18 @@ function signatures(doc, { company, seller }, y) {
     .text(lines.name, leftX, lineY + 4, { width: colWidth, align: 'center' });
   doc.font('Helvetica').fontSize(7.8).fillColor(doc.theme.muted);
   lines.details.forEach((line) => doc.text(line, leftX, doc.y, { width: colWidth, align: 'center' }));
-  doc.font('Helvetica-Bold').fontSize(8.6).fillColor(doc.theme.text).text('Aceptación del cliente', rightX, lineY + 4, { width: colWidth, align: 'center' });
-  doc.font('Helvetica').fontSize(7.8).fillColor(doc.theme.muted).text('Nombre, firma y fecha', rightX, doc.y, { width: colWidth, align: 'center' });
+  // Si el cliente aceptó desde el enlace, su firma dibujada, su nombre y la fecha.
+  if (proforma?.client_accepted_at && proforma.client_signature_data) {
+    image(doc, proforma.client_signature_data, 'image/png', rightX, y, [colWidth, 58], { align: 'center', valign: 'bottom' });
+    doc.font('Helvetica-Bold').fontSize(8.6).fillColor(doc.theme.text)
+      .text(proforma.client_accepted_name || 'Cliente', rightX, lineY + 4, { width: colWidth, align: 'center' });
+    doc.font('Helvetica').fontSize(7.8).fillColor(doc.theme.muted);
+    if (proforma.client_accepted_doc) doc.text(`C.I./RUC ${proforma.client_accepted_doc}`, rightX, doc.y, { width: colWidth, align: 'center' });
+    doc.text(`Aceptada el ${dmy(String(proforma.client_accepted_at).slice(0, 10))} ${String(proforma.client_accepted_at).slice(11, 16)}`, rightX, doc.y, { width: colWidth, align: 'center' });
+  } else {
+    doc.font('Helvetica-Bold').fontSize(8.6).fillColor(doc.theme.text).text('Aceptación del cliente', rightX, lineY + 4, { width: colWidth, align: 'center' });
+    doc.font('Helvetica').fontSize(7.8).fillColor(doc.theme.muted).text('Nombre, firma y fecha', rightX, doc.y, { width: colWidth, align: 'center' });
+  }
   return lineY + 34;
 }
 
@@ -319,7 +329,7 @@ export function renderProformaPdf({ proforma, items, company = {}, seller = null
     y = textBlock(doc, 'Observaciones', proforma.general_observation, y);
     y = textBlock(doc, 'Datos para el pago', company.bank_accounts, y);
     y = textBlock(doc, 'Términos y condiciones', company.proforma_terms, y);
-    signatures(doc, { company, seller }, y + 6);
+    signatures(doc, { company, seller, proforma }, y + 6);
     footers(doc, proforma);
     doc.end();
   });

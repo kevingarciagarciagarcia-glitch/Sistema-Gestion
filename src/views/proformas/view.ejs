@@ -27,15 +27,23 @@
     pedido: isConverted
   };
   const stepNow = isConverted ? null : (stepDone.vendedor ? 'pedido' : 'vendedor');
-  const sellerName = p.seller_name || 'el vendedor';
+  const approverNames = approvers.map((a) => a.name);
+  const approverLabel = approverNames.length ? approverNames.join(' o ') : 'el aprobador';
+  const dmyTime = (v) => String(v || '').slice(0, 16).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1');
 %>
 <section class="card pf-approval">
   <ol class="pf-steps" aria-label="Flujo de aprobación">
     <li class="<%= stepDone.cliente ? 'done' : '' %>"><span>1</span>Cliente acepta</li>
-    <li class="<%= stepDone.vendedor ? 'done' : (stepNow === 'vendedor' ? 'now' : '') %>"><span>2</span>Aprueba <%= sellerName %></li>
+    <li class="<%= stepDone.vendedor ? 'done' : (stepNow === 'vendedor' ? 'now' : '') %>"><span>2</span>Aprueba <%= approverLabel %></li>
     <li class="<%= stepDone.pedido ? 'done' : (stepNow === 'pedido' ? 'now' : '') %>"><span>3</span>Asistente pasa a orden de pedido</li>
   </ol>
   <div class="pf-approval-body">
+    <% if (p.client_accepted_at) { %>
+      <div class="pf-client-sign">
+        <img src="/pedidos/proformas/<%= p.id %>/firma-cliente" alt="Firma del cliente">
+        <p>✔ Aceptada y firmada por el cliente <strong><%= p.client_accepted_name %></strong><%= p.client_accepted_doc ? ` (${p.client_accepted_doc})` : '' %> el <%= dmyTime(p.client_accepted_at) %> desde el enlace.</p>
+      </div>
+    <% } %>
     <% if (p.approved_by_name && stepDone.vendedor) { %>
       <p class="pf-approved">✔ Aprobada por <strong><%= p.approved_by_name %></strong> el <%= String(p.approved_at || '').slice(0, 16).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1') %></p>
     <% } %>
@@ -50,7 +58,7 @@
         <% } else { %>
           <span class="muted">Esperando que la asistente de ventas la pase a orden de pedido.</span>
         <% } %>
-        <% if (isOwnerSeller) { %>
+        <% if (isApprover) { %>
           <form class="inline" method="post" action="/pedidos/proformas/<%= p.id %>/quitar-aprobacion" data-confirm="¿Quitar la aprobación de la proforma <%= p.code %>? Volverá a «Aceptada por el cliente» y se podrá editar.">
             <button class="btn secondary" type="submit">Quitar aprobación</button>
           </form>
@@ -63,15 +71,15 @@
           <button class="btn pf-approve-btn" type="submit"><span aria-hidden="true">✍️</span> Aprobar proforma</button>
         </form>
         <% if (p.status !== 'aceptada') { %><p class="muted pf-hint">Apruébala cuando el cliente haya aceptado la proforma.</p><% } %>
-      <% } else if (isOwnerSeller) { %>
+      <% } else if (isApprover) { %>
         <p class="pf-warn"><%= approval.error %></p>
-      <% } else if (!p.seller_user_id) { %>
-        <p class="pf-warn">Pendiente de aprobación, pero el vendedor <strong><%= sellerName %></strong> no tiene un usuario del sistema vinculado. Vincúlalo en <a href="/pedidos/vendedores">Ventas › Vendedores</a>.</p>
+      <% } else if (!approvers.length) { %>
+        <p class="pf-warn">Pendiente de aprobación, pero no hay usuarios aprobadores de proformas. Elígelos en <a href="/administracion/empresa">Administración › Datos de la empresa</a>.</p>
       <% } else { %>
-        <p class="muted">Pendiente de aprobación de <strong><%= sellerName %></strong>. Solo el vendedor que realizó la proforma puede aprobarla.</p>
+        <p class="muted">Pendiente de aprobación de <strong><%= approverLabel %></strong>. Solo los usuarios aprobadores de proformas pueden aprobarla.</p>
       <% } %>
     <% } else if (p.status === 'rechazada') { %>
-      <p class="muted">El cliente rechazó la proforma. Si cambia de opinión, márcala como «Aceptada por el cliente» para que el vendedor la apruebe.</p>
+      <p class="muted">El cliente rechazó la proforma. Si cambia de opinión, márcala como «Aceptada por el cliente» para que se pueda aprobar.</p>
     <% } %>
   </div>
 </section>
@@ -265,6 +273,9 @@
   .pf-approval-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
   .pf-approval-actions input[type="text"] { flex: 1 1 260px; max-width: 420px; }
   .pf-approved { color: #0f766e; margin-bottom: 0.5rem !important; }
+  .pf-client-sign { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
+  .pf-client-sign img { max-height: 60px; max-width: 200px; border-bottom: 1px solid var(--text, #0f172a); background: #fff; }
+  .pf-client-sign p { color: #15803d; }
   .pf-approve-btn { background: #0d9488; border-color: #0d9488; }
   .pf-approve-btn:hover { background: #0f766e; }
   .pf-convert-btn { background: #7c3aed; border-color: #7c3aed; }

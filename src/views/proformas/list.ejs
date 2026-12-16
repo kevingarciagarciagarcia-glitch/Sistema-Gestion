@@ -34,14 +34,14 @@
 <% if (toApprove > 0) { %>
   <a class="pf-banner pf-banner-approve" href="<%= chipUrl('por_aprobar') %>">
     <span aria-hidden="true">✍️</span>
-    <span>Tienes <strong><%= toApprove %> proforma<%= toApprove === 1 ? '' : 's' %></strong> pendiente<%= toApprove === 1 ? '' : 's' %> de tu aprobación como vendedor.</span>
+    <span>Tienes <strong><%= toApprove %> proforma<%= toApprove === 1 ? '' : 's' %></strong> pendiente<%= toApprove === 1 ? '' : 's' %> de tu aprobación.</span>
     <span class="pf-banner-go">Revisar →</span>
   </a>
 <% } %>
 <% if (canConvert && counts.aprobada > 0) { %>
   <a class="pf-banner pf-banner-convert" href="<%= chipUrl('aprobada') %>">
     <span aria-hidden="true">🛒</span>
-    <span><strong><%= counts.aprobada %> proforma<%= counts.aprobada === 1 ? '' : 's' %> aprobada<%= counts.aprobada === 1 ? '' : 's' %></strong> por el vendedor, lista<%= counts.aprobada === 1 ? '' : 's' %> para pasar a orden de pedido.</span>
+    <span><strong><%= counts.aprobada %> proforma<%= counts.aprobada === 1 ? '' : 's' %> aprobada<%= counts.aprobada === 1 ? '' : 's' %></strong>, lista<%= counts.aprobada === 1 ? '' : 's' %> para pasar a orden de pedido.</span>
     <span class="pf-banner-go">Ver →</span>
   </a>
 <% } %>

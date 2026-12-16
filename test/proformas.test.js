@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDays, approvalCheck, balanceDue, colorSwatch, computeTotals, displayStatus, formatProformaCode, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, parseProformaConditions,
+  addDays, approvalCheck, balanceDue, clientAcceptCheck, colorSwatch, isApprover, parseClientAcceptance, computeTotals, displayStatus, formatProformaCode, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, parseProformaConditions,
   shareMessage, taxBreakdown, whatsappNumber
 } from '../src/proformas.js';
 
@@ -106,18 +106,40 @@ test('share message greets the contact and includes the link', () => {
   assert.match(text, /https:\/\/x\/doc/);
 });
 
-test('only the user linked to the proforma seller approves it', () => {
+test('only the approver users chosen in the company settings approve a proforma', () => {
   const today = '2026-12-15';
   const p = { seller_id: 3, status: 'aceptada', valid_until: '2026-12-30' };
-  assert.deepEqual(approvalCheck(p, 7, 7, today), { ok: true });
-  assert.match(approvalCheck(p, 7, 8, today).error, /Solo el vendedor/);
-  assert.match(approvalCheck(p, null, 7, today).error, /no tiene un usuario/);
-  assert.match(approvalCheck({ ...p, seller_id: null }, 7, 7, today).error, /no tiene vendedor/);
-  assert.equal(approvalCheck({ ...p, status: 'enviada' }, 7, 7, today).ok, true);
-  assert.match(approvalCheck({ ...p, status: 'rechazada' }, 7, 7, today).error, /Rechazada/);
-  assert.match(approvalCheck({ ...p, status: 'aprobada' }, 7, 7, today).error, /Aprobada/);
-  assert.match(approvalCheck({ ...p, status: 'convertida' }, 7, 7, today).error, /Convertida/);
-  assert.match(approvalCheck({ ...p, valid_until: '2026-12-14' }, 7, 7, today).error, /vencida/);
+  assert.deepEqual(approvalCheck(p, [7, 9], 7, today), { ok: true });
+  assert.deepEqual(approvalCheck({ ...p, seller_id: null }, [7], 7, today), { ok: true });
+  assert.match(approvalCheck(p, [7], 8, today).error, /Solo los usuarios aprobadores/);
+  assert.match(approvalCheck(p, [], 7, today).error, /No hay usuarios aprobadores/);
+  assert.equal(approvalCheck({ ...p, status: 'enviada' }, [7], 7, today).ok, true);
+  assert.match(approvalCheck({ ...p, status: 'rechazada' }, [7], 7, today).error, /Rechazada/);
+  assert.match(approvalCheck({ ...p, status: 'aprobada' }, [7], 7, today).error, /Aprobada/);
+  assert.match(approvalCheck({ ...p, status: 'convertida' }, [7], 7, today).error, /Convertida/);
+  assert.match(approvalCheck({ ...p, valid_until: '2026-12-14' }, [7], 7, today).error, /vencida/);
+  assert.equal(isApprover(['7'], 7), true);
+});
+
+test('the client accepts a sent, valid and unsigned proforma with name and drawn signature', () => {
+  const today = '2026-12-15';
+  const p = { status: 'enviada', valid_until: '2026-12-30' };
+  assert.equal(clientAcceptCheck(p, today).ok, true);
+  assert.equal(clientAcceptCheck({ ...p, status: 'aceptada' }, today).ok, true);
+  assert.match(clientAcceptCheck({ ...p, client_accepted_at: '2026-12-15 10:00:00' }, today).error, /ya fue aceptada/);
+  assert.match(clientAcceptCheck({ ...p, status: 'aprobada' }, today).error, /Aprobada/);
+  assert.match(clientAcceptCheck({ ...p, valid_until: '2026-12-14' }, today).error, /vencida/);
+
+  const png = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]).toString('base64');
+  const ok = parseClientAcceptance({ name: '  Juan   Pérez ', doc: '0912345678', signature: png });
+  assert.equal(ok.name, 'Juan Pérez');
+  assert.equal(ok.doc, '0912345678');
+  assert.ok(Buffer.isBuffer(ok.signature));
+  assert.equal(parseClientAcceptance({ name: 'Juan Pérez', signature: png }).doc, null);
+  assert.match(parseClientAcceptance({ name: 'J', signature: png }).error, /nombre/);
+  assert.match(parseClientAcceptance({ name: 'Juan Pérez', signature: '' }).error, /Dibuja tu firma/);
+  assert.match(parseClientAcceptance({ name: 'Juan Pérez', signature: 'data:image/png;base64,QUJD' }).error, /no es válida/);
+  assert.match(parseClientAcceptance({ name: 'Juan Pérez', doc: '<x>', signature: png }).error, /cédula/);
 });
 
 test('whatsappNumber usa el primero de varios teléfonos', () => {

@@ -10,8 +10,9 @@ import { getColorHexMap } from '../colorPalette.js';
 import { parseOrderDetails, todayInEcuador, deliveryMethodLabel, transportPaymentLabel } from '../orderDetails.js';
 import { isEmail, mailConfigured, parseRecipients, sendMail } from '../mailer.js';
 import { money, renderProformaPdf, unitPrice } from '../proformaPdf.js';
+import { documentTheme } from '../pdfTheme.js';
 import {
-  APPROVABLE_STATUSES, MANUAL_STATUSES, PROFORMA_STATUSES, EXPIRED_STATUS, addDays, approvalCheck, computeTotals, displayStatus, formatProformaCode,
+  APPROVABLE_STATUSES, MANUAL_STATUSES, PROFORMA_STATUSES, EXPIRED_STATUS, addDays, approvalCheck, clientAcceptCheck, computeTotals, isApprover, parseClientAcceptance, displayStatus, formatProformaCode,
   colorSwatch, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, parseProformaConditions, shareMessage, taxBreakdown, whatsappNumber
 } from '../proformas.js';
 import { buildCharacteristicsDetail, formOptions, getInventoryItemsFormData, parseOrderItems, saveOrderItems } from './orders.js';
@@ -122,8 +123,17 @@ const HEADER_COLUMNS = [
 // Una proforma aprobada o convertida ya no se edita ni se elimina.
 function lockedReason(proforma, action) {
   if (proforma.status === 'convertida') return `La proforma ya se convirtió en orden de pedido; no se puede ${action}.`;
-  if (proforma.status === 'aprobada') return `La proforma está aprobada; para ${action}la, el vendedor debe quitar la aprobación.`;
+  if (proforma.status === 'aprobada') return `La proforma está aprobada; para ${action}la, un usuario aprobador debe quitar la aprobación.`;
   return null;
+}
+
+// Usuarios aprobadores de proformas (activos), elegidos en Administración › Datos de la empresa.
+async function getApprovers() {
+  return db.prepare(`
+    SELECT u.id, COALESCE(u.full_name, u.username) AS name
+    FROM proforma_approvers a JOIN users u ON u.id = a.user_id
+    WHERE u.is_active = 1 ORDER BY 2
+  `).all();
 }
 
 // Vendedor vinculado al usuario que inició sesión (si lo hay).
@@ -172,10 +182,11 @@ router.get('/', requirePermission('proformas', 'consultar'), asyncHandler(async 
     WHERE ${where.join(' AND ')}
     ORDER BY p.id DESC
   `).all(...params);
+  const approverIds = (await getApprovers()).map((a) => a.id);
   rows.forEach((r) => {
     r.state = displayStatus(r, today);
-    // Pendiente de la aprobación de quien inició sesión (es el vendedor de la proforma).
-    r.mineToApprove = Boolean(approvalCheck(r, r.seller_user_id, req.user.id, today).ok);
+    // Pendiente de la aprobación de quien inició sesión (es uno de los usuarios aprobadores).
+    r.mineToApprove = Boolean(approvalCheck(r, approverIds, req.user.id, today).ok);
   });
   const counts = Object.fromEntries([...PROFORMA_STATUSES, EXPIRED_STATUS].map((s) => [s.value, rows.filter((r) => r.state.value === s.value).length]));
   const toApprove = rows.filter((r) => r.mineToApprove).length;
@@ -262,6 +273,16 @@ router.post('/:id(\\d+)', requirePermission('proformas', 'modificar'), asyncHand
         updated_at = to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
       WHERE id = ?
     `).run(...HEADER_COLUMNS.map((c) => data[c] ?? null), current.id);
+    // Si el cliente ya la había firmado, su firma era sobre la versión anterior: se borra y
+    // vuelve a «Enviada» para que la acepte de nuevo desde el mismo enlace.
+    if (current.client_accepted_at) {
+      await tx.prepare(`
+        UPDATE proformas SET client_accepted_name = NULL, client_accepted_doc = NULL, client_signature_data = NULL,
+          client_accepted_at = NULL, client_accepted_ip = NULL,
+          status = CASE WHEN status = 'aceptada' THEN 'enviada' ELSE status END
+        WHERE id = ?
+      `).run(current.id);
+    }
     await saveOrderItems(current.id, parsed.items, { executor: tx, table: 'proforma_items', fk: 'proforma_id' });
     await tx.commit();
   } catch (err) {
@@ -295,7 +316,10 @@ router.get('/:id(\\d+)', requirePermission('proformas', 'consultar'), asyncHandl
   proforma.items.forEach((it) => { it.specs = itemSpecs(it); it.title = itemTitle(it); it.swatch = colorSwatch(it); it.generic = isGenericPrinted(it); });
   const company = await getCompany();
   const link = publicLink(req, proforma);
+  const approvers = await getApprovers();
+  const approverIds = approvers.map((a) => a.id);
   res.render('proformas/view', {
+    approvers, isApprover: isApprover(approverIds, req.user.id),
     proforma, sends, link, money, unitPrice, lineDiscount,
     tax: taxBreakdown(proforma),
     state: displayStatus(proforma, today),
@@ -308,8 +332,7 @@ router.get('/:id(\\d+)', requirePermission('proformas', 'consultar'), asyncHandl
     canDelete: hasPermission(req.user, 'proformas', 'eliminar'),
     canAdd: hasPermission(req.user, 'proformas', 'agregar'),
     canConvert: hasPermission(req.user, 'proformas_pasar_pedido', 'agregar'),
-    isOwnerSeller: Boolean(proforma.seller_user_id) && proforma.seller_user_id === req.user.id,
-    approval: approvalCheck(proforma, proforma.seller_user_id, req.user.id, today),
+    approval: approvalCheck(proforma, approverIds, req.user.id, today),
     approvable: APPROVABLE_STATUSES.includes(proforma.status)
   });
 }));
@@ -333,13 +356,21 @@ router.get('/:id(\\d+)/pdf', requirePermission('proformas', 'consultar'), asyncH
   await sendPdf(res, proforma, { download: req.query.descargar === '1' });
 }));
 
+// Firma que dibujó el cliente al aceptar la proforma desde el enlace.
+router.get('/:id(\\d+)/firma-cliente', requirePermission('proformas', 'consultar'), asyncHandler(async (req, res) => {
+  const row = await db.prepare('SELECT client_signature_data FROM proformas WHERE id = ?').get(req.params.id);
+  if (!row?.client_signature_data) return res.status(404).end();
+  res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.send(row.client_signature_data);
+}));
+
 router.post('/:id(\\d+)/estado', requirePermission('proformas', 'modificar'), asyncHandler(async (req, res) => {
   const proforma = await db.prepare('SELECT * FROM proformas WHERE id = ?').get(req.params.id);
   if (!proforma) return res.redirect(BASE);
   const url = `${BASE}/${proforma.id}`;
   const status = String(req.body.status || '');
   if (proforma.status === 'convertida') return back(res, url, 'La proforma ya se convirtió en orden de pedido.');
-  if (proforma.status === 'aprobada') return back(res, url, 'La proforma está aprobada; solo el vendedor puede quitar la aprobación.');
+  if (proforma.status === 'aprobada') return back(res, url, 'La proforma está aprobada; solo un usuario aprobador puede quitar la aprobación.');
   if (!MANUAL_STATUSES.includes(status)) return back(res, url, 'Estado no válido.');
   const note = String(req.body.note || '').trim().slice(0, 500) || null;
   await db.prepare('UPDATE proformas SET status = ?, status_note = ? WHERE id = ?').run(status, note, proforma.id);
@@ -348,13 +379,13 @@ router.post('/:id(\\d+)/estado', requirePermission('proformas', 'modificar'), as
   res.redirect(`${url}?ok=${encodeURIComponent(`Proforma marcada como «${label}».`)}`);
 }));
 
-// ---------------------------------------------------------------- Aprobación del vendedor
-// Solo el usuario vinculado al vendedor de la proforma la aprueba; después la asistente de ventas la pasa a pedido.
+// ---------------------------------------------------------------- Aprobación
+// Solo los usuarios aprobadores la aprueban; después la asistente de ventas la pasa a pedido.
 router.post('/:id(\\d+)/aprobar', requirePermission('proformas', 'consultar'), asyncHandler(async (req, res) => {
   const proforma = await getProforma(req.params.id);
   if (!proforma) return res.redirect(BASE);
   const url = `${BASE}/${proforma.id}`;
-  const check = approvalCheck(proforma, proforma.seller_user_id, req.user.id, todayInEcuador());
+  const check = approvalCheck(proforma, (await getApprovers()).map((a) => a.id), req.user.id, todayInEcuador());
   if (check.error) return back(res, url, check.error);
   const note = String(req.body.note || '').trim().slice(0, 500) || null;
   const result = await db.prepare(`
@@ -372,7 +403,7 @@ router.post('/:id(\\d+)/quitar-aprobacion', requirePermission('proformas', 'cons
   if (!proforma) return res.redirect(BASE);
   const url = `${BASE}/${proforma.id}`;
   if (proforma.status !== 'aprobada') return back(res, url, 'La proforma no está aprobada.');
-  if (!proforma.seller_user_id || proforma.seller_user_id !== req.user.id) return back(res, url, 'Solo el vendedor que realizó la proforma puede quitar la aprobación.');
+  if (!isApprover((await getApprovers()).map((a) => a.id), req.user.id)) return back(res, url, 'Solo los usuarios aprobadores de proformas pueden quitar la aprobación.');
   await db.prepare("UPDATE proformas SET status = 'aceptada', approved_by = NULL, approved_at = NULL WHERE id = ? AND status = 'aprobada'").run(proforma.id);
   await logActivity(req, `Quitó la aprobación de la proforma ${proforma.code}`);
   res.redirect(`${url}?ok=${encodeURIComponent('Se quitó la aprobación. La proforma volvió a «Aceptada por el cliente» y ya se puede editar.')}`);
@@ -490,10 +521,19 @@ export default router;
 // ---------------------------------------------------------------- Enlace público del PDF (sin sesión)
 // Lo abre el cliente desde WhatsApp o el correo. El token es aleatorio y largo; no expone otros datos.
 export const publicProformaRouter = Router();
-publicProformaRouter.get('/:token([A-Za-z0-9_-]{20,64})', asyncHandler(async (req, res) => {
-  const row = await db.prepare('SELECT id FROM proformas WHERE share_token = ?').get(req.params.token);
-  if (!row) return res.status(404).send('Documento no encontrado o ya no está disponible.');
-  const proforma = await getProforma(row.id);
+const TOKEN = ':token([A-Za-z0-9_-]{20,64})';
+
+async function proformaByToken(token) {
+  const row = await db.prepare('SELECT id FROM proformas WHERE share_token = ?').get(token);
+  return row ? getProforma(row.id) : null;
+}
+
+// Página que abre el cliente: el PDF, el botón para descargarlo y «Aceptar proforma» con su firma.
+publicProformaRouter.get(`/${TOKEN}`, asyncHandler(async (req, res) => {
+  const proforma = await proformaByToken(req.params.token);
+  if (!proforma) return res.status(404).send('Documento no encontrado o ya no está disponible.');
+  // Enlaces antiguos con ?descargar=1 siguen bajando el PDF.
+  if (req.query.descargar === '1') return sendPdf(res, proforma, { download: true });
   // Se registra la apertura (como máximo una vez por hora) para saber que el cliente la vio.
   // Si la abre alguien con sesión en el sistema (por ejemplo, el vendedor), no cuenta.
   const recent = req.user ? true : await db.prepare(`
@@ -501,5 +541,40 @@ publicProformaRouter.get('/:token([A-Za-z0-9_-]{20,64})', asyncHandler(async (re
       AND created_at > to_char((now() - interval '1 hour') AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
   `).get(proforma.id);
   if (!recent) await logSend(proforma.id, 'enlace', 'El cliente abrió el enlace', null);
+  const company = await getCompany();
+  const logo = company.logo_data && ['image/png', 'image/jpeg', 'image/jpg'].includes(String(company.logo_mime).toLowerCase())
+    ? `data:${company.logo_mime};base64,${Buffer.from(company.logo_data).toString('base64')}` : null;
+  proforma.items.forEach((it) => { it.specs = itemSpecs(it); it.title = itemTitle(it); });
+  res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' });
+  res.render('proformas/public', {
+    proforma, company, logo, money, token: req.params.token, theme: documentTheme(company),
+    accept: clientAcceptCheck(proforma, todayInEcuador()),
+    accepted: req.query.aceptada === '1',
+    error: typeof req.query.error === 'string' ? req.query.error.slice(0, 200) : null
+  });
+}));
+
+publicProformaRouter.get(`/${TOKEN}/pdf`, asyncHandler(async (req, res) => {
+  const proforma = await proformaByToken(req.params.token);
+  if (!proforma) return res.status(404).send('Documento no encontrado o ya no está disponible.');
   await sendPdf(res, proforma, { download: req.query.descargar === '1' });
+}));
+
+// El cliente acepta la proforma con su nombre y la firma que dibujó en la ventana emergente.
+publicProformaRouter.post(`/${TOKEN}/aceptar`, asyncHandler(async (req, res) => {
+  const proforma = await proformaByToken(req.params.token);
+  if (!proforma) return res.status(404).send('Documento no encontrado o ya no está disponible.');
+  const page = `/documentos/proforma/${req.params.token}`;
+  const check = clientAcceptCheck(proforma, todayInEcuador());
+  if (check.error) return res.redirect(`${page}?error=${encodeURIComponent(check.error)}`);
+  const parsed = parseClientAcceptance(req.body);
+  if (parsed.error) return res.redirect(`${page}?error=${encodeURIComponent(parsed.error)}`);
+  const result = await db.prepare(`
+    UPDATE proformas SET status = 'aceptada', client_accepted_name = ?, client_accepted_doc = ?, client_signature_data = ?,
+      client_accepted_at = to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS'), client_accepted_ip = ?
+    WHERE id = ? AND client_accepted_at IS NULL AND status IN ('borrador', 'enviada', 'aceptada')
+  `).run(parsed.name, parsed.doc, parsed.signature, String(req.ip || '').slice(0, 60), proforma.id);
+  if (!result.changes) return res.redirect(`${page}?error=${encodeURIComponent('La proforma cambió mientras la revisabas. Vuelve a abrir el enlace.')}`);
+  await logSend(proforma.id, 'enlace', `El cliente aceptó y firmó la proforma: ${parsed.name}${parsed.doc ? ` (${parsed.doc})` : ''}`, null);
+  res.redirect(`${page}?aceptada=1`);
 }));

@@ -912,6 +912,16 @@ async function initSchema() {
     ALTER TABLE proformas DROP CONSTRAINT IF EXISTS proformas_status_check;
     ALTER TABLE proformas ADD CONSTRAINT proformas_status_check
       CHECK (status IN ('borrador', 'enviada', 'aceptada', 'aprobada', 'rechazada', 'convertida'));
+    -- Usuarios que aprueban las proformas (Administracion > Datos de la empresa).
+    CREATE TABLE IF NOT EXISTS proforma_approvers (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
+    );
+    -- Aceptacion del cliente desde el enlace: nombre, cedula/RUC, firma dibujada, fecha e IP.
+    ALTER TABLE proformas ADD COLUMN IF NOT EXISTS client_accepted_name TEXT;
+    ALTER TABLE proformas ADD COLUMN IF NOT EXISTS client_accepted_doc TEXT;
+    ALTER TABLE proformas ADD COLUMN IF NOT EXISTS client_signature_data BYTEA;
+    ALTER TABLE proformas ADD COLUMN IF NOT EXISTS client_accepted_at TEXT;
+    ALTER TABLE proformas ADD COLUMN IF NOT EXISTS client_accepted_ip TEXT;
   `);
 
   // Producción › Conf. de Máquinas: cada máquina con su tipo, número correlativo por tipo y su configuración.

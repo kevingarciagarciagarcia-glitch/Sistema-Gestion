@@ -10,17 +10,19 @@ export const PROFORMA_STATUSES = [
 ];
 export const EXPIRED_STATUS = { value: 'vencida', label: 'Vencida', color: '#d97706' };
 // Estados que la persona puede marcar a mano (convertida la pone «Convertir en orden de pedido»).
-// «Aprobada» la pone solo el vendedor de la proforma con «Aprobar».
+// «Aprobada» la ponen solo los usuarios aprobadores (Administración › Datos de la empresa) con «Aprobar».
 export const MANUAL_STATUSES = ['borrador', 'enviada', 'aceptada', 'rechazada'];
-// Estados desde los que el vendedor puede aprobar.
+// Estados desde los que se puede aprobar.
 export const APPROVABLE_STATUSES = ['borrador', 'enviada', 'aceptada'];
 
-// Solo el usuario vinculado al vendedor de la proforma la aprueba (o le quita la aprobación).
-// sellerUserId: usuario del vendedor; userId: quien intenta aprobar; today: YYYY-MM-DD.
-export function approvalCheck(proforma, sellerUserId, userId, today) {
-  if (!proforma.seller_id) return { error: 'La proforma no tiene vendedor asignado.' };
-  if (!sellerUserId) return { error: 'El vendedor de esta proforma no tiene un usuario del sistema vinculado. Vincúlalo en Ventas › Vendedores.' };
-  if (Number(sellerUserId) !== Number(userId)) return { error: 'Solo el vendedor que realizó la proforma puede aprobarla.' };
+// Solo los usuarios aprobadores elegidos en Administración › Datos de la empresa aprueban una
+// proforma (o le quitan la aprobación). approverIds: ids de esos usuarios; userId: quien intenta
+// aprobar; today: YYYY-MM-DD.
+export const isApprover = (approverIds, userId) => (approverIds || []).some((id) => Number(id) === Number(userId));
+
+export function approvalCheck(proforma, approverIds, userId, today) {
+  if (!(approverIds || []).length) return { error: 'No hay usuarios aprobadores de proformas. Elígelos en Administración › Datos de la empresa.' };
+  if (!isApprover(approverIds, userId)) return { error: 'Solo los usuarios aprobadores de proformas pueden aprobarla.' };
   if (!APPROVABLE_STATUSES.includes(proforma.status)) {
     const label = PROFORMA_STATUSES.find((s) => s.value === proforma.status)?.label || proforma.status;
     return { error: `No se puede aprobar una proforma en estado «${label}».` };
@@ -29,6 +31,40 @@ export function approvalCheck(proforma, sellerUserId, userId, today) {
     return { error: 'La proforma está vencida. Edítala y amplía la validez antes de aprobarla.' };
   }
   return { ok: true };
+}
+
+// El cliente acepta y firma desde el enlace que se le envía: si la proforma fue enviada (o sigue
+// en borrador), no está vencida y aún no la firmó. También puede firmar una que el personal marcó
+// «Aceptada» a mano, para que quede su firma.
+export function clientAcceptCheck(proforma, today) {
+  if (proforma.client_accepted_at) return { error: 'La proforma ya fue aceptada y firmada.' };
+  if (!['borrador', 'enviada', 'aceptada'].includes(proforma.status)) {
+    const label = PROFORMA_STATUSES.find((s) => s.value === proforma.status)?.label || proforma.status;
+    return { error: `La proforma está «${label}» y ya no se puede aceptar desde aquí.` };
+  }
+  if (proforma.valid_until && today && proforma.valid_until < today) {
+    return { error: 'La proforma está vencida. Pide a tu asesor una proforma actualizada.' };
+  }
+  return { ok: true };
+}
+
+// Datos de la aceptación del cliente: nombre obligatorio, cédula/RUC opcional y la firma dibujada
+// (imagen PNG en data URL). Devuelve { name, doc, signature: Buffer } o { error }.
+// El formulario llega por urlencoded (límite de 100 KB), así que la firma se guarda pequeña.
+export const SIGNATURE_MAX_BYTES = 60 * 1024;
+export function parseClientAcceptance(body) {
+  const name = String(body?.name ?? '').trim().replace(/\s+/g, ' ');
+  const doc = String(body?.doc ?? '').trim().replace(/\s+/g, '');
+  if (name.length < 3) return { error: 'Escribe tu nombre completo.' };
+  if (name.length > 120) return { error: 'El nombre admite hasta 120 caracteres.' };
+  if (doc && !/^[0-9A-Za-z-]{5,20}$/.test(doc)) return { error: 'La cédula o RUC no es válida.' };
+  const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(body?.signature ?? ''));
+  if (!match) return { error: 'Dibuja tu firma en el recuadro.' };
+  const signature = Buffer.from(match[1], 'base64');
+  const isPng = signature.length > 8 && signature.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (!isPng) return { error: 'La firma no es válida. Vuelve a dibujarla.' };
+  if (signature.length > SIGNATURE_MAX_BYTES) return { error: 'La firma es demasiado grande. Bórrala y vuelve a dibujarla.' };
+  return { name, doc: doc || null, signature };
 }
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;

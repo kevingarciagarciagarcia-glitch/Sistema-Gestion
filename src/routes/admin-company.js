@@ -82,7 +82,7 @@ function cleanText(value) {
 }
 
 async function getSettings() {
-  return db.prepare(`
+  const settings = await db.prepare(`
     SELECT id, ruc, business_name, trade_name, establishments, keeps_accounting, special_taxpayer,
            large_taxpayer, exporter, exporter_type, rimpe, withholding_agent, city, phones, address,
            decimals, notification_email, default_warranty, default_payment_terms, updated_at, dispatch_warehouse_id,
@@ -91,6 +91,19 @@ async function getSettings() {
            logo_data IS NOT NULL AS has_logo, signature_data IS NOT NULL AS has_signature
     FROM company_settings WHERE id = 1
   `).get();
+  if (settings) settings.proforma_approver_ids = (await db.prepare('SELECT user_id FROM proforma_approvers').all()).map((r) => r.user_id);
+  return settings;
+}
+
+// Usuarios activos que se pueden elegir como aprobadores de proformas.
+async function activeUsers() {
+  return db.prepare('SELECT id, username, full_name FROM users WHERE is_active = 1 ORDER BY COALESCE(full_name, username)').all();
+}
+
+// Ids elegidos en el formulario (una casilla por usuario).
+function approverIdsFrom(body) {
+  const raw = body.proforma_approvers === undefined ? [] : [].concat(body.proforma_approvers);
+  return [...new Set(raw.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
 }
 
 // Colores de los PDF: los del logo (automático) y los que se usan ahora, para mostrarlos en el formulario.
@@ -106,6 +119,7 @@ async function renderForm(res, settings, { error = null, saved = false } = {}) {
     settings,
     pdfColors: await pdfColorsInfo(settings),
     warehouses: await db.prepare('SELECT id, name FROM warehouses ORDER BY name').all(),
+    users: await activeUsers(),
     error,
     saved,
     decimalOptions: DECIMAL_OPTIONS,
@@ -182,8 +196,10 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
     pdf_color_accent: body.pdf_colors_mode === 'manual' ? String(body.pdf_color_accent || '').toLowerCase() : null
   };
 
+  const approverIds = approverIdsFrom(body);
+
   // Para volver a mostrar el formulario con lo que el usuario escribió si algo falla.
-  const formState = { ...current, ...values };
+  const formState = { ...current, ...values, proforma_approver_ids: approverIds };
   const fail = (message) => renderForm(res, formState, { error: message });
 
   if (values.ruc && !/^\d{13}$/.test(values.ruc)) {
@@ -212,6 +228,11 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
   }
   if (values.dispatch_warehouse_id && !await db.prepare('SELECT id FROM warehouses WHERE id = ?').get(values.dispatch_warehouse_id)) {
     return fail('Selecciona una bodega de despacho válida.');
+  }
+
+  const activeIds = new Set((await activeUsers()).map((u) => u.id));
+  if (approverIds.some((id) => !activeIds.has(id))) {
+    return fail('Uno de los aprobadores de proformas no es un usuario activo.');
   }
 
   const logoFile = req.files?.logo?.[0];
@@ -253,6 +274,25 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
     await db.prepare('UPDATE company_settings SET signature_data = ?, signature_mime = ? WHERE id = 1').run(signatureFile.buffer, signatureFile.mimetype);
   } else if (body.remove_signature) {
     await db.prepare('UPDATE company_settings SET signature_data = NULL, signature_mime = NULL WHERE id = 1').run();
+  }
+
+  // Aprobadores de proformas: se reemplaza la lista y se registra si cambió.
+  const before = [...(current?.proforma_approver_ids || [])].sort((a, b) => a - b).join(',');
+  const after = [...approverIds].sort((a, b) => a - b).join(',');
+  if (before !== after) {
+    const tx = await db.beginTransaction();
+    try {
+      await tx.prepare('DELETE FROM proforma_approvers').run();
+      for (const id of approverIds) await tx.prepare('INSERT INTO proforma_approvers (user_id) VALUES (?)').run(id);
+      await tx.commit();
+    } catch (err) {
+      await tx.rollback();
+      throw err;
+    }
+    const names = approverIds.length
+      ? (await db.prepare('SELECT COALESCE(full_name, username) AS n FROM users WHERE id = ANY(?::int[]) ORDER BY 1').all(approverIds)).map((r) => r.n).join(', ')
+      : 'ninguno';
+    await logActivity(req, `Cambió los aprobadores de proformas: ${names}`);
   }
 
   await logActivity(req, 'Actualizó la configuración de la empresa');
