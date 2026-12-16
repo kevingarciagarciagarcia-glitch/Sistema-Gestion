@@ -180,6 +180,14 @@ const TYPE_LABELS = { funda: 'Funda', rollo: 'Rollo', lamina: 'Lámina' };
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 
 const fold = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+// Bultos de la línea: cantidad × 1000 / unidades por bulto. Texto con hasta 2 decimales; null si no hay empaque.
+export function bundleCount(item) {
+  const perBundle = num(item.qty_per_bundle);
+  const quantity = num(item.quantity);
+  if (!perBundle || perBundle <= 0 || quantity === null || !Number.isFinite(quantity)) return null;
+  return ((quantity * 1000) / perBundle).toLocaleString('en-US', { maximumFractionDigits: 2 });
+}
+
 const packing = (item) => (num(item.qty_per_bundle)
   ? `Empaque: ${num(item.qty_per_bundle)} por bulto${num(item.qty_per_package) ? `, ${num(item.qty_per_package)} por paquete` : ''}`
   : null);

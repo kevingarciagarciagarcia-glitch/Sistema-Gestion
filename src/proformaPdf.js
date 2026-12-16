@@ -1,7 +1,7 @@
 // PDF de la proforma (A4) para descargar o enviar al cliente.
 import PDFDocument from 'pdfkit';
 import { deliveryMethodLabel, transportPaymentLabel } from './orderDetails.js';
-import { colorSwatch, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, taxBreakdown } from './proformas.js';
+import { bundleCount, colorSwatch, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, taxBreakdown } from './proformas.js';
 import { signatureLines } from './sellerSignature.js';
 import { documentTheme } from './pdfTheme.js';
 
@@ -36,7 +36,10 @@ function image(doc, data, mime, x, y, fit, { align = 'left', valign = 'top' } = 
 
 function header(doc, { proforma, company }) {
   const top = M;
-  const hasLogo = image(doc, company.logo_data, company.logo_mime, M, top, [130, 62]);
+  // El logo ocupa un recuadro grande (≈ 4,7 × 4 cm) que sube hasta casi el borde de la hoja.
+  const logoBox = { x: M, y: 14, width: 132, height: 112 };
+  const hasLogo = image(doc, company.logo_data, company.logo_mime, logoBox.x, logoBox.y,
+    [logoBox.width, logoBox.height], { align: 'center', valign: 'center' });
   const infoX = hasLogo ? M + 142 : M;
   const infoWidth = 330 - (hasLogo ? 142 : 0);
   doc.fillColor(doc.theme.primary).font('Helvetica-Bold').fontSize(13)
@@ -50,7 +53,7 @@ function header(doc, { proforma, company }) {
     [company.company_email, company.website].filter(Boolean).join(' · ') || null
   ].filter(Boolean);
   lines.forEach((line) => doc.text(line, infoX, doc.y + 1, { width: infoWidth }));
-  const infoBottom = Math.max(doc.y, top + (hasLogo ? 62 : 0));
+  const infoBottom = Math.max(doc.y, hasLogo ? logoBox.y + logoBox.height : 0);
 
   // Recuadro del documento
   const boxX = PAGE.width - M - 170;
@@ -148,8 +151,10 @@ function itemRow(doc, item, index, y, decimals, TABLE) {
   const nameHeight = doc.heightOfString(title, { width: desc.width - 8 });
   doc.font('Helvetica').fontSize(7.6);
   const specsHeight = specs ? doc.heightOfString(specs, { width: desc.width - 8 }) + 2 : 0;
-  // Con descuento, la celda «Desc.» lleva dos renglones (% y valor).
-  const height = Math.max(Number(item.discount_pct) > 0 ? 30 : 20, nameHeight + specsHeight + 10);
+  // Bultos debajo de la cantidad y «Bultos» debajo de la unidad.
+  const bundles = bundleCount(item);
+  // Con descuento o bultos, las celdas llevan dos renglones.
+  const height = Math.max(Number(item.discount_pct) > 0 || bundles ? 30 : 20, nameHeight + specsHeight + 10);
   if (y + height > BOTTOM) return { pageBreak: true };
 
   if (index % 2 === 1) doc.rect(M, y, tableWidth, height).fill(doc.theme.stripe);
@@ -174,6 +179,10 @@ function itemRow(doc, item, index, y, decimals, TABLE) {
     } else {
       doc.font(c.key === 'total' ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.4).fillColor(doc.theme.text)
         .text(values[c.key], x + 4, y + 5, { width: c.width - 8, align: c.align || 'left' });
+      if (bundles && (c.key === 'qty' || c.key === 'unit')) {
+        doc.font('Helvetica').fontSize(7.6).fillColor(doc.theme.muted)
+          .text(c.key === 'qty' ? bundles : 'Bultos', x + 4, y + 16, { width: c.width - 8, align: c.align || 'left' });
+      }
     }
     x += c.width;
   });

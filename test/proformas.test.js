@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDays, approvalCheck, balanceDue, clientAcceptCheck, colorSwatch, isApprover, parseClientAcceptance, computeTotals, displayStatus, formatProformaCode, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, parseProformaConditions,
+  addDays, approvalCheck, balanceDue, bundleCount, clientAcceptCheck, colorSwatch, isApprover, parseClientAcceptance, computeTotals, displayStatus, formatProformaCode, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, parseProformaConditions,
   shareMessage, taxBreakdown, whatsappNumber
 } from '../src/proformas.js';
 
@@ -164,4 +164,12 @@ test('generic printed items show only measures, color swatch and packing', () =>
   assert.equal(colorSwatch({ color: 'Perla' }), null);
   assert.deepEqual(itemSpecs({ ...generic, color: 'Perla', color_hex: null }), ['Funda 12 × 14 × 1.6 · Perla', 'Empaque: 2500 por bulto, 50 por paquete']);
   assert.equal(itemSpecs({ ...base, color: 'Azul' }).length, 4);
+});
+
+test('bundle count: quantity x 1000 / units per bundle', () => {
+  assert.equal(bundleCount({ quantity: 10, qty_per_bundle: 2000 }), '5');
+  assert.equal(bundleCount({ quantity: '7.5', qty_per_bundle: '2500' }), '3');
+  assert.equal(bundleCount({ quantity: 1, qty_per_bundle: 3000 }), '0.33');
+  assert.equal(bundleCount({ quantity: 10, qty_per_bundle: null }), null);
+  assert.equal(bundleCount({ quantity: 10, qty_per_bundle: 0 }), null);
 });

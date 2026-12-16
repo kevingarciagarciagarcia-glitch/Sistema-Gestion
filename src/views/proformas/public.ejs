@@ -51,7 +51,8 @@
     .pad-line { position: absolute; left: 8%; right: 8%; bottom: 2.2rem; border-top: 1px solid #cbd5e1; pointer-events: none; }
     .dlg-foot { display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
     .check { display: flex !important; grid-template-columns: none; align-items: flex-start; gap: 0.5rem; font-weight: 400 !important; }
-    @media (max-width: 560px) { .items .hide-sm { display: none; } }
+    .show-sm { display: none; }
+    @media (max-width: 560px) { .items .hide-sm { display: none; } .show-sm { display: inline; } }
   </style>
 </head>
 <body>
@@ -82,8 +83,8 @@
         <% p.items.forEach((it) => { %>
           <tr>
             <td><strong><%= it.title %></strong><% if (it.specs.length) { %><div class="muted" style="font-size: 0.8rem;"><%= it.specs.join(' · ') %></div><% } %></td>
-            <td class="num"><%= qty(it.quantity) %></td>
-            <td class="hide-sm"><%= it.unit_name || '' %></td>
+            <td class="num"><%= qty(it.quantity) %><% if (it.bundles) { %><div class="muted" style="font-size: 0.8rem;"><%= it.bundles %> <span class="show-sm">bultos</span></div><% } %></td>
+            <td class="hide-sm"><%= it.unit_name || '' %><% if (it.bundles) { %><div class="muted" style="font-size: 0.8rem;">Bultos</div><% } %></td>
             <td class="num"><%= money(it.line_total) %></td>
           </tr>
         <% }) %>

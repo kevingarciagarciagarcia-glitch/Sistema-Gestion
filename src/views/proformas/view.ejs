@@ -48,7 +48,14 @@
       <p class="pf-approved">✔ Aprobada por <strong><%= p.approved_by_name %></strong> el <%= String(p.approved_at || '').slice(0, 16).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1') %></p>
     <% } %>
     <% if (isConverted) { %>
-      <p>Ya es la <a href="/pedidos/<%= p.order_id %>">orden de pedido #<%= p.order_id %></a>.</p>
+      <p><% if (p.order_id) { %>Ya es la <a href="/pedidos/<%= p.order_id %>">orden de pedido #<%= p.order_id %></a>.<% } else { %>Se pasó a orden de pedido, pero esa orden ya no existe.<% } %></p>
+      <% if (canConvert) { %>
+        <div class="pf-approval-actions">
+          <form class="inline" method="post" action="/pedidos/proformas/<%= p.id %>/reversar-pedido" data-confirm="¿Reversar el paso a pedido de la proforma <%= p.code %>?<%= p.order_id ? ` Se eliminará la orden de pedido #${p.order_id}` : '' %> y la proforma volverá a «Aprobada». Solo se puede si la orden aún no tiene producción ni despachos.">
+            <button class="btn secondary" type="submit">↩ Reversar orden de pedido</button>
+          </form>
+        </div>
+      <% } %>
     <% } else if (p.status === 'aprobada') { %>
       <div class="pf-approval-actions">
         <% if (canConvert) { %>
@@ -175,8 +182,8 @@
                 </div>
               <% } %>
             </td>
-            <td style="text-align: right;"><%= Number(it.quantity).toLocaleString('en-US', { maximumFractionDigits: 3 }) %></td>
-            <td><%= show(it.unit_name) %></td>
+            <td style="text-align: right;"><%= Number(it.quantity).toLocaleString('en-US', { maximumFractionDigits: 3 }) %><% if (it.bundles) { %><span class="pf-sub"><%= it.bundles %></span><% } %></td>
+            <td><%= show(it.unit_name) %><% if (it.bundles) { %><span class="pf-sub">Bultos</span><% } %></td>
             <td style="text-align: right;"><%= unitPrice(it.unit_price) %></td>
             <% if (hasLineDiscount) { %><td style="text-align: right; white-space: nowrap;"><% if (Number(it.discount_pct) > 0) { %><%= Number(it.discount_pct) %> % <span class="pf-disc-amount">- <%= money(lineDiscount(it)) %></span><% } else { %>—<% } %></td><% } %>
             <td style="text-align: right;"><strong><%= money(it.line_total) %></strong></td>
@@ -295,6 +302,7 @@
   .pf-specs { color: var(--muted); font-size: 0.8rem; margin-top: 0.15rem; }
   .pf-swatch { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 3px; border: 1px solid #94a3b8; vertical-align: -0.1rem; }
   .pf-swatch.mixed { background: linear-gradient(90deg, #dc2626 0 25%, #facc15 25% 50%, #16a34a 50% 75%, #2563eb 75%); }
+  .pf-sub { display: block; color: var(--muted); font-size: 0.8rem; }
   .pf-disc-amount { display: block; color: #b45309; font-size: 0.8rem; }
   .pf-bottom-view { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1.5rem; margin-top: 1rem; }
   .pf-totals-view { border: 1px solid var(--border); border-radius: 12px; padding: 0.6rem 1rem; background: var(--bg); }

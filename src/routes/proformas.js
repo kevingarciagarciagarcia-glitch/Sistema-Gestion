@@ -13,7 +13,7 @@ import { money, renderProformaPdf, unitPrice } from '../proformaPdf.js';
 import { documentTheme } from '../pdfTheme.js';
 import {
   APPROVABLE_STATUSES, MANUAL_STATUSES, PROFORMA_STATUSES, EXPIRED_STATUS, addDays, approvalCheck, clientAcceptCheck, computeTotals, isApprover, parseClientAcceptance, displayStatus, formatProformaCode,
-  colorSwatch, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, parseProformaConditions, shareMessage, taxBreakdown, whatsappNumber
+  bundleCount, colorSwatch, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, parseProformaConditions, shareMessage, taxBreakdown, whatsappNumber
 } from '../proformas.js';
 import { buildCharacteristicsDetail, formOptions, getInventoryItemsFormData, parseOrderItems, saveOrderItems } from './orders.js';
 
@@ -313,7 +313,7 @@ router.get('/:id(\\d+)', requirePermission('proformas', 'consultar'), asyncHandl
     FROM proforma_sends ps LEFT JOIN users u ON u.id = ps.created_by
     WHERE ps.proforma_id = ? ORDER BY ps.id DESC LIMIT 30
   `).all(proforma.id);
-  proforma.items.forEach((it) => { it.specs = itemSpecs(it); it.title = itemTitle(it); it.swatch = colorSwatch(it); it.generic = isGenericPrinted(it); });
+  proforma.items.forEach((it) => { it.specs = itemSpecs(it); it.title = itemTitle(it); it.bundles = bundleCount(it); it.swatch = colorSwatch(it); it.generic = isGenericPrinted(it); });
   const company = await getCompany();
   const link = publicLink(req, proforma);
   const approvers = await getApprovers();
@@ -516,6 +516,56 @@ router.post('/:id(\\d+)/convertir', requirePermission('proformas_pasar_pedido', 
   res.redirect(`${target}?ok=${encodeURIComponent(message)}`);
 }));
 
+// Algo ya se hizo con la orden de pedido (planificación, órdenes de producción o despachos).
+async function orderProgress(orderId, executor = db) {
+  const row = await executor.prepare(`
+    SELECT
+      (SELECT COUNT(*) FROM production_item_plans pl JOIN sales_order_items i ON i.id = pl.sales_order_item_id WHERE i.order_id = ?) AS plans,
+      (SELECT COUNT(*) FROM production_orders po JOIN sales_order_items i ON i.id = po.sales_order_item_id WHERE i.order_id = ?) AS production,
+      (SELECT COUNT(*) FROM order_dispatches d WHERE d.order_id = ?) AS dispatches
+  `).get(orderId, orderId, orderId);
+  if (Number(row.dispatches) > 0) return 'ya tiene despachos registrados';
+  if (Number(row.production) > 0) return 'ya tiene órdenes de producción';
+  if (Number(row.plans) > 0) return 'ya tiene procesos de producción definidos';
+  return null;
+}
+
+// ---------------------------------------------------------------- Reversar la orden de pedido
+// La asistente de ventas deshace el paso a pedido: se elimina la orden (si aún no avanzó) y la proforma vuelve a «Aprobada».
+router.post('/:id(\\d+)/reversar-pedido', requirePermission('proformas_pasar_pedido', 'agregar'), asyncHandler(async (req, res) => {
+  const proforma = await db.prepare('SELECT * FROM proformas WHERE id = ?').get(req.params.id);
+  if (!proforma) return res.redirect(BASE);
+  const url = `${BASE}/${proforma.id}`;
+  if (proforma.status !== 'convertida') return back(res, url, 'La proforma no está pasada a orden de pedido.');
+
+  const tx = await db.beginTransaction();
+  let orderId;
+  try {
+    const locked = await tx.prepare('SELECT status, sales_order_id FROM proformas WHERE id = ? FOR UPDATE').get(proforma.id);
+    if (locked.status !== 'convertida') {
+      await tx.rollback();
+      return back(res, url, 'La proforma ya no está pasada a orden de pedido.');
+    }
+    orderId = locked.sales_order_id;
+    if (orderId) {
+      await tx.prepare('SELECT id FROM sales_orders WHERE id = ? FOR UPDATE').get(orderId);
+      const progress = await orderProgress(orderId, tx);
+      if (progress) {
+        await tx.rollback();
+        return back(res, url, `No se puede reversar: la orden de pedido #${orderId} ${progress}.`);
+      }
+      await tx.prepare('DELETE FROM sales_orders WHERE id = ?').run(orderId);
+    }
+    await tx.prepare("UPDATE proformas SET status = 'aprobada', sales_order_id = NULL WHERE id = ?").run(proforma.id);
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback();
+    throw err;
+  }
+  await logActivity(req, `Reversó el paso a pedido de la proforma ${proforma.code}${orderId ? `: eliminó la orden de pedido #${orderId}` : ''}`);
+  res.redirect(`${url}?ok=${encodeURIComponent(`Se reversó el paso a pedido${orderId ? ` y se eliminó la orden de pedido #${orderId}` : ''}. La proforma volvió a «Aprobada».`)}`);
+}));
+
 export default router;
 
 // ---------------------------------------------------------------- Enlace público del PDF (sin sesión)
@@ -544,7 +594,7 @@ publicProformaRouter.get(`/${TOKEN}`, asyncHandler(async (req, res) => {
   const company = await getCompany();
   const logo = company.logo_data && ['image/png', 'image/jpeg', 'image/jpg'].includes(String(company.logo_mime).toLowerCase())
     ? `data:${company.logo_mime};base64,${Buffer.from(company.logo_data).toString('base64')}` : null;
-  proforma.items.forEach((it) => { it.specs = itemSpecs(it); it.title = itemTitle(it); });
+  proforma.items.forEach((it) => { it.specs = itemSpecs(it); it.title = itemTitle(it); it.bundles = bundleCount(it); });
   res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' });
   res.render('proformas/public', {
     proforma, company, logo, money, token: req.params.token, theme: documentTheme(company),
