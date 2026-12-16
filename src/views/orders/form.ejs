@@ -214,7 +214,6 @@
           <div class="pf-total-row"><span>IVA <%= rate %> %</span><strong id="pf-iva-<%= rate %>">$0.00</strong></div>
         <% }) %>
         <div class="pf-total-row pf-grand"><span>Total</span><strong id="pf-total">$0.00</strong></div>
-        <div class="pf-total-row" title="Total menos el anticipo"><span>Saldo <small id="pf-balance-note" class="muted"></small></span><strong id="pf-balance">$0.00</strong></div>
         <p class="pf-iva-note muted">El IVA se configura en Administración › Datos de la empresa.</p>
       </div>
     </div>
@@ -1773,8 +1772,6 @@
         if (ivaEl) ivaEl.textContent = money(rate === ivaRate ? iva : 0);
       });
       document.getElementById('pf-total').textContent = money(total);
-      document.getElementById('pf-balance').textContent = money(total * (1 - advance / 100));
-      document.getElementById('pf-balance-note').textContent = advance > 0 ? `(anticipo ${advance} %)` : '';
     }
     document.addEventListener('order:subtotal', (e) => { lines = e.detail; totals(); });
     advanceInput.addEventListener('input', totals);

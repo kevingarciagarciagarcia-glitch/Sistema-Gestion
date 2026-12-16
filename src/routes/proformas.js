@@ -11,8 +11,8 @@ import { parseOrderDetails, todayInEcuador, deliveryMethodLabel, transportPaymen
 import { isEmail, mailConfigured, parseRecipients, sendMail } from '../mailer.js';
 import { money, renderProformaPdf, unitPrice } from '../proformaPdf.js';
 import {
-  APPROVABLE_STATUSES, MANUAL_STATUSES, PROFORMA_STATUSES, EXPIRED_STATUS, addDays, approvalCheck, balanceDue, computeTotals, displayStatus, formatProformaCode,
-  itemSpecs, lineDiscount, parseProformaConditions, shareMessage, taxBreakdown, whatsappNumber
+  APPROVABLE_STATUSES, MANUAL_STATUSES, PROFORMA_STATUSES, EXPIRED_STATUS, addDays, approvalCheck, computeTotals, displayStatus, formatProformaCode,
+  colorSwatch, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, parseProformaConditions, shareMessage, taxBreakdown, whatsappNumber
 } from '../proformas.js';
 import { buildCharacteristicsDetail, formOptions, getInventoryItemsFormData, parseOrderItems, saveOrderItems } from './orders.js';
 
@@ -20,12 +20,19 @@ const router = Router();
 const BASE = '/pedidos/proformas';
 
 const ITEMS_SQL = `
-  SELECT pi.*, img.filename AS printing_image_name, lbl.name AS label_name, un.name AS unit_name
+  SELECT pi.*, img.filename AS printing_image_name, lbl.name AS label_name, un.name AS unit_name,
+         col.hex AS color_hex,
+         ARRAY_REMOVE(ARRAY[c1.name, c2.name, c3.name, c4.name], NULL) AS category_path
   FROM proforma_items pi
   LEFT JOIN sales_item_images img ON img.id = pi.printing_image_id
   LEFT JOIN product_labels lbl ON lbl.id = pi.label_id
   LEFT JOIN products prod ON prod.id = pi.product_id
   LEFT JOIN units un ON un.id = prod.unit_id
+  LEFT JOIN categories c1 ON c1.id = prod.category_id
+  LEFT JOIN categories c2 ON c2.id = c1.parent_id
+  LEFT JOIN categories c3 ON c3.id = c2.parent_id
+  LEFT JOIN categories c4 ON c4.id = c3.parent_id
+  LEFT JOIN colors col ON LOWER(col.name) = LOWER(TRIM(pi.color))
   WHERE pi.proforma_id = ? ORDER BY pi.item_number
 `;
 
@@ -285,12 +292,12 @@ router.get('/:id(\\d+)', requirePermission('proformas', 'consultar'), asyncHandl
     FROM proforma_sends ps LEFT JOIN users u ON u.id = ps.created_by
     WHERE ps.proforma_id = ? ORDER BY ps.id DESC LIMIT 30
   `).all(proforma.id);
-  proforma.items.forEach((it) => { it.specs = itemSpecs(it); });
+  proforma.items.forEach((it) => { it.specs = itemSpecs(it); it.title = itemTitle(it); it.swatch = colorSwatch(it); it.generic = isGenericPrinted(it); });
   const company = await getCompany();
   const link = publicLink(req, proforma);
   res.render('proformas/view', {
     proforma, sends, link, money, unitPrice, lineDiscount,
-    tax: taxBreakdown(proforma), balance: balanceDue(proforma.total, proforma.advance_pct),
+    tax: taxBreakdown(proforma),
     state: displayStatus(proforma, today),
     statuses: PROFORMA_STATUSES.filter((s) => MANUAL_STATUSES.includes(s.value)),
     deliveryLabel: [deliveryMethodLabel(proforma.delivery_method), proforma.transport_name, transportPaymentLabel(proforma.transport_payment)].filter(Boolean).join(' · '),

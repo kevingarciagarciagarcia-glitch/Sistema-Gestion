@@ -143,15 +143,57 @@ const PRINTING_SIDE_LABELS = { anverso: 'anverso', reverso: 'reverso', anverso_r
 const TYPE_LABELS = { funda: 'Funda', rollo: 'Rollo', lamina: 'Lámina' };
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 
-// Especificaciones de una línea en texto (para el PDF y la vista): medidas, fuelle, color, impresión.
-export function itemSpecs(item) {
-  const specs = [];
+const fold = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const packing = (item) => (num(item.qty_per_bundle)
+  ? `Empaque: ${num(item.qty_per_bundle)} por bulto${num(item.qty_per_package) ? `, ${num(item.qty_per_package)} por paquete` : ''}`
+  : null);
+
+// «Funda 12 × 14 × 1.6» (o solo el tipo si no hay medidas).
+function measureText(item) {
   const measures = [num(item.width), num(item.length), num(item.thickness)];
   if (measures.some((m) => m !== null)) {
-    specs.push(`${TYPE_LABELS[item.type] || 'Medidas'} ${measures.map((m) => (m === null ? '—' : m)).join(' × ')} (A × L × E)`);
-  } else if (TYPE_LABELS[item.type]) {
-    specs.push(TYPE_LABELS[item.type]);
+    return `${TYPE_LABELS[item.type] || 'Medidas'} ${measures.map((m) => (m === null ? '—' : m)).join(' × ')}`;
   }
+  return TYPE_LABELS[item.type] || null;
+}
+
+// Productos de la categoría «Impreso Genérico» (o de una subcategoría suya): la proforma
+// muestra de ellos solo medidas, la muestra del color y el empaque.
+// item.category_path: nombres de la categoría y sus madres.
+export function isGenericPrinted(item) {
+  return (item?.category_path || []).some((name) => /^impresos? genericos?$/.test(fold(name)));
+}
+
+// Título de la línea: «Nombre, Color». El código ya va en su propia columna.
+export function itemTitle(item) {
+  let name = String(item.product_name || item.product || '').trim();
+  const code = String(item.product_code || '').trim();
+  if (!item.product_name && code && name.startsWith(code)) name = name.slice(code.length).replace(/^\s*[—–-]\s*/, '');
+  const color = String(item.color || '').trim();
+  return color ? `${name}, ${color}` : name;
+}
+
+// Muestra del color: { hex } si el color está en el catálogo, { mixed: true } para «Surtido»
+// y similares, o null si no hay color o no se puede dibujar.
+export function colorSwatch(item) {
+  if (!item?.color) return null;
+  if (item.color_hex && /^#[0-9a-f]{6}$/i.test(item.color_hex)) return { hex: item.color_hex };
+  if (/surtid|variad|vario|multi/.test(fold(item.color))) return { mixed: true };
+  return null;
+}
+
+// Especificaciones de una línea en texto (para el PDF y la vista): medidas, fuelle, color, impresión.
+// Para Impreso Genérico: solo medidas (la muestra del color se dibuja a su lado) y empaque;
+// si el color no se puede dibujar, va su nombre junto a la medida.
+export function itemSpecs(item) {
+  if (isGenericPrinted(item)) {
+    const measure = measureText(item);
+    const first = colorSwatch(item) ? (measure || 'Color') : [measure, item.color].filter(Boolean).join(' · ');
+    return [first, packing(item)].filter(Boolean);
+  }
+  const specs = [];
+  const measure = measureText(item);
+  if (measure) specs.push(measure);
   if (item.has_fuelle && item.fuelle_type) {
     const m1 = num(item.fuelle_measure_1);
     const m2 = num(item.fuelle_measure_2);
@@ -159,14 +201,13 @@ export function itemSpecs(item) {
       ? `${FUELLE_LABELS.superior_fondo}: ${m1 ?? '—'} / ${m2 ?? '—'}`
       : `${FUELLE_LABELS[item.fuelle_type]}: ${m1 ?? '—'}`);
   }
-  if (item.color) specs.push(`Color: ${item.color}`);
   if (item.has_printing) {
     const bits = [PRINTING_TYPE_LABELS[item.printing_type], item.printing_side ? `a ${PRINTING_SIDE_LABELS[item.printing_side]}` : null]
       .filter(Boolean).join(' ');
     const colors = item.printing_colors_text || (item.printing_colors ? `${item.printing_colors} color(es)` : null);
     specs.push(['Impresión', bits, colors ? `(${colors})` : null].filter(Boolean).join(' '));
   }
-  if (num(item.qty_per_bundle)) specs.push(`Empaque: ${num(item.qty_per_bundle)} por bulto${num(item.qty_per_package) ? `, ${num(item.qty_per_package)} por paquete` : ''}`);
+  if (packing(item)) specs.push(packing(item));
   if (item.observation) specs.push(`Obs.: ${item.observation}`);
   return specs;
 }

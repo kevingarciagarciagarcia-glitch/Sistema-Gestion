@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDays, approvalCheck, balanceDue, computeTotals, displayStatus, formatProformaCode, itemSpecs, lineDiscount, parseProformaConditions,
+  addDays, approvalCheck, balanceDue, colorSwatch, computeTotals, displayStatus, formatProformaCode, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, parseProformaConditions,
   shareMessage, taxBreakdown, whatsappNumber
 } from '../src/proformas.js';
 
@@ -90,9 +90,8 @@ test('item specs describe measures, gusset, color, printing and packing', () => 
     qty_per_bundle: 1000, observation: 'Con asa'
   });
   assert.deepEqual(specs, [
-    'Funda 30 × 40 × 1.5 (A × L × E)',
+    'Funda 30 × 40 × 1.5',
     'Fuelle lateral: 5',
-    'Color: Blanco',
     'Impresión Flexografía a anverso (2 color(es))',
     'Empaque: 1000 por bulto',
     'Obs.: Con asa'
@@ -124,4 +123,23 @@ test('only the user linked to the proforma seller approves it', () => {
 test('whatsappNumber usa el primero de varios teléfonos', () => {
   assert.equal(whatsappNumber('0991234567, 0987654321'), '593991234567');
   assert.equal(whatsappNumber('099 123 4567 / 02 2345678'), '593991234567');
+});
+
+test('item title is name and color, without the code', () => {
+  assert.equal(itemTitle({ product: 'IMPGEN-166 — FDA BOLITA', product_code: 'IMPGEN-166', color: 'Surtido' }), 'FDA BOLITA, Surtido');
+  assert.equal(itemTitle({ product: 'Funda 20x30', product_code: null, color: '' }), 'Funda 20x30');
+  assert.equal(itemTitle({ product: 'COL-001 - A/D Pigmentada', product_code: 'COL-001', color: 'Blanco' }), 'A/D Pigmentada, Blanco');
+});
+
+test('generic printed items show only measures, color swatch and packing', () => {
+  const base = { type: 'funda', width: 12, length: 14, thickness: 1.6, has_printing: 1, printing_type: 'flexografia', qty_per_bundle: 2500, qty_per_package: 50, observation: 'x' };
+  assert.equal(isGenericPrinted({ category_path: ['Impreso Genérico', 'Producto Terminado'] }), true);
+  assert.equal(isGenericPrinted({ category_path: ['Producto Terminado'] }), false);
+  const generic = { ...base, category_path: ['IMPRESO GENERICO'], color: 'Azul', color_hex: '#2563EB' };
+  assert.deepEqual(itemSpecs(generic), ['Funda 12 × 14 × 1.6', 'Empaque: 2500 por bulto, 50 por paquete']);
+  assert.deepEqual(colorSwatch(generic), { hex: '#2563EB' });
+  assert.deepEqual(colorSwatch({ color: 'Surtido' }), { mixed: true });
+  assert.equal(colorSwatch({ color: 'Perla' }), null);
+  assert.deepEqual(itemSpecs({ ...generic, color: 'Perla', color_hex: null }), ['Funda 12 × 14 × 1.6 · Perla', 'Empaque: 2500 por bulto, 50 por paquete']);
+  assert.equal(itemSpecs({ ...base, color: 'Azul' }).length, 4);
 });

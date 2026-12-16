@@ -1,7 +1,7 @@
 // PDF de la proforma (A4) para descargar o enviar al cliente.
 import PDFDocument from 'pdfkit';
 import { deliveryMethodLabel, transportPaymentLabel } from './orderDetails.js';
-import { balanceDue, itemSpecs, lineDiscount, taxBreakdown } from './proformas.js';
+import { colorSwatch, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, taxBreakdown } from './proformas.js';
 import { signatureLines } from './sellerSignature.js';
 import { documentTheme } from './pdfTheme.js';
 
@@ -125,11 +125,27 @@ function tableHeader(doc, y, TABLE) {
   return y + 20;
 }
 
+// Cuadrito con el color (o franjas de colores si es surtido).
+const MIXED = ['#DC2626', '#FACC15', '#16A34A', '#2563EB'];
+function drawSwatch(doc, swatch, x, y) {
+  const size = 7;
+  doc.save();
+  doc.roundedRect(x, y, size, size, 1.5).clip();
+  if (swatch.mixed) MIXED.forEach((color, i) => doc.rect(x + (i * size) / 4, y, size / 4, size).fill(color));
+  else doc.rect(x, y, size, size).fill(swatch.hex);
+  doc.restore();
+  doc.roundedRect(x, y, size, size, 1.5).lineWidth(0.5).strokeColor('#94A3B8').stroke();
+}
+
 function itemRow(doc, item, index, y, decimals, TABLE) {
   const desc = TABLE.find((c) => c.key === 'desc');
-  const specs = itemSpecs(item).join('\n');
+  const specList = itemSpecs(item);
+  const specs = specList.join('\n');
+  const title = itemTitle(item);
+  // Impreso Genérico: la muestra del color va al lado de la medida.
+  const swatch = isGenericPrinted(item) && specList.length ? colorSwatch(item) : null;
   doc.font('Helvetica-Bold').fontSize(8.6);
-  const nameHeight = doc.heightOfString(item.product, { width: desc.width - 8 });
+  const nameHeight = doc.heightOfString(title, { width: desc.width - 8 });
   doc.font('Helvetica').fontSize(7.6);
   const specsHeight = specs ? doc.heightOfString(specs, { width: desc.width - 8 }) + 2 : 0;
   // Con descuento, la celda «Desc.» lleva dos renglones (% y valor).
@@ -149,8 +165,12 @@ function itemRow(doc, item, index, y, decimals, TABLE) {
   let x = M;
   TABLE.forEach((c) => {
     if (c.key === 'desc') {
-      doc.font('Helvetica-Bold').fontSize(8.6).fillColor(doc.theme.text).text(item.product, x + 4, y + 5, { width: c.width - 8 });
-      if (specs) doc.font('Helvetica').fontSize(7.6).fillColor(doc.theme.muted).text(specs, x + 4, doc.y + 1, { width: c.width - 8 });
+      doc.font('Helvetica-Bold').fontSize(8.6).fillColor(doc.theme.text).text(title, x + 4, y + 5, { width: c.width - 8 });
+      if (specs) {
+        const specY = doc.y + 1;
+        doc.font('Helvetica').fontSize(7.6).fillColor(doc.theme.muted).text(specs, x + 4, specY, { width: c.width - 8 });
+        if (swatch) drawSwatch(doc, swatch, x + 4 + doc.font('Helvetica').fontSize(7.6).widthOfString(specList[0]) + 4, specY);
+      }
     } else {
       doc.font(c.key === 'total' ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.4).fillColor(doc.theme.text)
         .text(values[c.key], x + 4, y + 5, { width: c.width - 8, align: c.align || 'left' });
@@ -184,11 +204,7 @@ function totalsBox(doc, proforma, y, decimals) {
   doc.font('Helvetica-Bold').fontSize(11).fillColor(doc.theme.onPrimary)
     .text('TOTAL', x + 10, cy + 10, { width: 90 })
     .text(money(proforma.total, decimals), x + 90, cy + 10, { width: width - 100, align: 'right' });
-  cy += 34;
-  const advance = Number(proforma.advance_pct) > 0 ? ` (anticipo ${Number(proforma.advance_pct)} %)` : '';
-  doc.font('Helvetica-Bold').fontSize(9).fillColor(doc.theme.text).text(`Saldo${advance}`, x, cy, { width: 130 });
-  doc.text(money(balanceDue(proforma.total, proforma.advance_pct), decimals), x + 110, cy, { width: width - 110, align: 'right' });
-  return cy + 18;
+  return cy + 34;
 }
 
 function conditions(doc, { proforma, company }, y) {

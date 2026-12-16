@@ -158,7 +158,15 @@
           <tr>
             <td><%= i + 1 %></td>
             <td><%= show(it.product_code) %></td>
-            <td><strong><%= it.product %></strong><% if (it.specs.length) { %><div class="pf-specs"><%= it.specs.join(' · ') %></div><% } %></td>
+            <td>
+              <strong><%= it.title %></strong>
+              <% if (it.specs.length) { %>
+                <div class="pf-specs">
+                  <% if (it.generic && it.swatch) { %><%= it.specs[0] %> <span class="pf-swatch<%= it.swatch.mixed ? ' mixed' : '' %>" title="<%= it.color %>" <% if (it.swatch.hex) { %>style="background: <%= it.swatch.hex %>;"<% } %>></span><%= it.specs.length > 1 ? ' · ' + it.specs.slice(1).join(' · ') : '' %><%
+                     } else { %><%= it.specs.join(' · ') %><% } %>
+                </div>
+              <% } %>
+            </td>
             <td style="text-align: right;"><%= Number(it.quantity).toLocaleString('en-US', { maximumFractionDigits: 3 }) %></td>
             <td><%= show(it.unit_name) %></td>
             <td style="text-align: right;"><%= unitPrice(it.unit_price) %></td>
@@ -180,7 +188,6 @@
       <% tax.subtotals.forEach((row) => { %><div><span>Subtotal <%= row.rate %> %</span><strong><%= money(row.amount) %></strong></div><% }) %>
       <% tax.taxes.forEach((row) => { %><div><span>IVA <%= row.rate %> %</span><strong><%= money(row.amount) %></strong></div><% }) %>
       <div class="pf-grand"><span>Total</span><strong><%= money(p.total) %></strong></div>
-      <div><span>Saldo<%= Number(p.advance_pct) > 0 ? ` (anticipo ${Number(p.advance_pct)} %)` : '' %></span><strong><%= money(balance) %></strong></div>
     </div>
   </div>
 </div>
@@ -275,6 +282,8 @@
   .pf-wa-btn:hover { background: #15803d; }
   .pf-items td { vertical-align: top; }
   .pf-specs { color: var(--muted); font-size: 0.8rem; margin-top: 0.15rem; }
+  .pf-swatch { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 3px; border: 1px solid #94a3b8; vertical-align: -0.1rem; }
+  .pf-swatch.mixed { background: linear-gradient(90deg, #dc2626 0 25%, #facc15 25% 50%, #16a34a 50% 75%, #2563eb 75%); }
   .pf-disc-amount { display: block; color: #b45309; font-size: 0.8rem; }
   .pf-bottom-view { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1.5rem; margin-top: 1rem; }
   .pf-totals-view { border: 1px solid var(--border); border-radius: 12px; padding: 0.6rem 1rem; background: var(--bg); }
