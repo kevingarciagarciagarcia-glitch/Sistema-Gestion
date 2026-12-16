@@ -181,3 +181,51 @@ export function documentColors(company = {}) {
 }
 
 export const documentTheme = (company) => buildTheme(documentColors(company));
+
+// ---------------------------------------------------------------- Logo sin márgenes
+// Muchos logos traen un margen blanco o transparente amplio; en el PDF se recorta para que el dibujo
+// ocupe todo el recuadro. Devuelve { data, mime } (PNG recortado o la imagen original si no hay margen).
+const BLANK_ALPHA = 16;
+const BLANK_LIGHT = 242;
+export function trimImageMargins(buffer, mime) {
+  const image = decodeImage(buffer, mime);
+  if (!image) return null;
+  const { width, height, data } = image;
+  const blank = (i) => data[i + 3] < BLANK_ALPHA || (data[i] >= BLANK_LIGHT && data[i + 1] >= BLANK_LIGHT && data[i + 2] >= BLANK_LIGHT);
+  let top = height, bottom = -1, left = width, right = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (blank((y * width + x) * 4)) continue;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+      if (x < left) left = x;
+      if (x > right) right = x;
+    }
+  }
+  if (bottom < 0) return null; // imagen vacía
+  // Un pequeño respiro alrededor del dibujo.
+  const pad = Math.round(Math.max(right - left, bottom - top) * 0.02);
+  left = Math.max(0, left - pad); top = Math.max(0, top - pad);
+  right = Math.min(width - 1, right + pad); bottom = Math.min(height - 1, bottom + pad);
+  const w = right - left + 1;
+  const h = bottom - top + 1;
+  if (w * h >= width * height * 0.95) return null; // casi sin margen: se deja como está
+  const out = new PNG({ width: w, height: h });
+  for (let y = 0; y < h; y++) {
+    const start = ((top + y) * width + left) * 4;
+    out.data.set(data.subarray(start, start + w * 4), y * w * 4);
+  }
+  return { data: PNG.sync.write(out), mime: 'image/png' };
+}
+
+const trimCache = new Map();
+export function documentLogo(company = {}) {
+  if (!company.logo_data) return null;
+  const original = { data: company.logo_data, mime: company.logo_mime };
+  const key = `${company.updated_at || ''}:${company.logo_data.length}`;
+  if (!trimCache.has(key)) {
+    trimCache.clear();
+    trimCache.set(key, trimImageMargins(company.logo_data, company.logo_mime));
+  }
+  return trimCache.get(key) || original;
+}

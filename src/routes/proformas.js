@@ -10,7 +10,7 @@ import { getColorHexMap } from '../colorPalette.js';
 import { parseOrderDetails, todayInEcuador, deliveryMethodLabel, transportPaymentLabel } from '../orderDetails.js';
 import { isEmail, mailConfigured, parseRecipients, sendMail } from '../mailer.js';
 import { money, renderProformaPdf, unitPrice } from '../proformaPdf.js';
-import { documentTheme } from '../pdfTheme.js';
+import { documentLogo, documentTheme } from '../pdfTheme.js';
 import {
   APPROVABLE_STATUSES, MANUAL_STATUSES, PROFORMA_STATUSES, EXPIRED_STATUS, addDays, approvalCheck, clientAcceptCheck, computeTotals, isApprover, parseClientAcceptance, displayStatus, formatProformaCode,
   bundleCount, colorSwatch, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, parseProformaConditions, shareMessage, taxBreakdown, whatsappNumber
@@ -592,8 +592,9 @@ publicProformaRouter.get(`/${TOKEN}`, asyncHandler(async (req, res) => {
   `).get(proforma.id);
   if (!recent) await logSend(proforma.id, 'enlace', 'El cliente abrió el enlace', null);
   const company = await getCompany();
-  const logo = company.logo_data && ['image/png', 'image/jpeg', 'image/jpg'].includes(String(company.logo_mime).toLowerCase())
-    ? `data:${company.logo_mime};base64,${Buffer.from(company.logo_data).toString('base64')}` : null;
+  const logoImage = documentLogo(company);
+  const logo = logoImage && ['image/png', 'image/jpeg', 'image/jpg'].includes(String(logoImage.mime).toLowerCase())
+    ? `data:${logoImage.mime};base64,${Buffer.from(logoImage.data).toString('base64')}` : null;
   proforma.items.forEach((it) => { it.specs = itemSpecs(it); it.title = itemTitle(it); it.bundles = bundleCount(it); });
   res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' });
   res.render('proformas/public', {

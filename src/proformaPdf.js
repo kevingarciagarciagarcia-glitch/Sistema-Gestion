@@ -3,7 +3,7 @@ import PDFDocument from 'pdfkit';
 import { deliveryMethodLabel, transportPaymentLabel } from './orderDetails.js';
 import { bundleCount, colorSwatch, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, taxBreakdown } from './proformas.js';
 import { signatureLines } from './sellerSignature.js';
-import { documentTheme } from './pdfTheme.js';
+import { documentLogo, documentTheme } from './pdfTheme.js';
 
 // Los colores salen del logo de la empresa (src/pdfTheme.js) y viajan en doc.theme.
 const M = 40; // margen
@@ -38,7 +38,8 @@ function header(doc, { proforma, company }) {
   const top = M;
   // El logo ocupa un recuadro grande (≈ 4,7 × 4 cm) que sube hasta casi el borde de la hoja.
   const logoBox = { x: M, y: 14, width: 132, height: 112 };
-  const hasLogo = image(doc, company.logo_data, company.logo_mime, logoBox.x, logoBox.y,
+  const logo = documentLogo(company); // sin el margen en blanco de la imagen
+  const hasLogo = !!logo && image(doc, logo.data, logo.mime, logoBox.x, logoBox.y,
     [logoBox.width, logoBox.height], { align: 'center', valign: 'center' });
   const infoX = hasLogo ? M + 142 : M;
   const infoWidth = 330 - (hasLogo ? 142 : 0);

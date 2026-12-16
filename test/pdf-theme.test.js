@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PNG } from 'pngjs';
-import { buildTheme, colorsFromLogo, contrast, documentColors, extractLogoColors, mix } from '../src/pdfTheme.js';
+import { buildTheme, colorsFromLogo, contrast, documentColors, documentLogo, extractLogoColors, mix, trimImageMargins } from '../src/pdfTheme.js';
 
 // Logo de prueba: franjas de colores sobre fondo blanco. parts: [[color, cantidad de píxeles], ...]
 function logo(parts, { width = 100, alpha = 255 } = {}) {
@@ -57,4 +57,37 @@ test('manual colors win over the logo; without logo, the default palette', () =>
   assert.deepEqual(documentColors({ pdf_color_primary: '#112233', pdf_color_accent: '#445566' }), { primary: '#112233', accent: '#445566', source: 'manual' });
   assert.equal(documentColors({}).source, 'default');
   assert.equal(documentColors({ pdf_color_primary: 'rojo' }).source, 'default');
+});
+
+// 100 x 80 con fondo blanco (o transparente) y un cuadro verde de 20 x 30 en (40, 25).
+function framedLogo({ transparent = false } = {}) {
+  const png = new PNG({ width: 100, height: 80 });
+  for (let y = 0; y < 80; y++) {
+    for (let x = 0; x < 100; x++) {
+      const i = (y * 100 + x) * 4;
+      const inside = x >= 40 && x < 60 && y >= 25 && y < 55;
+      png.data.set(inside ? [60, 140, 40, 255] : transparent ? [0, 0, 0, 0] : [255, 255, 255, 255], i);
+    }
+  }
+  return PNG.sync.write(png);
+}
+
+test('logo margins are trimmed (white or transparent), keeping a small pad', () => {
+  for (const transparent of [false, true]) {
+    const trimmed = trimImageMargins(framedLogo({ transparent }), 'image/png');
+    const out = PNG.sync.read(trimmed.data);
+    assert.equal(trimmed.mime, 'image/png');
+    assert.deepEqual([out.width, out.height], [22, 32]); // 20 x 30 + 1 px de respiro por lado
+  }
+});
+
+test('logo without margin or unreadable stays as it is', () => {
+  const full = new PNG({ width: 10, height: 10 });
+  full.data.fill(90);
+  for (let i = 3; i < full.data.length; i += 4) full.data[i] = 255;
+  const data = PNG.sync.write(full);
+  assert.equal(trimImageMargins(data, 'image/png'), null);
+  assert.equal(documentLogo({ logo_data: data, logo_mime: 'image/png' }).data, data);
+  assert.equal(documentLogo({ logo_data: Buffer.from('xx'), logo_mime: 'image/png' }).data.toString(), 'xx');
+  assert.equal(documentLogo({}), null);
 });
