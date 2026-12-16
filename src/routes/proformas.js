@@ -146,7 +146,7 @@ async function renderForm(res, proforma, company, { defaultSellerId = null } = {
   const colorHexByName = await getColorHexMap();
   (proforma?.items || []).forEach((it) => { it.characteristicsDetail = buildCharacteristicsDetail(it, colorHexByName); });
   res.render('orders/form', {
-    docType: 'proforma', order: proforma, defaultSellerId, proformaDefaults: proformaDefaults(company), ...(await formOptions()),
+    docType: 'proforma', order: proforma, defaultSellerId, proformaDefaults: proformaDefaults(company), pfTheme: documentTheme(company), ...(await formOptions()),
     inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, colorHexByName
   });
 }
