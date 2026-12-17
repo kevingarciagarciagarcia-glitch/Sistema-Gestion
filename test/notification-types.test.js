@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  NOTIFICATION_MODULES, NOTIFICATION_TYPES, defaultScope, describeNotification, normalizeScope, presentNotification, typesByModule
+  NOTIFICATION_MODULES, NOTIFICATION_TYPES, defaultScope, describeNotification, normalizeScope, parseToastSeconds, presentNotification, TOAST_SECONDS, typesByModule
 } from '../src/notificationTypes.js';
 
 test('every notification type belongs to a module and has a unique key', () => {
@@ -49,4 +49,21 @@ test('presentNotification adds module icon, link and read state', () => {
   assert.equal(item.unread, true);
   assert.equal(item.by, 'Ana');
   assert.equal(item.time, '17/12/2026 10:00');
+});
+
+test('every module has its own color for the floating window', () => {
+  const colors = NOTIFICATION_MODULES.map((m) => m.color);
+  colors.forEach((c) => assert.match(c, /^#[0-9a-f]{6}$/i));
+  assert.equal(new Set(colors).size, colors.length);
+  const item = presentNotification({ id: 1, type: 'factura_autorizada', data: {}, read_at: null, created_at: '2026-12-17T15:00:00Z' });
+  assert.equal(item.color, NOTIFICATION_MODULES.find((m) => m.key === 'facturacion').color);
+  assert.equal(presentNotification({ id: 2, type: 'desconocido', data: {}, created_at: '2026-12-17T15:00:00Z' }).color, '#64748b');
+});
+
+test('floating window seconds: whole numbers within range', () => {
+  assert.equal(parseToastSeconds('8'), 8);
+  assert.equal(parseToastSeconds(' 0 '), 0);
+  assert.equal(parseToastSeconds(String(TOAST_SECONDS.max)), TOAST_SECONDS.max);
+  [String(TOAST_SECONDS.max + 1), '-1', '2.5', '', 'abc', null, undefined].forEach((v) => assert.equal(parseToastSeconds(v), null, String(v)));
+  assert.ok(TOAST_SECONDS.default >= TOAST_SECONDS.min && TOAST_SECONDS.default <= TOAST_SECONDS.max);
 });

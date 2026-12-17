@@ -2,7 +2,7 @@
 // Administración › Conf. Notificaciones. Quién recibe cada aviso lo decide la base
 // (emit_notification en db/notificationsSchema.js); los textos salen de notificationTypes.js.
 import db from './db/index.js';
-import { NOTIFICATION_TYPES, normalizeScope, presentNotification } from './notificationTypes.js';
+import { NOTIFICATION_TYPES, TOAST_SECONDS, normalizeScope, presentNotification } from './notificationTypes.js';
 
 // Guarda un aviso. executor: la transacción en curso, para que el aviso y el cambio se confirmen juntos.
 // sellerId: vendedor del documento. ownerUserId: a quién avisar si no hay vendedor.
@@ -56,6 +56,16 @@ const LIST_SQL = `
 export async function unreadCount(userId) {
   const row = await db.prepare('SELECT COUNT(*)::int AS n FROM notification_recipients WHERE user_id = ? AND read_at IS NULL').get(userId);
   return row.n;
+}
+
+// Segundos de la ventana flotante (Administración › Conf. Notificaciones).
+export async function getToastSeconds() {
+  const row = await db.prepare('SELECT notification_toast_seconds AS s FROM company_settings WHERE id = 1').get();
+  return row ? Number(row.s) : TOAST_SECONDS.default;
+}
+
+export async function setToastSeconds(seconds) {
+  await db.prepare('UPDATE company_settings SET notification_toast_seconds = ? WHERE id = 1').run(seconds);
 }
 
 export async function getNotifications(user, { limit = 15, beforeId = null, module = null, unreadOnly = false } = {}) {

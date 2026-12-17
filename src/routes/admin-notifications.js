@@ -4,8 +4,8 @@ import db from '../db/index.js';
 import { hasPermission, requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
-import { configUsers, recipientsSummary, saveUserScopes, sellersWithoutUser, userScopes } from '../notifications.js';
-import { NOTIFICATION_TYPES, SCOPES, notificationType, typesByModule } from '../notificationTypes.js';
+import { configUsers, getToastSeconds, recipientsSummary, saveUserScopes, sellersWithoutUser, setToastSeconds, userScopes } from '../notifications.js';
+import { NOTIFICATION_TYPES, SCOPES, TOAST_SECONDS, notificationType, parseToastSeconds, typesByModule } from '../notificationTypes.js';
 
 const router = Router();
 const BASE = '/administracion/notificaciones';
@@ -46,8 +46,23 @@ router.get('/', requirePermission('config_notificaciones', 'consultar'), asyncHa
     summary: tab === 'resumen' ? await recipientsSummary() : null,
     orphanSellers: await sellersWithoutUser(),
     canEdit: hasPermission(req.user, 'config_notificaciones', 'modificar'),
+    toastSeconds: await getToastSeconds(),
+    toastLimits: TOAST_SECONDS,
     query: req.query
   });
+}));
+
+// Cuántos segundos se ve la ventana flotante de cada aviso nuevo (para todos los usuarios).
+router.post('/ventana', requirePermission('config_notificaciones', 'modificar'), asyncHandler(async (req, res) => {
+  const userId = Number(req.body.usuario) || null;
+  const seconds = parseToastSeconds(req.body.toast_seconds);
+  if (seconds === null) return res.redirect(back(userId, 'error', `Escribe un número entero de segundos entre ${TOAST_SECONDS.min} y ${TOAST_SECONDS.max}.`));
+  const before = await getToastSeconds();
+  if (seconds !== before) {
+    await setToastSeconds(seconds);
+    await logActivity(req, `Cambió la ventana flotante de avisos: ${before ? `${before} s` : 'apagada'} a ${seconds ? `${seconds} s` : 'apagada'}`);
+  }
+  res.redirect(back(userId, 'ok', seconds ? `La ventana flotante de avisos se verá ${seconds} segundos.` : 'La ventana flotante de avisos quedó apagada.'));
 }));
 
 router.post('/:userId(\\d{1,9})', requirePermission('config_notificaciones', 'modificar'), asyncHandler(async (req, res) => {

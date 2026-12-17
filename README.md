@@ -58,7 +58,8 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
   - **Despachos al cliente:** parcial, completo o eliminado. Son solo para el vendedor del pedido.
   - **Facturación:** autorizada, devuelta o no autorizada por el SRI, anulada o descartada, y correo al cliente que falló.
 
-  Por defecto, el vendedor recibe los avisos de sus documentos y el Administrador los de todos. Nadie recibe aviso de lo que hizo él mismo. La campana muestra los no leídos y se actualiza cada minuto. La lista filtra por módulo y por «solo sin leer».
+  Por defecto, el vendedor recibe los avisos de sus documentos y el Administrador los de todos. Nadie recibe aviso de lo que hizo él mismo. La campana muestra los no leídos y se actualiza cada 30 segundos. La lista filtra por módulo y por «solo sin leer». Cada módulo tiene su color (Proformas morado, Pedidos azul, Producción naranja, Despachos verde azulado, Facturación verde) en la campana, la lista y la ventana flotante.
+- **Ventana flotante de avisos:** cada aviso nuevo aparece arriba a la derecha con una barra que muestra el tiempo que le queda. Al pasar el mouse se detiene, y al hacer clic abre el aviso. Se ven hasta 3 a la vez; si llegan más, una tarjeta indica cuántos faltan. El tiempo (0 a 120 segundos; 0 la apaga) se configura en **Conf. Notificaciones**, que tiene un botón «Probar».
 - **Vendedores**: catálogo simple (nombre) usado por el desplegable de Vendedor en las órdenes; no se puede eliminar un vendedor con órdenes registradas.
 - **Factura electrónica** (`/pedidos/facturas`, esquema offline del SRI de Ecuador):
   - Se crea desde una orden de pedido, desde un despacho o en blanco. Toma cliente, productos, precios y descuentos, y no deja facturar más de lo pedido. Una orden o despacho con un borrador o una factura de producción ya no se edita ni se borra.

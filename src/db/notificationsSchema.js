@@ -46,6 +46,9 @@ export const NOTIFICATIONS_SQL = `
   CREATE INDEX IF NOT EXISTS notification_recipients_user_idx ON notification_recipients (user_id, notification_id DESC);
   CREATE INDEX IF NOT EXISTS notification_recipients_unread_idx ON notification_recipients (user_id) WHERE read_at IS NULL;
 
+  -- Ventana flotante de avisos nuevos: segundos que se muestra (0 = no se muestra). Conf. Notificaciones.
+  ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS notification_toast_seconds INTEGER NOT NULL DEFAULT 8;
+
   -- Vendedor de la factura: el elegido en la factura o, si no, el de su orden de pedido.
   ALTER TABLE invoices ADD COLUMN IF NOT EXISTS seller_id INTEGER REFERENCES sellers(id) ON DELETE SET NULL;
 

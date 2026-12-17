@@ -7,13 +7,25 @@
 // Los avisos de despacho al cliente son solo para el vendedor (allowAll = false).
 import { DISPATCH_STAGE_LABELS, PRODUCTION_STAGE_LABELS, formatEventTime } from './orderStatus.js';
 
+// color: identifica el módulo en la ventana flotante, la campana y la lista de avisos.
 export const NOTIFICATION_MODULES = [
-  { key: 'proformas', label: 'Proformas', icon: '📄' },
-  { key: 'pedidos', label: 'Órdenes de pedido', icon: '🧾' },
-  { key: 'produccion', label: 'Producción', icon: '🏭' },
-  { key: 'despachos', label: 'Despachos al cliente', icon: '🚚', note: 'Solo para el vendedor del pedido.' },
-  { key: 'facturacion', label: 'Facturación', icon: '💵' }
+  { key: 'proformas', label: 'Proformas', icon: '📄', color: '#7c3aed' },
+  { key: 'pedidos', label: 'Órdenes de pedido', icon: '🧾', color: '#2563eb' },
+  { key: 'produccion', label: 'Producción', icon: '🏭', color: '#ea580c' },
+  { key: 'despachos', label: 'Despachos al cliente', icon: '🚚', color: '#0d9488', note: 'Solo para el vendedor del pedido.' },
+  { key: 'facturacion', label: 'Facturación', icon: '💵', color: '#16a34a' }
 ];
+
+// Ventana flotante: segundos que se muestra cada aviso nuevo (0 = no se muestra).
+export const TOAST_SECONDS = { min: 0, max: 120, default: 8 };
+
+export function parseToastSeconds(value) {
+  const text = String(value ?? '').trim();
+  if (!/^\d+$/.test(text)) return null;
+  const n = Number(text);
+  if (!Number.isInteger(n) || n < TOAST_SECONDS.min || n > TOAST_SECONDS.max) return null;
+  return n;
+}
 
 export const NOTIFICATION_TYPES = [
   { key: 'pf_aceptada_cliente', module: 'proformas', label: 'El cliente aceptó y firmó la proforma', forSeller: true, allowAll: true },
@@ -134,6 +146,7 @@ export function presentNotification(row) {
     module: type?.module || null,
     moduleLabel: module?.label || '',
     icon: module?.icon || '🔔',
+    color: module?.color || '#64748b',
     title,
     text,
     tone,

@@ -17,6 +17,31 @@
   </div>
 <% } %>
 
+<div class="card nc-toast-card">
+  <div class="nc-toast-preview" aria-hidden="true">
+    <div class="nc-toast-mini" style="--mod: #7c3aed;"><span>📄</span><div><b>Proforma aprobada</b><i></i></div></div>
+  </div>
+  <form method="post" action="/administracion/notificaciones/ventana" class="nc-toast-form">
+    <input type="hidden" name="usuario" value="<%= selected ? selected.id : '' %>">
+    <div>
+      <h2 style="margin: 0 0 0.2rem;">Ventana flotante</h2>
+      <p class="muted" style="margin: 0;">Cada aviso nuevo aparece arriba a la derecha y se cierra solo. La barra muestra el tiempo que le queda; al pasar el mouse se detiene. Con 0 no aparece (los avisos siguen en la campana). Aplica a todos los usuarios.</p>
+    </div>
+    <div class="nc-toast-input">
+      <label for="toast_seconds">Tiempo en pantalla</label>
+      <div class="nc-toast-row">
+        <input type="range" id="toast_range" min="<%= toastLimits.min %>" max="30" step="1" value="<%= Math.min(toastSeconds, 30) %>" aria-label="Segundos (control deslizante)" <%= canEdit ? '' : 'disabled' %>>
+        <input type="number" id="toast_seconds" name="toast_seconds" min="<%= toastLimits.min %>" max="<%= toastLimits.max %>" step="1" value="<%= toastSeconds %>" required <%= canEdit ? '' : 'disabled' %>>
+        <span>s</span>
+      </div>
+    </div>
+    <div class="nc-toast-actions">
+      <button type="button" class="btn secondary" id="toast-test">▶ Probar</button>
+      <% if (canEdit) { %><button class="btn" type="submit">Guardar</button><% } %>
+    </div>
+  </form>
+</div>
+
 <div class="card">
   <p class="muted" style="margin-top: 0;">
     Para cada aviso se elige un alcance: <strong>Ninguno</strong>, <strong>Solo los míos</strong> (los documentos donde el usuario es el vendedor)
@@ -114,6 +139,20 @@
 </div>
 
 <style>
+  .nc-toast-card { display: flex; gap: 1.25rem; align-items: center; }
+  .nc-toast-form { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 1rem; align-items: center; }
+  .nc-toast-input label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.2rem; }
+  .nc-toast-row { display: flex; align-items: center; gap: 0.5rem; }
+  .nc-toast-row input[type="range"] { width: 150px; accent-color: var(--primary); }
+  .nc-toast-row input[type="number"] { width: 4.8rem; }
+  .nc-toast-actions { display: flex; gap: 0.4rem; }
+  .nc-toast-preview { flex: none; width: 150px; height: 74px; border-radius: 10px; background: #f1f5f9; position: relative; overflow: hidden; }
+  .nc-toast-mini { position: absolute; top: 8px; right: 8px; width: 112px; display: flex; gap: 6px; align-items: center; padding: 6px 7px 8px; border-radius: 8px;
+    background: #fff; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15); border-left: 3px solid var(--mod); font-size: 10px; overflow: hidden; }
+  .nc-toast-mini b { display: block; font-weight: 600; white-space: nowrap; }
+  .nc-toast-mini i { position: absolute; left: 0; bottom: 0; height: 3px; width: 60%; background: var(--mod); animation: nc-mini 3s linear infinite; }
+  @keyframes nc-mini { from { width: 100%; } to { width: 0; } }
+  @media (max-width: 860px) { .nc-toast-card { flex-direction: column; align-items: stretch; } .nc-toast-preview { display: none; } .nc-toast-form { grid-template-columns: 1fr; } }
   .nc-tabs { display: flex; gap: 0.35rem; }
   .nc-tab { padding: 0.4rem 0.8rem; border: 1px solid var(--border); border-radius: 8px; text-decoration: none; color: var(--text); background: #fff; font-size: 0.9rem; }
   .nc-tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
@@ -152,6 +191,23 @@
   .nc-summary td:first-child { width: 40%; }
 </style>
 <script>
+  // Ventana flotante: el control deslizante y el número se mueven juntos; «Probar» muestra un aviso de ejemplo.
+  (function () {
+    var range = document.getElementById('toast_range');
+    var number = document.getElementById('toast_seconds');
+    range.addEventListener('input', function () { number.value = range.value; });
+    number.addEventListener('input', function () { range.value = Math.min(Number(number.value) || 0, 30); });
+    document.getElementById('toast-test').addEventListener('click', function () {
+      if (!window.notifToast) return;
+      var seconds = Number(number.value) || 0;
+      window.notifToast.show({
+        id: 0, icon: '📄', color: '#7c3aed', moduleLabel: 'Proformas', title: 'Proforma PF-00001 · Cliente de ejemplo',
+        text: seconds ? 'Así se verá cada aviso nuevo durante ' + seconds + ' segundos.' : 'Con 0 segundos la ventana flotante no aparece.',
+        time: 'ahora', url: '#', tone: 'success'
+      }, seconds || 3);
+    });
+  })();
+
   // Botones rápidos: ponen el mismo alcance en todos los avisos del módulo («Todos» se salta donde no aplica).
   document.querySelectorAll('.nc-module').forEach(function (section) {
     section.querySelectorAll('[data-set]').forEach(function (btn) {

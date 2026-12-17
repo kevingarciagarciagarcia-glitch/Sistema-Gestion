@@ -50,6 +50,8 @@ header.topbar .brand {
   height: 100vh;
   position: sticky;
   top: 0;
+  /* Por encima del contenido: el panel de avisos (fijo) vive dentro de la barra lateral. */
+  z-index: 45;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -795,17 +797,20 @@ input.is-locked { background: var(--bg); color: var(--muted); cursor: not-allowe
 .notif-panel-head a { font-size: 0.85rem; color: var(--primary); text-decoration: none; }
 .notif-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
 .notif-empty { padding: 1rem; color: var(--muted); font-size: 0.9rem; }
-.notif-item a { display: flex; gap: 0.6rem; padding: 0.65rem 0.9rem; color: inherit; text-decoration: none; border-bottom: 1px solid var(--border); }
-.notif-item a:hover { background: #f8fafc; }
-.notif-item.unread a { background: #eff6ff; }
-.notif-item.unread .notif-text { font-weight: 600; }
-.notif-icon { flex: none; width: 1.4rem; text-align: center; }
-.notif-body { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
-.notif-order { font-size: 0.78rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.notif-text { font-size: 0.9rem; }
-.notif-meta { font-size: 0.75rem; color: var(--muted); }
-.notif-item.tone-success .notif-text { color: var(--success); }
-.notif-item.tone-warning .notif-text { color: var(--warning); }
+/* Cada aviso lleva el color de su módulo en --mod (notificationTypes.js). */
+.notif-item a, .notif-card a { position: relative; display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.55rem 0.8rem 0.55rem 0.95rem; color: inherit; text-decoration: none; border-bottom: 1px solid var(--border); }
+.notif-item a::before, .notif-card a::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--mod, #64748b); opacity: 0.35; }
+.notif-item.unread a::before, .notif-card.unread a::before { opacity: 1; }
+.notif-item a:hover, .notif-card a:hover { background: #f8fafc; }
+.notif-item.unread a, .notif-card.unread a { background: color-mix(in srgb, var(--mod, #64748b) 6%, #fff); }
+.notif-icon { flex: none; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; font-size: 0.95rem; background: color-mix(in srgb, var(--mod, #64748b) 14%, #fff); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mod, #64748b) 30%, transparent); }
+.notif-body { flex: 1; display: flex; flex-direction: column; gap: 0.05rem; min-width: 0; }
+.notif-module { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--mod, #64748b); }
+.notif-order { font-size: 0.86rem; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.notif-text { font-size: 0.8rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.notif-meta { font-size: 0.72rem; color: var(--muted); }
+.notif-item.unread .notif-text, .notif-card.unread .notif-text { color: var(--text); }
+.notif-item.tone-warning .notif-order, .notif-card.tone-warning .notif-order { color: var(--warning); }
 
 /* Historial de estados de la orden de pedido */
 .stage-pill { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; color: #fff; font-size: 0.8rem; font-weight: 600; }
@@ -824,5 +829,37 @@ input.is-locked { background: var(--bg); color: var(--muted); cursor: not-allowe
 .notif-chip { padding: 0.3rem 0.7rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.85rem; color: var(--text); text-decoration: none; background: #fff; }
 .notif-chip:hover { border-color: #c7d2fe; background: #eef2ff; }
 .notif-chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.notif-chip.mod { border-color: color-mix(in srgb, var(--mod) 35%, #fff); }
+.notif-chip.mod:hover { background: color-mix(in srgb, var(--mod) 10%, #fff); border-color: var(--mod); }
+.notif-chip.mod.active { background: var(--mod); border-color: var(--mod); color: #fff; }
 .notif-chip-unread { margin-left: auto; }
 .notif-new { display: inline-block; padding: 0 0.4rem; border-radius: 999px; background: var(--primary); color: #fff; font-size: 0.7rem; font-weight: 600; vertical-align: middle; }
+
+/* Lista de avisos en tarjetas compactas */
+.notif-cards { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.notif-cards .notif-card:last-child a { border-bottom: none; }
+.notif-card .notif-meta { flex: none; text-align: right; white-space: nowrap; }
+
+/* Ventana flotante de avisos (js/notifications.js): arriba a la derecha, con barra de tiempo */
+.notif-toasts { position: fixed; top: 1rem; right: 1rem; z-index: 2000; display: flex; flex-direction: column; gap: 0.55rem; width: min(340px, calc(100vw - 2rem)); pointer-events: none; }
+.notif-toast { --mod: #64748b; position: relative; pointer-events: auto; overflow: hidden; background: #fff; border: 1px solid color-mix(in srgb, var(--mod) 25%, var(--border)); border-left: 4px solid var(--mod); border-radius: 10px; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08); opacity: 0; transform: translateX(24px); transition: opacity 0.22s ease, transform 0.22s ease; }
+.notif-toast.shown { opacity: 1; transform: none; }
+.notif-toast.leaving { opacity: 0; transform: translateX(24px); }
+.notif-toast-body { display: flex; gap: 0.6rem; padding: 0.6rem 1.9rem 0.7rem 0.7rem; color: inherit; text-decoration: none; }
+.notif-toast-body:hover { background: color-mix(in srgb, var(--mod) 5%, #fff); }
+.notif-toast-icon { flex: none; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; font-size: 1.05rem; background: color-mix(in srgb, var(--mod) 15%, #fff); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mod) 30%, transparent); }
+.notif-toast-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.05rem; }
+.notif-toast-module { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--mod); }
+.notif-toast-time { font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.notif-toast-title { font-size: 0.88rem; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.notif-toast-text { font-size: 0.8rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.notif-toast-by { font-size: 0.72rem; color: var(--muted); }
+.notif-toast.tone-warning .notif-toast-title { color: var(--warning); }
+.notif-toast-close { position: absolute; top: 0.3rem; right: 0.35rem; width: 1.5rem; height: 1.5rem; padding: 0; border: none; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.notif-toast-close:hover, .notif-toast-close:focus-visible { background: #f1f5f9; color: var(--text); }
+.notif-toast-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--mod) 12%, transparent); }
+.notif-toast-bar i { display: block; height: 100%; width: 100%; background: var(--mod); }
+@media (prefers-reduced-motion: reduce) {
+  .notif-toast, .notif-toast.leaving { transition: none; transform: none; }
+}
+@media print { .notif-toasts { display: none; } }

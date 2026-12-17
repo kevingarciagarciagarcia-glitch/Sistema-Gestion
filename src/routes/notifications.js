@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../asyncHandler.js';
-import { getNotifications, markRead } from '../notifications.js';
+import { getNotifications, getToastSeconds, markRead } from '../notifications.js';
 import { NOTIFICATION_MODULES } from '../notificationTypes.js';
 
 // Cada usuario ve solo sus avisos (los que le tocan según Administración › Conf. Notificaciones).
@@ -9,7 +9,7 @@ const router = Router();
 // Campana: número de avisos sin leer y los últimos avisos (la consulta cada minuto js/notifications.js).
 router.get('/resumen', asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json(await getNotifications(req.user, { limit: 15 }));
+  res.json({ ...(await getNotifications(req.user, { limit: 15 })), toastSeconds: await getToastSeconds() });
 }));
 
 // Marca como leídos los avisos indicados (ids) o, sin ids, todos.

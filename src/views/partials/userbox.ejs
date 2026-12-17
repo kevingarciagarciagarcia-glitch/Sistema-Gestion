@@ -1,6 +1,6 @@
 <div class="userbox">
   <% if (currentUser) { %>
-    <div class="notif" id="notif">
+    <div class="notif" id="notif" data-user="<%= currentUser.id %>">
       <button type="button" class="notif-bell" id="notifBell" aria-haspopup="true" aria-expanded="false" title="Mis avisos">
         🔔 <span>Avisos</span> <span class="notif-count" id="notifCount" hidden>0</span>
       </button>
