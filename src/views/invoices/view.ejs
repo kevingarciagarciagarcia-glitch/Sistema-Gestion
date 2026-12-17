@@ -1,0 +1,249 @@
+<%- include('../partials/orders-header', { currentPage: 'invoices' }) %>
+<%
+  const i = invoice;
+  const base = `/pedidos/facturas/${i.id}`;
+  const dmy = (d) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '—');
+  const dmyTime = (d) => (d ? `${dmy(d)} ${d.slice(11, 16)}` : '—');
+  const money = (cents) => (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const qty = (v) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 6 });
+  const kinds = { firma: 'Firma', recepcion: 'Recepción en el SRI', autorizacion: 'Autorización del SRI', correo: 'Correo', asiento: 'Contabilidad', anulacion: 'Anulación', error: 'Conexión con el SRI' };
+  const isBad = ['devuelta', 'no_autorizada'].includes(i.status);
+  const overdue = today > voidDeadline;
+%>
+
+<div class="toolbar">
+  <div>
+    <h1 style="margin: 0;">Factura <%= i.number || `borrador #${i.id}` %>
+      <span class="badge" style="vertical-align: middle; color: <%= state.color %>; background: color-mix(in srgb, <%= state.color %> 12%, #fff);"><%= state.label %></span>
+    </h1>
+    <div class="muted">
+      <%= dmy(i.issue_date) %> · <%= i.buyer_name %>
+      <% if (i.sales_order_id) { %> · <a href="/pedidos/<%= i.sales_order_id %>">Orden de pedido #<%= i.sales_order_id %></a><%= i.dispatch_id ? ` (despacho #${i.dispatch_id})` : '' %><% } %>
+      <% if (environment === 1) { %> · <strong style="color: var(--warning);">Ambiente de PRUEBAS</strong><% } %>
+    </div>
+  </div>
+  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+    <% if (isEditable && canAdd) { %>
+      <form class="inline" method="post" action="<%= base %>/emitir" data-sri-wait
+        data-title="<%= i.number ? '¿Volver a emitir la factura?' : '¿Emitir la factura?' %>"
+        data-message="<%= i.buyer_name %> · Total $<%= money(i.totals.total) %>. Se firma y se envía al SRI<%= environment === 1 ? ' (ambiente de pruebas)' : '' %>; después ya no se puede modificar.<%= finalConsumer ? ' Al ser a consumidor final, tampoco se podrá anular.' : '' %>">
+        <input type="hidden" name="confirm_final" value="<%= finalConsumer ? '1' : '' %>">
+        <button type="submit" class="btn"><%= i.number ? 'Volver a emitir' : 'Emitir' %></button>
+      </form>
+    <% } %>
+    <% if (isEditable && canModify) { %><a class="btn secondary" href="<%= base %>/edit">Editar</a><% } %>
+    <% if (isPending && canModify) { %>
+      <form class="inline" method="post" action="<%= base %>/reintentar" data-sri-wait><button type="submit" class="btn">Reintentar ahora</button></form>
+    <% } %>
+    <% if (isFinal) { %>
+      <a class="btn" href="<%= base %>/ride" target="_blank" rel="noopener">Ver RIDE</a>
+      <a class="btn secondary" href="<%= base %>/xml">Descargar XML</a>
+      <% if (canModify) { %><button type="button" class="btn secondary" data-open="mail-dialog">Enviar por correo</button><% } %>
+      <% if (whatsappUrl) { %><a class="btn secondary" href="<%= whatsappUrl %>" target="_blank" rel="noopener">WhatsApp</a><% } %>
+    <% } else if (i.signed_xml) { %>
+      <a class="btn secondary" href="<%= base %>/xml">Descargar XML firmado</a>
+    <% } %>
+    <% if (i.status === 'borrador' && canDelete) { %>
+      <form class="inline" method="post" action="<%= base %>/delete" data-confirm="¿Eliminar este borrador? No se puede deshacer."><button type="submit" class="btn danger">Eliminar</button></form>
+    <% } %>
+    <a class="btn secondary" href="/pedidos/facturas">Volver</a>
+  </div>
+</div>
+
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+
+<% if (isEditable && (idCheck.error || idCheck.warning)) { %><div class="alert error"><%= idCheck.error || idCheck.warning %></div><% } %>
+<% if (isBad) { %>
+  <div class="card" style="border-left: 4px solid var(--danger);">
+    <h2 style="margin-top: 0;">El SRI no aceptó la factura</h2>
+    <% if (!messages.length) { %><p>El SRI no envió detalles.</p><% } %>
+    <% messages.forEach((m) => { const advice = adviceFor(m.identificador); %>
+      <p style="margin: 0 0 0.6rem;"><strong><%= m.identificador %> · <%= m.mensaje %></strong>
+        <% if (m.informacionAdicional) { %><br><%= m.informacionAdicional %><% } %>
+        <% if (advice) { %><br><span class="muted"><%= advice %></span><% } %></p>
+    <% }) %>
+    <p class="muted" style="margin-bottom: 0;">Corrige lo indicado y pulsa «Volver a emitir»: conserva su número. Si ya no la necesitas, descártala.</p>
+  </div>
+<% } %>
+<% if (isPending) { %>
+  <div class="alert">La factura está firmada y espera la respuesta del SRI. Se reintenta sola<%= i.retry_count ? ` (intentos: ${i.retry_count})` : '' %>. Todavía no la entregues como definitiva.</div>
+<% } %>
+<% if (i.accounting_error) { %>
+  <div class="alert error" style="display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; flex-wrap: wrap;">
+    <span>Asiento contable pendiente: <%= i.accounting_error %></span>
+    <% if (canModify) { %><form class="inline" method="post" action="<%= base %>/contabilizar"><button type="submit" class="btn secondary">Contabilizar</button></form><% } %>
+  </div>
+<% } %>
+<% if (i.status === 'anulada') { %><div class="alert error"><%= i.void_date ? `Anulada el ${dmy(i.void_date)}` : 'Descartada' %>: <%= i.void_reason %></div><% } %>
+
+<div class="card">
+  <div class="form-grid">
+    <div><span class="muted">Cliente</span><br><strong><%= i.buyer_name %></strong></div>
+    <div><span class="muted"><%= buyerTypeLabel(i.buyer_id_type) %></span><br><strong><%= i.buyer_id %></strong></div>
+    <div><span class="muted">Dirección</span><br><strong><%= i.buyer_address || '—' %></strong></div>
+    <div><span class="muted">Correo</span><br><strong style="overflow-wrap: anywhere;"><%= i.buyer_email || '—' %></strong></div>
+    <div><span class="muted">Teléfono</span><br><strong><%= i.buyer_phone || '—' %></strong></div>
+    <div><span class="muted">Punto de emisión</span><br><strong><%= i.establishment %>-<%= i.point %></strong></div>
+    <% if (i.remission_guide) { %><div><span class="muted">Guía de remisión</span><br><strong><%= i.remission_guide %></strong></div><% } %>
+    <div><span class="muted">Creada por</span><br><strong><%= i.created_by_name || '—' %></strong></div>
+    <% if (entry) { %><div><span class="muted">Asiento contable</span><br><a href="/contabilidad/diario/<%= entry.id %>">N° <%= entry.number %></a></div><% } %>
+  </div>
+  <% if (i.access_key) { %>
+    <div class="inv-key">
+      <div class="inv-barcode"><%- barcode %></div>
+      <div><span class="muted">Clave de acceso</span> <code><%= i.access_key %></code></div>
+      <% if (i.authorization_date) { %><div class="muted">Autorizada el <%= dmyTime(i.authorization_date) %> · <a href="<%= SRI_LOOKUP_URL %>" target="_blank" rel="noopener">Consultar en el SRI</a></div><% } %>
+    </div>
+  <% } %>
+</div>
+
+<div class="card">
+  <div style="overflow-x: auto;">
+  <table>
+    <thead><tr><th>N°</th><th>Código</th><th>Descripción</th><th class="num">Cantidad</th><th class="num">Precio U.</th><th class="num">Descuento</th><th>IVA</th><th class="num">Subtotal</th></tr></thead>
+    <tbody>
+      <% i.items.forEach((it) => { %>
+        <tr>
+          <td><%= it.line_number %></td><td><%= it.main_code %></td>
+          <td><%= it.description %><% if (it.details.length) { %><br><small class="muted"><%= it.details.map((d) => `${d.name}: ${d.value}`).join(' · ') %></small><% } %></td>
+          <td class="num"><%= qty(it.quantity) %></td><td class="num"><%= qty(it.unit_price) %></td><td class="num"><%= money(it.discount) %></td>
+          <td><%= ivaRate(it.rate_code).label %></td><td class="num"><%= money(it.subtotal) %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  </div>
+  <div class="inv-foot">
+    <div>
+      <h3 style="margin-top: 0;">Forma de pago</h3>
+      <% i.payments.forEach((p) => { %><p style="margin: 0.2rem 0;"><%= paymentLabel(p.method) %><%= p.term ? ` · ${p.term} días` : '' %>: <strong>$<%= money(p.amount) %></strong></p><% }) %>
+      <% if (i.info.length) { %>
+        <h3>Información adicional</h3>
+        <% i.info.forEach((r) => { %><p style="margin: 0.2rem 0; overflow-wrap: anywhere;"><span class="muted"><%= r.name %>:</span> <%= r.value %></p><% }) %>
+      <% } %>
+    </div>
+    <table>
+      <tbody>
+        <% i.totals.groups.forEach((g) => { %><tr><td>Subtotal <%= ivaRate(g.rate_code).label %></td><td class="num"><%= money(g.base) %></td></tr><% }) %>
+        <tr><td>Descuento</td><td class="num"><%= money(i.totals.discount) %></td></tr>
+        <tr><td>Subtotal sin impuestos</td><td class="num"><%= money(i.totals.subtotal) %></td></tr>
+        <% i.totals.groups.filter((g) => g.rate > 0).forEach((g) => { %><tr><td>IVA <%= g.rate %> %</td><td class="num"><%= money(g.amount) %></td></tr><% }) %>
+        <tr style="font-size: 1.15rem; font-weight: 700;"><td>Total</td><td class="num">$<%= money(i.totals.total) %></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<% if (i.status === 'autorizada') { %>
+  <div class="card">
+    <div class="toolbar" style="margin: 0;">
+      <div>
+        <h2 style="margin: 0;">Anulación</h2>
+        <div class="muted">
+          <% if (voidRule.error) { %><%= voidRule.error %>
+          <% } else if (overdue) { %>El plazo para anular en línea venció el <%= dmy(voidDeadline) %>: corresponde una nota de crédito.
+          <% } else { %>Se anula en SRI en Línea hasta el <strong><%= dmy(voidDeadline) %></strong>; después se registra aquí.<% } %>
+        </div>
+      </div>
+      <% if (canVoid && !voidRule.error) { %><button type="button" class="btn danger" data-open="void-dialog">Registrar anulación</button><% } %>
+    </div>
+  </div>
+<% } else if (isBad && canVoid) { %>
+  <div class="card">
+    <div class="toolbar" style="margin: 0;"><div class="muted">Si la factura ya no se va a corregir, descártala: su número no se reutiliza y la orden recupera el saldo por facturar.</div>
+      <button type="button" class="btn danger" data-open="discard-dialog">Descartar factura</button></div>
+  </div>
+<% } %>
+
+<div class="card">
+  <h2 style="margin-top: 0;">Historial</h2>
+  <% if (!events.length) { %><p class="muted">Todavía no hay movimientos.</p><% } %>
+  <% if (events.length) { %>
+  <div style="overflow-x: auto;">
+  <table>
+    <thead><tr><th>Fecha</th><th>Evento</th><th>Resultado</th><th style="min-width: 260px;">Detalle</th><th>Usuario</th></tr></thead>
+    <tbody>
+      <% events.forEach((e) => { %>
+        <tr>
+          <td style="white-space: nowrap;"><%= dmyTime(e.created_at) %></td><td><%= kinds[e.kind] || e.kind %></td><td><%= e.status || '—' %></td>
+          <td style="overflow-wrap: anywhere;"><%= e.detail || '' %><% (e.messages || []).forEach((m) => { %><div><%= m.identificador %> · <%= m.mensaje %><%= m.informacionAdicional ? `: ${m.informacionAdicional}` : '' %></div><% }) %></td>
+          <td><%= e.user_name || 'Sistema' %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  </div>
+  <% } %>
+</div>
+
+<% if (isFinal && canModify) { %>
+<dialog class="inv-dialog" id="mail-dialog">
+  <form method="post" action="<%= base %>/correo">
+    <h2>Enviar por correo</h2>
+    <% if (mailReady) { %><p class="muted">Se adjuntan el RIDE en PDF y el XML autorizado.</p>
+    <% } else { %><p class="alert error">El servidor todavía no tiene un correo configurado (variables SMTP_*).</p><% } %>
+    <label>Para<input type="text" name="to" value="<%= i.buyer_email || '' %>" required></label>
+    <label>Copia (CC)<input type="text" name="cc"></label>
+    <label>Asunto<input type="text" name="subject" maxlength="200" value="<%= subject %>"></label>
+    <label>Mensaje<textarea name="message" rows="9"><%= mailText %></textarea></label>
+    <div class="inv-dialog-foot"><button type="button" class="btn secondary" data-close>Cancelar</button><button type="submit" class="btn" <%= mailReady ? '' : 'disabled' %>>Enviar</button></div>
+  </form>
+</dialog>
+<% } %>
+<% if (i.status === 'autorizada' && canVoid && !voidRule.error) { %>
+<dialog class="inv-dialog" id="void-dialog">
+  <form method="post" action="<%= base %>/anular" data-sri-wait>
+    <h2>Registrar anulación</h2>
+    <p class="muted">Primero anula la factura en SRI en Línea. Aquí se comprueba en el SRI, se reversa el asiento y se avisa al cliente si ya recibió la factura.</p>
+    <label>Fecha de anulación en el SRI<input type="date" name="date" min="<%= i.issue_date %>" max="<%= overdue ? voidDeadline : today %>" value="<%= overdue ? '' : today %>" required></label>
+    <label>Motivo<textarea name="reason" rows="3" maxlength="300" required></textarea></label>
+    <div class="inv-dialog-foot"><button type="button" class="btn secondary" data-close>Cancelar</button><button type="submit" class="btn danger">Registrar anulación</button></div>
+  </form>
+</dialog>
+<% } %>
+<% if (isBad && canVoid) { %>
+<dialog class="inv-dialog" id="discard-dialog">
+  <form method="post" action="<%= base %>/descartar">
+    <h2>Descartar factura</h2>
+    <p class="muted">La factura <%= i.number %> no fue aceptada por el SRI. Al descartarla ya no se podrá corregir.</p>
+    <label>Motivo<textarea name="reason" rows="3" maxlength="300" required></textarea></label>
+    <div class="inv-dialog-foot"><button type="button" class="btn secondary" data-close>Cancelar</button><button type="submit" class="btn danger">Descartar</button></div>
+  </form>
+</dialog>
+<% } %>
+
+<style>
+  .num { text-align: right; white-space: nowrap; }
+  .inv-key { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); text-align: center; overflow-wrap: anywhere; }
+  .inv-barcode svg { width: min(460px, 100%); height: 46px; }
+  .inv-foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 1.5rem; margin-top: 1.25rem; align-items: start; }
+  .inv-dialog { border: 0; border-radius: 14px; padding: 1.25rem 1.4rem; width: min(560px, 94vw); }
+  .inv-dialog::backdrop { background: rgba(15, 23, 42, 0.5); }
+  .inv-dialog h2 { margin: 0 0 0.5rem; }
+  .inv-dialog label { margin-bottom: 0.8rem; }
+  .inv-dialog input, .inv-dialog textarea { margin-top: 0.25rem; width: 100%; }
+  .inv-dialog-foot { display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap; }
+  @media (max-width: 760px) { .inv-foot { grid-template-columns: minmax(0, 1fr); } }
+</style>
+
+<%- include('../partials/sri-wait') %>
+<script>
+  document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => document.getElementById(b.dataset.open).showModal()));
+  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
+  // Los envíos al SRI piden confirmación si la tienen y muestran la espera.
+  document.querySelectorAll('form[data-sri-wait]').forEach((form) => form.addEventListener('submit', async (e) => {
+    if (form.dataset.title && !form.dataset.confirmed) {
+      e.preventDefault();
+      const ok = await window.appConfirm({ title: form.dataset.title, message: form.dataset.message, tone: 'warning', confirmText: 'Sí, emitir', cancelText: 'Revisar' });
+      if (!ok) return;
+      form.dataset.confirmed = '1';
+      form.requestSubmit();
+      return;
+    }
+    form.closest('dialog')?.close();
+    window.showSriWait();
+  }));
+</script>
+
+<%- include('../partials/footer') %>

@@ -15,6 +15,8 @@ import { validateFirstCode } from '../productCodes.js';
 import { PRODUCT_TYPES, PRODUCT_TYPE_LABELS, createLabel, getLabels, labelExists, parseCustomProduct } from '../productLabels.js';
 import { getTransports } from '../transportsList.js';
 import { firstPhone } from '../personFields.js';
+import { statusInfo } from '../einvoice/catalogs.js';
+import { InvoiceError, inTransaction, invoiceLock, orderBilling } from '../einvoice/invoiceStore.js';
 
 const router = Router();
 // defParamCharset utf8: conserva tildes y «ñ» en el nombre de la imagen.
@@ -269,6 +271,13 @@ async function getOrderOr404(id) {
   `).all(id);
   order.subtotal = order.items.reduce((sum, it) => sum + it.line_total, 0);
   return order;
+}
+
+// Bloquea la orden y comprueba que ninguna factura dependa de ella (al guardarla se rehacen sus líneas).
+async function lockUninvoicedOrder(tx, orderId) {
+  await tx.prepare('SELECT id FROM sales_orders WHERE id = ? FOR UPDATE').get(orderId);
+  const lock = await invoiceLock({ orderId }, tx);
+  if (lock) throw new InvoiceError(`El pedido no se puede modificar ni eliminar: ${lock}.`);
 }
 
 async function orderHasProductionPlan(orderId) {
@@ -674,6 +683,8 @@ router.get('/:id/edit', requirePermission('ordenes', 'modificar'), asyncHandler(
   }
   const order = await getOrderOr404(req.params.id);
   if (!order) return res.redirect('/pedidos');
+  const lock = await invoiceLock({ orderId: order.id });
+  if (lock) return res.redirect(`/pedidos/${order.id}?error=${encodeURIComponent(`No se puede editar: el pedido ${lock}.`)}`);
 
   const { items: inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes } = await getInventoryItemsFormData();
   const colorHexByName = await getColorHexMap();
@@ -700,18 +711,25 @@ router.post('/:id', requirePermission('ordenes', 'modificar'), asyncHandler(asyn
   }
 
   // La fecha de pedido no se edita: se conserva la del registro.
-  await db.prepare(`
-    UPDATE sales_orders
-    SET client = ?, client_id = ?, proforma_number = ?, delivery_date = ?, city = ?, branch = ?, seller_id = ?,
-      general_observation = ?, delivery_method = ?, transport_id = ?, transport_name = ?, transport_payment = ?
-    WHERE id = ?
-  `).run(
-    header.client, header.client_id, header.proforma_number, header.delivery_date, header.city, header.branch, header.seller_id,
-    header.general_observation, header.delivery_method, header.transport_id, header.transport_name, header.transport_payment,
-    req.params.id
-  );
-
-  await saveOrderItems(req.params.id, items);
+  try {
+    await inTransaction(async (tx) => {
+      await lockUninvoicedOrder(tx, req.params.id);
+      await tx.prepare(`
+        UPDATE sales_orders
+        SET client = ?, client_id = ?, proforma_number = ?, delivery_date = ?, city = ?, branch = ?, seller_id = ?,
+          general_observation = ?, delivery_method = ?, transport_id = ?, transport_name = ?, transport_payment = ?
+        WHERE id = ?
+      `).run(
+        header.client, header.client_id, header.proforma_number, header.delivery_date, header.city, header.branch, header.seller_id,
+        header.general_observation, header.delivery_method, header.transport_id, header.transport_name, header.transport_payment,
+        req.params.id
+      );
+      await saveOrderItems(req.params.id, items, { executor: tx });
+    });
+  } catch (err) {
+    if (!(err instanceof InvoiceError)) throw err;
+    return res.redirect(`/pedidos/${req.params.id}?error=${encodeURIComponent(err.message)}`);
+  }
   await logActivity(req, `Editó la orden de pedido #${req.params.id} para "${header.client}"`);
   res.redirect(`/pedidos/${req.params.id}`);
 }));
@@ -721,7 +739,15 @@ router.post('/:id/delete', requirePermission('ordenes', 'eliminar'), asyncHandle
     return res.redirect(`/pedidos?error=${encodeURIComponent('No se puede eliminar un pedido que ya tiene procesos de producción definidos')}`);
   }
   const order = await db.prepare('SELECT * FROM sales_orders WHERE id = ?').get(req.params.id);
-  await db.prepare('DELETE FROM sales_orders WHERE id = ?').run(req.params.id);
+  try {
+    await inTransaction(async (tx) => {
+      await lockUninvoicedOrder(tx, req.params.id);
+      await tx.prepare('DELETE FROM sales_orders WHERE id = ?').run(req.params.id);
+    });
+  } catch (err) {
+    if (!(err instanceof InvoiceError)) throw err;
+    return res.redirect(`/pedidos?error=${encodeURIComponent(err.message)}`);
+  }
   await logActivity(req, `Eliminó la orden de pedido #${req.params.id}${order ? ` ("${order.client}")` : ''}`);
   res.redirect('/pedidos');
 }));
@@ -735,7 +761,8 @@ router.get('/:id', requirePermission('ordenes', 'consultar'), asyncHandler(async
   const isProductionLocked = await orderHasProductionPlan(order.id);
   order.items.forEach((it) => { it.characteristicsDetail = buildCharacteristicsDetail(it, colorHexByName); });
   res.render('orders/view', {
-    order, seller, colorHexByName, isProductionLocked,
+    order, seller, colorHexByName, isProductionLocked, statusInfo,
+    billing: hasPermission(req.user, 'facturas', 'consultar') ? await orderBilling(order.id) : null,
     deliveryMethodLabel: deliveryMethodLabel(order.delivery_method),
     transportPaymentLabel: transportPaymentLabel(order.transport_payment)
   });

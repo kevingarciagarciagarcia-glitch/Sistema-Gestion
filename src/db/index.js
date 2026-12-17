@@ -1232,7 +1232,161 @@ async function initSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_journal_lines_account ON journal_entry_lines(account_id);
   `);
+  // Ventas > Factura electronica (SRI, esquema offline). Importes en NUMERIC: nada que vaya al XML
+  // se guarda en coma flotante. Una factura emitida no se borra: se anula.
+  await exec(`
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS sri_environment SMALLINT NOT NULL DEFAULT 1 CHECK (sri_environment IN (1, 2));
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS special_taxpayer_number TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS large_taxpayer_number TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS withholding_agent_number TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS rimpe_type TEXT CHECK (rimpe_type IN ('emprendedor', 'negocio_popular'));
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS provider_ruc TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS einvoice_email_bcc TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS einvoice_receivable_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS einvoice_sales_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS einvoice_iva_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL;
+    -- Codigo de la Tabla 17 del SRI; vacio = la tarifa de Config. Empresa.
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS iva_rate_code TEXT;
 
+    CREATE TABLE IF NOT EXISTS sri_certificates (
+      id SERIAL PRIMARY KEY,
+      p12_encrypted BYTEA NOT NULL,
+      password_encrypted BYTEA NOT NULL,
+      subject TEXT, issuer TEXT, serial TEXT, rucs TEXT,
+      valid_from TEXT NOT NULL, valid_to TEXT NOT NULL,
+      active BOOLEAN NOT NULL DEFAULT false,
+      uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      uploaded_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_sri_certificates_active ON sri_certificates (active) WHERE active;
+
+    -- Establecimiento + punto de emision. Cada ambiente lleva su propio secuencial.
+    CREATE TABLE IF NOT EXISTS emission_points (
+      id SERIAL PRIMARY KEY,
+      establishment TEXT NOT NULL CHECK (establishment ~ '^[0-9]{3}$'),
+      point TEXT NOT NULL CHECK (point ~ '^[0-9]{3}$'),
+      establishment_address TEXT NOT NULL,
+      description TEXT,
+      next_invoice_seq INTEGER NOT NULL DEFAULT 1 CHECK (next_invoice_seq BETWEEN 1 AND 1000000000),
+      next_invoice_seq_test INTEGER NOT NULL DEFAULT 1 CHECK (next_invoice_seq_test BETWEEN 1 AND 1000000000),
+      next_credit_note_seq INTEGER NOT NULL DEFAULT 1,
+      active BOOLEAN NOT NULL DEFAULT true,
+      UNIQUE (establishment, point)
+    );
+
+    CREATE TABLE IF NOT EXISTS invoices (
+      id SERIAL PRIMARY KEY,
+      emission_point_id INTEGER NOT NULL REFERENCES emission_points(id),
+      sequential INTEGER,
+      number TEXT,
+      access_key TEXT UNIQUE CHECK (access_key ~ '^[0-9]{49}$'),
+      numeric_code TEXT,
+      environment SMALLINT CHECK (environment IN (1, 2)),
+      issue_date TEXT NOT NULL CHECK (issue_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+      sales_order_id INTEGER REFERENCES sales_orders(id) ON DELETE SET NULL,
+      dispatch_id INTEGER REFERENCES order_dispatches(id) ON DELETE SET NULL,
+      client_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+      buyer_id_type TEXT NOT NULL CHECK (buyer_id_type IN ('04', '05', '06', '07', '08')),
+      buyer_id TEXT NOT NULL,
+      buyer_name TEXT NOT NULL,
+      buyer_address TEXT,
+      buyer_email TEXT,
+      buyer_phone TEXT,
+      remission_guide TEXT,
+      -- Datos del emisor al emitir: un cambio posterior de la empresa no altera el RIDE.
+      issuer JSONB,
+      subtotal_without_taxes NUMERIC(14,2) NOT NULL DEFAULT 0,
+      total_discount NUMERIC(14,2) NOT NULL DEFAULT 0,
+      total_tax NUMERIC(14,2) NOT NULL DEFAULT 0,
+      total NUMERIC(14,2) NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'borrador' CHECK (status IN
+        ('borrador', 'firmada', 'recibida', 'devuelta', 'en_proceso', 'autorizada', 'no_autorizada', 'anulada')),
+      authorization_number TEXT,
+      authorization_date TEXT,
+      signed_xml TEXT,
+      authorized_xml TEXT,
+      received_at TEXT,
+      next_retry_at TIMESTAMPTZ,
+      retry_count INTEGER NOT NULL DEFAULT 0,
+      -- Mientras dura, un solo proceso conversa con el SRI por esta factura.
+      locked_until TIMESTAMPTZ,
+      accounting_error TEXT,
+      email_pending BOOLEAN NOT NULL DEFAULT false,
+      emailed_at TEXT,
+      voided_at TEXT, void_date TEXT, void_reason TEXT,
+      share_token TEXT NOT NULL UNIQUE,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS'),
+      updated_at TEXT,
+      CHECK (status = 'borrador' OR (sequential IS NOT NULL AND number IS NOT NULL AND access_key IS NOT NULL AND environment IS NOT NULL)),
+      UNIQUE (emission_point_id, environment, sequential)
+    );
+    CREATE INDEX IF NOT EXISTS invoices_status_idx ON invoices (status, next_retry_at);
+    CREATE INDEX IF NOT EXISTS invoices_order_idx ON invoices (sales_order_id);
+    CREATE INDEX IF NOT EXISTS invoices_date_idx ON invoices (issue_date);
+
+    CREATE TABLE IF NOT EXISTS invoice_items (
+      id SERIAL PRIMARY KEY,
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+      line_number INTEGER NOT NULL,
+      sales_order_item_id INTEGER REFERENCES sales_order_items(id) ON DELETE SET NULL,
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      main_code TEXT NOT NULL,
+      aux_code TEXT,
+      description TEXT NOT NULL,
+      quantity NUMERIC(18,6) NOT NULL CHECK (quantity > 0),
+      unit_price NUMERIC(18,6) NOT NULL CHECK (unit_price >= 0),
+      discount_pct NUMERIC(7,4) NOT NULL DEFAULT 0 CHECK (discount_pct BETWEEN 0 AND 100),
+      discount NUMERIC(14,2) NOT NULL DEFAULT 0,
+      subtotal NUMERIC(14,2) NOT NULL,
+      details JSONB NOT NULL DEFAULT '[]',
+      UNIQUE (invoice_id, line_number)
+    );
+    CREATE INDEX IF NOT EXISTS invoice_items_order_item_idx ON invoice_items (sales_order_item_id);
+
+    CREATE TABLE IF NOT EXISTS invoice_item_taxes (
+      id SERIAL PRIMARY KEY,
+      invoice_item_id INTEGER NOT NULL REFERENCES invoice_items(id) ON DELETE CASCADE,
+      tax_code SMALLINT NOT NULL,
+      rate_code TEXT NOT NULL,
+      rate NUMERIC(5,2) NOT NULL,
+      base NUMERIC(14,2) NOT NULL,
+      amount NUMERIC(14,2) NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS invoice_item_taxes_item_idx ON invoice_item_taxes (invoice_item_id);
+
+    CREATE TABLE IF NOT EXISTS invoice_payments (
+      id SERIAL PRIMARY KEY,
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+      method TEXT NOT NULL,
+      amount NUMERIC(14,2) NOT NULL CHECK (amount >= 0),
+      term INTEGER, time_unit TEXT
+    );
+    CREATE INDEX IF NOT EXISTS invoice_payments_invoice_idx ON invoice_payments (invoice_id);
+
+    -- system: lo agrega el sistema al emitir (proveedor, gran contribuyente); no se edita a mano.
+    CREATE TABLE IF NOT EXISTS invoice_additional_info (
+      id SERIAL PRIMARY KEY,
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      value TEXT NOT NULL,
+      system BOOLEAN NOT NULL DEFAULT false
+    );
+    CREATE INDEX IF NOT EXISTS invoice_additional_info_invoice_idx ON invoice_additional_info (invoice_id);
+
+    -- Bitacora de cada intercambio con el SRI y de cada envio al cliente.
+    CREATE TABLE IF NOT EXISTS invoice_events (
+      id SERIAL PRIMARY KEY,
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('firma', 'recepcion', 'autorizacion', 'correo', 'asiento', 'anulacion', 'error')),
+      status TEXT,
+      detail TEXT,
+      messages JSONB,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+    );
+    CREATE INDEX IF NOT EXISTS invoice_events_invoice_idx ON invoice_events (invoice_id);
+  `);
   const FIXED_CATEGORIES = ['Materia Prima', 'Producto Terminado', 'Producto en Producción', 'Suministros Varios'];
   const existingCategoryNames = (await prepare('SELECT name FROM categories').all()).map((c) => c.name);
   for (const name of FIXED_CATEGORIES) {

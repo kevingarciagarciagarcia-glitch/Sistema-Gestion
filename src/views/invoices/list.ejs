@@ -1,0 +1,122 @@
+<%- include('../partials/orders-header', { currentPage: 'invoices' }) %>
+<%
+  const money = (v) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dmy = (d) => d.split('-').reverse().join('/');
+  const filtered = queryString !== '';
+%>
+
+<div class="toolbar">
+  <div>
+    <h1 style="margin: 0;">Factura electrónica</h1>
+    <% if (environment === 1) { %><div style="color: var(--warning); font-weight: 600;">Ambiente de PRUEBAS: lo que emitas no tiene validez tributaria.</div><% } %>
+  </div>
+  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+    <% if (hasPermission('facturas', 'agregar')) { %><a class="btn" href="/pedidos/facturas/new">+ Nueva factura</a><% } %>
+  </div>
+</div>
+
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+
+<form method="get" class="card">
+  <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: end;">
+    <div><label for="q">Buscar</label><input type="search" id="q" name="q" value="<%= filters.q %>" placeholder="Número, cliente, RUC, orden"></div>
+    <div><label for="desde">Desde</label><input type="date" id="desde" name="desde" value="<%= filters.desde %>"></div>
+    <div><label for="hasta">Hasta</label><input type="date" id="hasta" name="hasta" value="<%= filters.hasta %>"></div>
+    <div>
+      <label for="estado">Estado</label>
+      <select id="estado" name="estado">
+        <option value="">Todos</option>
+        <option value="pendientes" <%= filters.estado === 'pendientes' ? 'selected' : '' %>>Pendientes del SRI</option>
+        <option value="por_corregir" <%= filters.estado === 'por_corregir' ? 'selected' : '' %>>Por corregir</option>
+        <% statuses.forEach((s) => { %><option value="<%= s.value %>" <%= filters.estado === s.value ? 'selected' : '' %>><%= s.label %></option><% }) %>
+      </select>
+    </div>
+    <div>
+      <label for="punto">Punto de emisión</label>
+      <select id="punto" name="punto">
+        <option value="">Todos</option>
+        <% points.forEach((p) => { %><option value="<%= p.id %>" <%= filters.punto === p.id ? 'selected' : '' %>><%= p.establishment %>-<%= p.point %></option><% }) %>
+      </select>
+    </div>
+    <div>
+      <label for="ambiente">Ambiente</label>
+      <select id="ambiente" name="ambiente">
+        <option value="">Todos</option>
+        <option value="2" <%= filters.ambiente === '2' ? 'selected' : '' %>>Producción</option>
+        <option value="1" <%= filters.ambiente === '1' ? 'selected' : '' %>>Pruebas</option>
+      </select>
+    </div>
+    <div style="display: flex; gap: 0.5rem;">
+      <button type="submit" class="btn">Filtrar</button>
+      <% if (filtered) { %><a class="btn secondary" href="/pedidos/facturas">Limpiar</a><% } %>
+    </div>
+  </div>
+</form>
+
+<div class="card">
+  <div class="toolbar">
+    <div class="muted">
+      <%= summary.n %> factura<%= summary.n === 1 ? '' : 's' %> · Autorizadas en producción:
+      subtotal <strong>$<%= money(summary.subtotal) %></strong> · IVA <strong>$<%= money(summary.tax) %></strong> · total <strong>$<%= money(summary.total) %></strong>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <a class="btn secondary" href="/pedidos/facturas/exportar?<%= queryString %>">Exportar a Excel</a>
+      <form method="get" action="/pedidos/facturas/xml-mes" style="display: flex; gap: 0.4rem;">
+        <input type="month" name="mes" value="<%= month %>" aria-label="Mes de los XML" style="width: auto;">
+        <button type="submit" class="btn secondary">XML del mes (ZIP)</button>
+      </form>
+    </div>
+  </div>
+
+  <% if (!invoices.length) { %>
+    <p class="empty"><%= filtered ? 'No hay facturas con esos filtros.' : 'Todavía no hay facturas. Puedes crear una desde una orden de pedido con el botón «Facturar».' %></p>
+  <% } else { %>
+    <div style="overflow-x: auto;">
+    <table>
+      <thead><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Identificación</th><th>Orden</th><th>Estado</th><th style="text-align: right;">Total</th><th>Acciones</th></tr></thead>
+      <tbody>
+        <% invoices.forEach((inv) => { const st = statusInfo(inv.status); %>
+          <tr>
+            <td style="white-space: nowrap;"><a href="/pedidos/facturas/<%= inv.id %>"><%= inv.number || `Borrador #${inv.id}` %></a><% if (inv.environment === 1) { %><br><small class="muted">Pruebas</small><% } %></td>
+            <td><%= dmy(inv.issue_date) %></td>
+            <td><%= inv.buyer_name %></td>
+            <td><%= inv.buyer_id %></td>
+            <td><% if (inv.sales_order_id) { %><a href="/pedidos/<%= inv.sales_order_id %>">#<%= inv.sales_order_id %></a><% } else { %>—<% } %></td>
+            <td>
+              <span class="badge" style="color: <%= st.color %>; background: color-mix(in srgb, <%= st.color %> 12%, #fff);"><%= st.label %></span>
+              <% if (inv.accounting_error) { %><br><small style="color: var(--warning);">Asiento pendiente</small><% } %>
+              <% if (inv.emailed_at) { %><br><small class="muted">Enviada por correo</small><% } %>
+            </td>
+            <td style="text-align: right; white-space: nowrap;">$<%= money(inv.total) %></td>
+            <td class="actions-cell" style="white-space: nowrap;">
+              <a class="btn secondary icon-btn" href="/pedidos/facturas/<%= inv.id %>" title="Ver" aria-label="Ver"><%- include('../partials/action-icon', { name: 'ver' }) %></a>
+              <% if (inv.authorization_date) { %>
+                <a class="btn secondary icon-btn" href="/pedidos/facturas/<%= inv.id %>/ride" target="_blank" rel="noopener" title="RIDE (PDF)" aria-label="RIDE (PDF)"><%- include('../partials/action-icon', { name: 'pdf' }) %></a>
+                <a class="btn secondary" href="/pedidos/facturas/<%= inv.id %>/xml" title="Descargar XML autorizado">XML</a>
+              <% } %>
+              <% if (editable.includes(inv.status) && hasPermission('facturas', 'modificar')) { %>
+                <a class="btn secondary icon-btn" href="/pedidos/facturas/<%= inv.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
+              <% } %>
+              <% if (inv.status === 'borrador' && hasPermission('facturas', 'eliminar')) { %>
+                <form class="inline" method="post" action="/pedidos/facturas/<%= inv.id %>/delete" data-confirm="¿Eliminar este borrador? Se borrará la factura de <%= inv.buyer_name %>.">
+                  <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
+                </form>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    </div>
+    <% if (pages > 1) { const link = (n) => `/pedidos/facturas?${queryString ? `${queryString}&` : ''}pagina=${n}`; %>
+      <div style="display: flex; gap: 0.75rem; justify-content: center; align-items: center; margin-top: 1rem;">
+        <% if (page > 1) { %><a class="btn secondary" href="<%= link(page - 1) %>">Anterior</a><% } %>
+        <span class="muted">Página <%= page %> de <%= pages %></span>
+        <% if (page < pages) { %><a class="btn secondary" href="<%= link(page + 1) %>">Siguiente</a><% } %>
+      </div>
+    <% } %>
+  <% } %>
+</div>
+
+<%- include('../partials/footer') %>

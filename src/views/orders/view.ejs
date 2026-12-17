@@ -10,6 +10,7 @@
     <a class="btn secondary" href="/pedidos">Volver</a>
   </div>
 </div>
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
 <% if (isProductionLocked) { %><div class="alert">Este pedido está bloqueado porque ya tiene procesos de producción definidos.</div><% } %>
 
 <div class="card">
@@ -76,6 +77,8 @@
     Subtotal: <strong>$<%= order.subtotal.toFixed(2) %></strong>
   </div>
 </div>
+
+<%- include('../partials/order-billing', { orderId: order.id }) %>
 
 <style>
   .printing-image-thumb { display: inline-block; margin-top: 0.4rem; }

@@ -235,7 +235,15 @@ export async function sourceLinks(executor, entries) {
         : { label: `Registro de producción #${id} (eliminado)`, url: null };
     }
   }
-  for (const id of ids('factura')) out[`factura:${id}`] = { label: `Factura #${id}`, url: null };
+  const invoiceIds = ids('factura');
+  if (invoiceIds.length) {
+    const rows = await executor.prepare('SELECT id, number FROM invoices WHERE id = ANY(?::int[])').all(invoiceIds);
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const id of invoiceIds) {
+      const r = byId.get(id);
+      out[`factura:${id}`] = r ? { label: `Factura ${r.number}`, url: `/pedidos/facturas/${id}` } : { label: `Factura #${id}`, url: null };
+    }
+  }
   return out;
 }
 

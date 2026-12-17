@@ -4,6 +4,8 @@ import { requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { getColorHexMap } from '../colorPalette.js';
+import { statusInfo } from '../einvoice/catalogs.js';
+import { invoiceLock, orderBilling } from '../einvoice/invoiceStore.js';
 import { adjustWarehouseStock, getWarehouseStock, findConversionFactor, reverseLineEffect } from './movements.js';
 
 const router = Router();
@@ -169,7 +171,8 @@ router.get('/:id', requirePermission('logistica', 'consultar'), asyncHandler(asy
 
   res.render('logistics/order', {
     order, dispatches, typeLabels, STATUS_LABELS, query: req.query,
-    dispatchWarehouse,
+    dispatchWarehouse, statusInfo,
+    billing: res.locals.hasPermission('facturas', 'consultar') ? await orderBilling(order.id) : null,
     canSeeMovements: res.locals.hasPermission('movimientos', 'consultar'),
     colorHexByName: await getColorHexMap()
   });
@@ -309,6 +312,13 @@ router.post('/:id/despachos/:dispatchId/delete', requirePermission('logistica', 
 
   const tx = await db.beginTransaction();
   try {
+    // Una factura emitida por este despacho se quedaría sin sustento.
+    await tx.prepare('SELECT id FROM sales_orders WHERE id = ? FOR UPDATE').get(dispatch.order_id);
+    const lock = await invoiceLock({ dispatchId: dispatch.id }, tx);
+    if (lock) {
+      await tx.rollback();
+      return res.redirect(`/logistica/${req.params.id}?error=${encodeURIComponent(`No se puede eliminar: el despacho ${lock}.`)}`);
+    }
     // Al eliminar el despacho se elimina su egreso y el stock vuelve a la bodega.
     if (dispatch.movement_batch_id) {
       const lines = await tx.prepare('SELECT * FROM movements WHERE batch_id = ?').all(dispatch.movement_batch_id);

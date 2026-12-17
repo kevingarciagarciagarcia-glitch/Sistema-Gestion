@@ -35,13 +35,17 @@ export const MODULES = [
     key: 'pedidos',
     label: 'Ventas',
     icon: '🛒',
-    description: 'Proformas, órdenes de pedido de clientes y catálogo de vendedores.',
+    description: 'Proformas, órdenes de pedido, factura electrónica (SRI) y catálogo de vendedores.',
     homeUrl: '/pedidos',
     windows: [
       { key: 'proformas', label: 'Proformas', url: '/pedidos/proformas', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       // Asistente de ventas: pasa a orden de pedido las proformas que el vendedor aprobó.
       { key: 'proformas_pasar_pedido', label: 'Proformas › Pasar aprobadas a orden de pedido', url: '/pedidos/proformas', actions: ['agregar'] },
       { key: 'ordenes', label: 'Órdenes de Pedido', url: '/pedidos', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
+      // Agregar: crear borradores y emitir · Modificar: corregir devueltas, reintentar, enviar por correo · Eliminar: borrar borradores.
+      { key: 'facturas', label: 'Factura electrónica', url: '/pedidos/facturas', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
+      { key: 'facturas_anular', label: 'Factura electrónica › Registrar anulación', url: '/pedidos/facturas', actions: ['modificar'] },
+      { key: 'config_factura_electronica', label: 'Factura electrónica › Configuración (certificado, puntos de emisión, ambiente)', url: '/pedidos/facturas/configuracion', actions: ['consultar', 'modificar'] },
       { key: 'vendedores', label: 'Vendedores', url: '/pedidos/vendedores', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] }
     ]
   },

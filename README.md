@@ -4,7 +4,7 @@ Proyecto personal para practicar programación: una aplicación web modular cons
 
 ## Estado
 
-✅ Funcional — módulos implementados: **Inventario**, **Pedidos**, **Producción**, **Logística**, **Personas** y **Administración**.
+✅ Funcional — módulos implementados: **Inventario**, **Pedidos**, **Producción**, **Logística**, **Personas**, **Contabilidad** y **Administración**.
 
 ## Descripción
 
@@ -50,6 +50,14 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 - **Producto personalizado con impresión**: se puede adjuntar una **imagen de referencia de la impresión** (JPG, PNG, WEBP o GIF, máx. 5 MB). Se ve en la línea, en el detalle de la orden y en la sección Impresión del detalle de planificación de Producción. El tipo de archivo se comprueba por su contenido. Al hacer clic en la imagen se abre una ventana emergente con la vista previa (con botones para abrirla en otra pestaña o descargarla). Si se marca «Guardar este producto en mi inventario», la imagen queda también en la ficha del producto y viaja a las órdenes que lo elijan desde inventario.
 - Vista de **detalle** de cada orden (de solo lectura, con botón para imprimir) además del formulario de edición.
 - **Vendedores**: catálogo simple (nombre) usado por el desplegable de Vendedor en las órdenes; no se puede eliminar un vendedor con órdenes registradas.
+- **Factura electrónica** (`/pedidos/facturas`, esquema offline del SRI de Ecuador):
+  - Se crea desde una orden de pedido, desde un despacho o en blanco. Toma cliente, productos, precios y descuentos, y no deja facturar más de lo pedido. Una orden o despacho con un borrador o una factura de producción ya no se edita ni se borra.
+  - **Guardar y emitir** asigna el número, arma la clave de acceso, firma el XML (XAdES-BES) y lo envía al SRI. Si el SRI no responde, la factura queda en cola y se reintenta sola con la misma clave.
+  - Al autorizarse en **producción** se envían el RIDE (PDF) y el XML por correo al cliente y se crea el asiento contable. En **pruebas** no se envía correo ni se contabiliza, y el RIDE sale marcado «SIN VALOR TRIBUTARIO».
+  - **Anulación**: primero se hace en SRI en Línea (hasta el día 7 del mes siguiente) y luego se registra aquí. El sistema consulta el estado en el SRI, reversa el asiento y libera el saldo de la orden. Las facturas a consumidor final no se anulan.
+  - Listado con filtros, exportación a Excel y descarga de los XML de un mes en ZIP.
+  - **Conf. de facturación** (`/pedidos/facturas/configuracion`): ambiente, certificado `.p12` (se guarda cifrado), puntos de emisión y numeración, datos tributarios y cuentas contables.
+  - Las notas de crédito todavía no están implementadas.
 
 ### Módulo: Producción (`/produccion`)
 
@@ -88,7 +96,7 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 - **Subcuentas propias** debajo de cualquier cuenta: el código se asigna solo (el de la madre más el número siguiente, por ejemplo `1010301` → `101030101`) y la madre pasa a ser de grupo. Las hijas heredan naturaleza y tipo, que se pueden cambiar en las cuentas de contrapartida.
 - Solo las cuentas de **movimiento** recibirán asientos. Una cuenta con movimientos no admite subcuentas ni cambios de naturaleza o tipo, y lo explica en una ventana emergente. El nombre se puede editar siempre; el código, nunca.
 - Las cuentas del catálogo no se borran, se **desactivan** (junto con su rama); las propias se pueden borrar si no tienen subcuentas ni movimientos. Altas, cambios, desactivaciones y borrados quedan en el Log de actividades.
-- **Libro diario** (`/contabilidad/diario`): asientos de partida doble que siempre saben de qué documento vienen (manual, hoja de movimiento, despacho, registro de producción o, más adelante, factura). Formulario con filas dinámicas, buscador de cuenta por código o nombre, tercero opcional por línea y total debe/haber en vivo. Filtros por fechas, estado, origen y cuenta (incluye sus subcuentas); exportación a Excel e impresión.
+- **Libro diario** (`/contabilidad/diario`): asientos de partida doble que siempre saben de qué documento vienen (manual, hoja de movimiento, despacho, registro de producción o factura). Formulario con filas dinámicas, buscador de cuenta por código o nombre, tercero opcional por línea y total debe/haber en vivo. Filtros por fechas, estado, origen y cuenta (incluye sus subcuentas); exportación a Excel e impresión.
   - **Borrador**: se edita y se borra; puede quedar descuadrado.
   - **Contabilizado**: recibe número correlativo y exige debe = haber al centavo, al menos 2 líneas, cuentas de movimiento activas y período abierto. Ya no se edita ni se borra: solo se **reversa**.
   - **Reverso**: asiento nuevo con el debe y el haber invertidos, enlazado al original (que queda «Reversado»). Si el período del original está cerrado, el reverso se fecha el primer día del primer período abierto.
@@ -108,11 +116,13 @@ Futuros módulos (compras, etc.) se agregarán como tarjetas nuevas en la pantal
 - **PostgreSQL** (vía el paquete `pg`) como base de datos — pensado para desplegarse contra un proveedor administrado (Neon, Supabase, Railway, Render, etc.).
 - **`express-session`** para las sesiones de usuario; contraseñas con hash `scrypt` del módulo nativo `node:crypto` (sin dependencias extra de criptografía).
 - **`exceljs`** para generar y leer los archivos `.xlsx` de la carga masiva; **`multer`** para recibir archivos subidos (Excel, imágenes de la empresa y PDF de los diseños).
+- **`node-forge`** para leer el certificado `.p12`, **`@xmldom/xmldom`** para el XML del SRI, **`pdfkit`** para los PDF, **`nodemailer`** para el correo y **`jszip`** para la descarga de XML.
 
 ## Cómo empezar
 
 1. Crea una base de datos PostgreSQL (por ejemplo, un proyecto gratuito en [Neon](https://neon.tech) o [Supabase](https://supabase.com)) y copia su cadena de conexión.
 2. Copia `.env.example` a `.env` y completa `DATABASE_URL` con esa cadena de conexión (y opcionalmente `SESSION_SECRET` y `PORT`).
+   - Para la factura electrónica hace falta `EINVOICE_KEY` (32 bytes en base64; `.env.example` trae el comando que la genera). Guárdala aparte: si se pierde o cambia, hay que volver a subir el certificado. El envío por correo usa las variables `SMTP_*`.
 3. Instala dependencias y arranca:
 
 ```bash
@@ -150,6 +160,16 @@ src/
     accountStore.js      # Lecturas del plan de cuentas en la base (accountUsage cuenta las líneas de asiento)
     journalRules.js      # Reglas del libro diario: importes en centavos, cuadre, estados, reverso, períodos, mayor y balance
     journalStore.js      # Asientos en la base: crear, contabilizar, reversar, postFromSource y enlaces al documento
+  einvoice/              # Factura electrónica del SRI
+    catalogs.js          # Tablas del SRI: tarifas de IVA, formas de pago, identificación y estados
+    accessKey.js, identification.js, totals.js, xmlBuilder.js # Funciones puras: clave de acceso, cédula/RUC, totales y XML
+    signer.js            # Lectura del .p12 y firma XAdES-BES
+    certificateStore.js  # Certificado cifrado en la base (AES-256-GCM)
+    sriClient.js         # Web services de recepción, autorización y consulta
+    invoiceForm.js       # Validación del formulario
+    invoiceStore.js      # Facturas en la base: borrador, emisión, saldo de la orden, asiento y anulación
+    ridePdf.js, delivery.js # RIDE en PDF y envío por correo
+    worker.js            # Cola de reintentos
   production/
     rules.js             # Reglas de producción: receta al 100 %, kg × 1.05, descripción «Rollo», medida del rollo
     settings.js          # Códigos automáticos (prefijo + número) y tipos de saco
@@ -177,6 +197,7 @@ src/
     movements.js                            # Módulo Inventario → Movimientos de stock, incl. traspasos ("/inventario/movimientos")
     colors.js, kardex.js, stock.js, toma-fisica.js # Inventario → Colores, Kardex, Stock y Toma Física
     orders.js                                 # Módulo Pedidos → Órdenes de pedido ("/pedidos")
+    invoices.js                                 # Módulo Pedidos → Factura electrónica y enlace público ("/pedidos/facturas")
     sellers.js                                  # Módulo Pedidos → Vendedores ("/pedidos/vendedores")
     production.js                               # Módulo Producción: planificación, órdenes, Artes de Impresión y Configuración ("/produccion")
     machines.js                                 # Producción › Conf. de Máquinas ("/produccion/maquinas")
@@ -196,7 +217,7 @@ src/
 test/                 # Pruebas unitarias (npm test, con node --test)
 public/
   css/style.css       # Estilos
-.env                  # DATABASE_URL, SESSION_SECRET, PORT (ignorado por git; ver .env.example)
+.env                  # DATABASE_URL, SESSION_SECRET, PORT, EINVOICE_KEY, SMTP_* (ignorado por git; ver .env.example)
 ```
 
 ## Notas

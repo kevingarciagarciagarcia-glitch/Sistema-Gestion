@@ -31,6 +31,12 @@
         <% if (hasPermission('ordenes', 'consultar')) { %>
           <a href="/pedidos" class="<%= currentPage === 'orders' ? 'active' : '' %>">Órdenes de Pedido</a>
         <% } %>
+        <% if (hasPermission('facturas', 'consultar')) { %>
+          <a href="/pedidos/facturas" class="<%= currentPage === 'invoices' ? 'active' : '' %>">Factura electrónica</a>
+        <% } %>
+        <% if (hasPermission('config_factura_electronica', 'consultar')) { %>
+          <a href="/pedidos/facturas/configuracion" class="<%= currentPage === 'invoice-settings' ? 'active' : '' %>">Conf. de facturación</a>
+        <% } %>
         <% if (hasPermission('vendedores', 'consultar')) { %>
           <a href="/pedidos/vendedores" class="<%= currentPage === 'sellers' ? 'active' : '' %>">Vendedores</a>
         <% } %>
@@ -39,3 +45,14 @@
     </aside>
     <div class="content-area">
       <main>
+      <% if (locals.invoiceAlerts) { const ia = locals.invoiceAlerts; %>
+        <% if (ia.pending > 0) { %>
+          <div class="alert error"><%= ia.pending === 1 ? 'Hay 1 factura' : `Hay ${ia.pending} facturas` %> sin respuesta del SRI desde hace más de una hora. <a href="/pedidos/facturas?estado=pendientes">Revisar</a></div>
+        <% } %>
+        <% if (ia.rejected > 0) { %>
+          <div class="alert error"><%= ia.rejected === 1 ? 'Hay 1 factura devuelta o no autorizada' : `Hay ${ia.rejected} facturas devueltas o no autorizadas` %> por el SRI. <a href="/pedidos/facturas?estado=por_corregir">Corregir</a></div>
+        <% } %>
+        <% if (ia.certificateDays !== null && ia.certificateDays <= 30) { %>
+          <div class="alert error"><%= ia.certificateDays < 0 ? 'El certificado de firma electrónica está vencido: no se puede facturar.' : `El certificado de firma electrónica vence en ${ia.certificateDays} día${ia.certificateDays === 1 ? '' : 's'}.` %></div>
+        <% } %>
+      <% } %>

@@ -1,4 +1,4 @@
-// Envío de correos por SMTP (proformas). Se configura con variables de entorno, no en la base:
+// Envío de correos por SMTP (proformas y facturas). Se configura con variables de entorno, no en la base:
 //   SMTP_HOST, SMTP_PORT (587), SMTP_SECURE (true para el puerto 465), SMTP_USER, SMTP_PASS,
 //   SMTP_FROM (remitente, por ejemplo «Ventas <ventas@empresa.com>»; por defecto SMTP_USER).
 // Con Gmail: SMTP_HOST=smtp.gmail.com, SMTP_PORT=465, SMTP_SECURE=true y una «contraseña de aplicación».
@@ -29,9 +29,9 @@ export function parseRecipients(value) {
 }
 export const isEmail = (value) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(String(value || ''));
 
-export async function sendMail({ to, cc, subject, text, html, attachments, replyTo, fromName }) {
+export async function sendMail({ to, cc, bcc, subject, text, html, attachments, replyTo, fromName }) {
   if (!mailConfigured()) throw new Error('El envío de correos no está configurado en el servidor (variables SMTP_*).');
   const address = process.env.SMTP_FROM || process.env.SMTP_USER;
   const from = fromName && !/</.test(address) ? { name: fromName, address } : address;
-  return getTransporter().sendMail({ from, to, cc, subject, text, html, attachments, replyTo });
+  return getTransporter().sendMail({ from, to, cc, bcc, subject, text, html, attachments, replyTo });
 }

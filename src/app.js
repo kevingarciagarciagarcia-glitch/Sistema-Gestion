@@ -5,7 +5,7 @@ import session from 'express-session';
 import createPgSessionStore from 'connect-pg-simple';
 
 import { ready, pool } from './db/index.js';
-import { attachUser, requireAuth } from './auth.js';
+import { attachUser, hasPermission, requireAuth } from './auth.js';
 import db from './db/index.js';
 import { CATALOG_NAMES, CATALOG_PAGES, loadCatalogs } from './catalogs.js';
 import authRouter from './routes/auth.js';
@@ -39,6 +39,10 @@ import shiftSettingsRouter from './routes/shift-settings.js';
 import productionRecordsRouter from './routes/production-records.js';
 import tareSettingsRouter from './routes/tare-settings.js';
 import proformasRouter, { publicProformaRouter } from './routes/proformas.js';
+import invoicesRouter, { publicInvoiceRouter } from './routes/invoices.js';
+import { invoiceAlerts } from './einvoice/invoiceStore.js';
+import { daysLeft } from './einvoice/certificateStore.js';
+import { startWorker } from './einvoice/worker.js';
 import accountsRouter from './routes/accounts.js';
 import journalRouter from './routes/journal.js';
 import accountingReportsRouter from './routes/accounting-reports.js';
@@ -89,6 +93,8 @@ app.get('/api/catalogos', requireAuth, async (req, res, next) => {
 
 // PDF de la proforma que abre el cliente desde WhatsApp o el correo (sin sesión, con enlace secreto).
 app.use('/documentos/proforma', publicProformaRouter);
+// RIDE y XML de la factura electrónica, con el mismo tipo de enlace.
+app.use('/documentos/factura', publicInvoiceRouter);
 app.use('/', authRouter);
 app.use('/', homeRouter);
 app.use('/inventario', requireAuth, dashboardRouter);
@@ -106,8 +112,20 @@ app.use('/administracion/perfiles', requireAuth, adminProfilesRouter);
 app.use('/administracion/usuarios', requireAuth, adminUsersRouter);
 app.use('/administracion/actividad', requireAuth, adminActivityRouter);
 app.use('/administracion/empresa', requireAuth, adminCompanyRouter);
+// Avisos de facturación electrónica en el menú de Ventas: facturas sin respuesta del SRI y certificado por vencer.
+app.use('/pedidos', async (req, res, next) => {
+  if (req.method !== 'GET' || !req.accepts('html') || !hasPermission(req.user, 'facturas', 'consultar')) return next();
+  try {
+    const alerts = await invoiceAlerts();
+    res.locals.invoiceAlerts = { ...alerts, certificateDays: alerts.valid_to ? daysLeft(alerts.valid_to) : null };
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 app.use('/pedidos/vendedores', requireAuth, sellersRouter);
 app.use('/pedidos/proformas', requireAuth, proformasRouter);
+app.use('/pedidos/facturas', requireAuth, invoicesRouter);
 app.use('/pedidos', requireAuth, ordersRouter);
 app.use('/produccion/maquinas', requireAuth, machinesRouter);
 app.use('/produccion/planificar/turnos', requireAuth, planShiftsRouter);
@@ -139,6 +157,7 @@ const PORT = process.env.PORT || 3000;
 
 ready
   .then(() => {
+    startWorker();
     app.listen(PORT, () => {
       console.log(`Sistema escuchando en http://localhost:${PORT}`);
     });

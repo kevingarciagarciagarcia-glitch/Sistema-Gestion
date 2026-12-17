@@ -113,6 +113,13 @@
         <input type="number" id="min_stock" name="min_stock" min="0" step="1" value="<%= product?.min_stock ?? 0 %>">
       </div>
       <div class="field">
+        <label for="iva_rate_code">IVA al facturar</label>
+        <select id="iva_rate_code" name="iva_rate_code">
+          <option value="">Tarifa de la empresa</option>
+          <% ivaRates.forEach((r) => { %><option value="<%= r.code %>" <%= product?.iva_rate_code === r.code ? 'selected' : '' %>><%= r.label %></option><% }) %>
+        </select>
+      </div>
+      <div class="field">
         <label for="description">Descripción</label>
         <input type="text" id="description" name="description" value="<%= product?.description || '' %>">
       </div>

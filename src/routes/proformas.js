@@ -16,6 +16,7 @@ import {
   bundleCount, colorSwatch, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, parseProformaConditions, shareMessage, taxBreakdown, whatsappNumber
 } from '../proformas.js';
 import { buildCharacteristicsDetail, formOptions, getInventoryItemsFormData, parseOrderItems, saveOrderItems } from './orders.js';
+import { invoiceLock } from '../einvoice/invoiceStore.js';
 
 const router = Router();
 const BASE = '/pedidos/proformas';
@@ -524,6 +525,8 @@ async function orderProgress(orderId, executor = db) {
       (SELECT COUNT(*) FROM production_orders po JOIN sales_order_items i ON i.id = po.sales_order_item_id WHERE i.order_id = ?) AS production,
       (SELECT COUNT(*) FROM order_dispatches d WHERE d.order_id = ?) AS dispatches
   `).get(orderId, orderId, orderId);
+  const invoiced = await invoiceLock({ orderId }, executor);
+  if (invoiced) return invoiced;
   if (Number(row.dispatches) > 0) return 'ya tiene despachos registrados';
   if (Number(row.production) > 0) return 'ya tiene órdenes de producción';
   if (Number(row.plans) > 0) return 'ya tiene procesos de producción definidos';
