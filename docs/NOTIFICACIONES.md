@@ -2,7 +2,7 @@
 
 Este documento resume lo trabajado en el proyecto **Notificaciones**, cuyo objetivo es avisar de los procesos y estados de los pedidos. Explica qué se construyó, cómo funciona por dentro, cómo se probó y qué queda pendiente.
 
-> **Estado:** desarrollado en el [PR #2](https://github.com/kevingarciagarciagarcia-glitch/Sistema-Gestion/pull/2) (rama `claude/project-thread-m7kwfj`), todavía sin fusionar en `main`. El PR tiene conflictos con `main` porque `main` avanzó después (proformas, aditivos de Extrusión), así que hay que resolverlos antes de fusionarlo.
+> **Estado:** desarrollado en el [PR #2](https://github.com/kevingarciagarciagarcia-glitch/Sistema-Gestion/pull/2) (rama `claude/project-thread-m7kwfj`), todavía sin fusionar en `main`. El PR tiene conflictos con `main` (ver la sección 6.1), así que hay que resolverlos antes de fusionarlo.
 
 ## 1. Cómo se eligió el trabajo
 
@@ -10,7 +10,7 @@ El 14 de diciembre de 2026 se revisó el repositorio (commits recientes, PR, iss
 
 | Opción | Descripción | Decisión |
 |---|---|---|
-| Correos al cliente por estado | Enviar un correo a los correos del cliente y al *Email Notificación* de la empresa cuando el pedido entra a producción, termina o se despacha. | Pendiente |
+| Correos al cliente por estado | Enviar un correo a los correos del cliente y al *Email Notificación* de la empresa cuando el pedido entra a producción, termina o se despacha. | Descartada a los clientes; solo personal (ver 6.2) |
 | **Avisos e historial en el sistema** | Campana de avisos y línea de tiempo de estados por pedido, sin configurar correo. | **Elegida** |
 | Actualizar el README | Documentar las funciones de los últimos días. | Pendiente |
 
@@ -148,8 +148,31 @@ Al arrancar, el esquema se aplica de nuevo sin problema (se puede repetir). Los 
 - Los cambios hechos fuera de una transacción no registran quién los hizo.
 - Para probar localmente con PostgreSQL sin SSL hay que poner `PGSSL=false` en el `.env`.
 
-## 6. Pendientes
+## 6. Pendientes y decisiones
 
-1. **Resolver los conflictos del PR #2 con `main` y fusionarlo.**
-2. **Avisos por correo:** enviar un correo al cliente (sus correos, separados por comas en Personas) y al *Email Notificación* de Config. Empresa cuando el pedido entra a producción, termina o se despacha. `main` ya tiene `src/mailer.js` con nodemailer y las variables `SMTP_*`, que se pueden reutilizar. Los eventos con `notify = true` de `order_events` son el punto natural para disparar esos correos.
-3. Fuera de este proyecto, pero pendientes en el sistema: procesos de **Troquelado** y **Sliter**, y la **conexión con la balanza** (fase 4).
+Decisiones tomadas el 17 de diciembre de 2026.
+
+### 6.1 Conflictos del PR #2 con `main`
+
+Desde que se creó el PR #2 (sobre el commit `152309d`), `main` avanzó 15 commits: proformas en Ventas, aditivos y materiales de Extrusión, el módulo de **Contabilidad** (plan de cuentas y libro diario), roles de vendedores, búsquedas por varias referencias y otros. Git une solo casi todo, pero hay **3 archivos en conflicto**. En los tres, ambos lados agregaron líneas en el mismo lugar, así que la solución es **conservar las dos partes**:
+
+| Archivo | Qué agregó `main` | Qué agregó el PR #2 | Cómo se resuelve |
+|---|---|---|---|
+| `src/app.js` (imports) | Rutas de proformas y de Contabilidad (`accounts`, `journal`, `accounting-reports`). | Ruta de notificaciones y `requestContextMiddleware`. | Dejar todos los `import`. |
+| `src/app.js` (rutas) | `/contabilidad/plan-cuentas`, `/contabilidad/diario`, `/contabilidad`. | `/notificaciones`. | Dejar todas las rutas. |
+| `src/db/index.js` (imports) | Catálogo de cuentas de la Supercias y `buildChart`. | `currentRequestUser` y `ORDER_EVENTS_SQL`. | Dejar los cuatro `import`. |
+| `src/db/index.js` (`initSchema`) | Tabla `accounts` y siembra del plan de cuentas. | Aplicación del esquema de avisos (`ORDER_EVENTS_SQL`). | Dejar los dos bloques, uno después del otro. |
+| `public/css/style.css` (final del archivo) | Estilos del desplegable de selección múltiple y de otras pantallas nuevas. | Estilos de la campana y del historial. | Dejar los dos bloques. |
+
+No hay cambios que se contradigan: es solo que los dos lados escribieron al final de las mismas listas. Después de resolverlos hay que correr `npm test` y probar de nuevo la campana y el historial con la base local.
+
+### 6.2 Avisos por correo: solo para el personal
+
+**Decisión:** no se avisará a los clientes. Los avisos, también los de correo si se agregan, son solo para el **personal que usa el sistema**.
+
+- Hoy los avisos ya llegan al personal con la campana 🔔, según el permiso **Órdenes de Pedido › Consultar**.
+- Si más adelante se envían por correo, irían a los usuarios del sistema (o al *Email Notificación* de Config. Empresa), nunca a los correos de los clientes registrados en Personas. Se puede reutilizar `src/mailer.js` (nodemailer y variables `SMTP_*`) y disparar el correo desde los eventos con `notify = true` de `order_events`.
+
+### 6.3 Otros pendientes del sistema
+
+**Siguen pendientes**, sin fecha: los procesos de **Troquelado** y **Sliter**, y la **conexión con la balanza** (fase 4). Quedan fuera de este proyecto.
