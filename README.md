@@ -142,6 +142,15 @@ npm run dev
 
 Las tablas y los datos iniciales (categorías fijas, unidades básicas, perfil Administrador y usuario `admin`/`admin123`) se crean automáticamente contra la base indicada en `DATABASE_URL` la primera vez que arranca el servidor. Como se usa la misma base Postgres tanto en desarrollo como en producción, no se necesita Docker ni una instalación local de PostgreSQL.
 
+### Terminal de prueba
+
+```bash
+npm run prueba           # abre http://127.0.0.1:3001 (admin / admin123, o ventas / ventas123)
+npm run prueba:limpiar   # borra la base de prueba y la crea de nuevo
+```
+
+Levanta la aplicación contra un PostgreSQL local con datos de ejemplo. No lee `.env`, así que no toca la base real; el SRI y el correo son simulados y no sale nada hacia afuera. Los datos se guardan en `.prueba/` (ignorada por git). En la misma terminal se pueden escribir comandos: `sri caido`, `sri devuelve`, `sri ok`…, `correos`, `sql SELECT …`, `ayuda` y `salir`.
+
 ## Estructura del proyecto
 
 ```
@@ -219,6 +228,7 @@ src/
     notifications.js                            # Avisos de pedidos: campana y listado ("/notificaciones")
     admin-activity.js, admin-company.js         # Administración → Log de actividades y Config. Empresa
   views/              # Plantillas EJS por módulo (login, home, 403, admin/, inventario, pedidos, producción, logística, personas y contabilidad)
+tools/sandbox/        # Terminal de prueba: PostgreSQL local, SRI y correo simulados, datos de ejemplo
 test/                 # Pruebas unitarias (npm test, con node --test)
 public/
   css/style.css       # Estilos
