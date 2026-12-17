@@ -11,6 +11,10 @@ import { buildInvoiceXml } from './xmlBuilder.js';
 import { signWithCertificate } from './signer.js';
 import { SriUnavailableError, receptionAction } from './sriClient.js';
 import { centsText, computeInvoice } from './totals.js';
+import { notifyInvoice } from '../notifications.js';
+
+// Quien hizo el cambio no recibe su propio aviso; la cola automática no tiene usuario.
+const actorFor = (userId) => (userId ? { id: userId } : null);
 
 const LOCAL = "AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')";
 const NOW = `to_char(now() ${LOCAL}`;
@@ -45,8 +49,12 @@ export async function getInvoice(id, executor = db) {
   if (!/^\d{1,9}$/.test(String(id))) return null;
   const invoice = await executor.prepare(`
     SELECT i.*, ep.establishment, ep.point, ep.establishment_address, ep.description AS point_description,
-      COALESCE(u.full_name, u.username) AS created_by_name
+      COALESCE(u.full_name, u.username) AS created_by_name,
+      -- Vendedor que rige: el elegido en la factura o el de su orden de pedido.
+      COALESCE(i.seller_id, so.seller_id) AS effective_seller_id, sl.name AS seller_name
     FROM invoices i JOIN emission_points ep ON ep.id = i.emission_point_id LEFT JOIN users u ON u.id = i.created_by
+    LEFT JOIN sales_orders so ON so.id = i.sales_order_id
+    LEFT JOIN sellers sl ON sl.id = COALESCE(i.seller_id, so.seller_id)
     WHERE i.id = ?
   `).get(Number(id));
   if (!invoice) return null;
@@ -150,6 +158,7 @@ export async function saveInvoice(tx, form, { id = null, userId = null } = {}) {
   const point = await tx.prepare('SELECT active FROM emission_points WHERE id = ?').get(header.emission_point_id);
   if (!point || (!point.active && !numbered)) throw new InvoiceError('El punto de emisión no existe o está inactivo.');
   if (header.client_id && !(await tx.prepare('SELECT id FROM people WHERE id = ?').get(header.client_id))) header.client_id = null;
+  if (header.seller_id && !(await tx.prepare('SELECT id FROM sellers WHERE id = ?').get(header.seller_id))) header.seller_id = null;
   if (header.sales_order_id) {
     // Con la orden bloqueada nadie la edita ni la elimina mientras se guarda el borrador.
     if (!(await tx.prepare('SELECT id FROM sales_orders WHERE id = ? FOR UPDATE').get(header.sales_order_id))) throw new InvoiceError('La orden de pedido ya no existe.');
@@ -164,11 +173,12 @@ export async function saveInvoice(tx, form, { id = null, userId = null } = {}) {
   const products = idSet(await tx.prepare('SELECT id FROM products WHERE id = ANY(?::int[])').all(items.map((it) => it.product_id).filter(Boolean)));
 
   const values = [header.emission_point_id, header.client_id, header.buyer_id_type, header.buyer_id, header.buyer_name, header.buyer_address,
-    header.buyer_email, header.buyer_phone, header.remission_guide, ...[totals.subtotal, totals.discount, totals.tax, totals.total].map(centsText)];
+    header.buyer_email, header.buyer_phone, header.remission_guide, ...[totals.subtotal, totals.discount, totals.tax, totals.total].map(centsText),
+    header.seller_id || null];
   if (id) {
     await tx.prepare(`
       UPDATE invoices SET emission_point_id = ?, client_id = ?, buyer_id_type = ?, buyer_id = ?, buyer_name = ?, buyer_address = ?, buyer_email = ?,
-        buyer_phone = ?, remission_guide = ?, subtotal_without_taxes = ?, total_discount = ?, total_tax = ?, total = ?, updated_at = ${NOW}
+        buyer_phone = ?, remission_guide = ?, subtotal_without_taxes = ?, total_discount = ?, total_tax = ?, total = ?, seller_id = ?, updated_at = ${NOW}
       WHERE id = ?
     `).run(...values, id);
     for (const table of ['invoice_items', 'invoice_payments', 'invoice_additional_info']) {
@@ -177,8 +187,8 @@ export async function saveInvoice(tx, form, { id = null, userId = null } = {}) {
   } else {
     const row = await tx.prepare(`
       INSERT INTO invoices (emission_point_id, client_id, buyer_id_type, buyer_id, buyer_name, buyer_address, buyer_email, buyer_phone, remission_guide,
-        subtotal_without_taxes, total_discount, total_tax, total, issue_date, sales_order_id, dispatch_id, share_token, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+        subtotal_without_taxes, total_discount, total_tax, total, seller_id, issue_date, sales_order_id, dispatch_id, share_token, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
     `).run(...values, todayInEcuador(), header.sales_order_id, header.dispatch_id, crypto.randomBytes(24).toString('base64url'), userId);
     invoiceId = row.lastInsertRowid;
   }
@@ -388,6 +398,7 @@ async function authorizeInvoice(id, result, userId) {
         next_retry_at = NULL, updated_at = ${NOW} WHERE id = ?
     `).run(number, localDateTime(result.date), buildAuthorizedXml({ ...result, number }, invoice.signed_xml), notify, id);
     await logEvent(tx, id, { kind: 'autorizacion', status: 'AUTORIZADO', messages: result.messages, userId });
+    await notifyInvoice(tx, id, 'factura_autorizada', {}, actorFor(userId));
     const error = await postAccounting(tx, invoice, userId);
     if (error) {
       await tx.prepare('UPDATE invoices SET accounting_error = ? WHERE id = ?').run(error, id);
@@ -435,7 +446,8 @@ async function converse(invoice, { client, userId, maxWaitMs, firstWaitMs }) {
     await logEvent(db, id, { kind: 'recepcion', status: reception.status, messages: reception.messages, userId });
     if (action === 'reintentar') return false;
     if (action === 'corregir') {
-      await set('devuelta', ', next_retry_at = NULL');
+      const { changes } = await set('devuelta', ', next_retry_at = NULL');
+      if (changes) await notifyInvoice(db, id, 'factura_rechazada', { status: 'devuelta' }, actorFor(userId));
       return true;
     }
     await set('recibida', `, received_at = ${NOW}`);
@@ -450,7 +462,8 @@ async function converse(invoice, { client, userId, maxWaitMs, firstWaitMs }) {
     }
     if (DENIED.includes(result.status)) {
       await logEvent(db, id, { kind: 'autorizacion', status: result.status, messages: result.messages, userId });
-      await set('no_autorizada', ', next_retry_at = NULL');
+      const { changes } = await set('no_autorizada', ', next_retry_at = NULL');
+      if (changes) await notifyInvoice(db, id, 'factura_rechazada', { status: 'no_autorizada' }, actorFor(userId));
       return true;
     }
     if (Date.now() - started + wait > maxWaitMs) {
@@ -522,6 +535,7 @@ export async function voidInvoice(id, { date, reason, client, userId, today = to
       UPDATE invoices SET status = 'anulada', voided_at = ${NOW}, void_date = ?, void_reason = ?, accounting_error = NULL, email_pending = false, updated_at = ${NOW} WHERE id = ?
     `).run(date, reason, id);
     await logEvent(tx, id, { kind: 'anulacion', status: 'ANULADA', detail: `${reason} · ${verified ? 'Verificada en el SRI.' : 'No se pudo verificar en el SRI.'}`, userId });
+    await notifyInvoice(tx, id, 'factura_anulada', { reason }, actorFor(userId));
   });
   return { invoice, verified };
 }
@@ -535,6 +549,7 @@ export async function discardInvoice(id, { reason, userId }) {
     `).run(reason, id);
     if (!changes) throw new InvoiceError('Solo se descartan facturas devueltas o no autorizadas.');
     await logEvent(tx, id, { kind: 'anulacion', status: 'DESCARTADA', detail: reason, userId });
+    await notifyInvoice(tx, id, 'factura_anulada', { reason, discarded: true }, actorFor(userId));
   });
 }
 

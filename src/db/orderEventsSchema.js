@@ -78,21 +78,35 @@ export const ORDER_EVENTS_SQL = `
     cur RECORD;
     v_prod TEXT;
     v_disp TEXT;
+    v_data JSONB;
+    c_prod CONSTANT TEXT[] := ARRAY['sin_procesos', 'pendiente', 'planificado', 'en_proceso', 'terminada'];
+    c_disp CONSTANT TEXT[] := ARRAY['pendiente', 'parcial', 'completo'];
   BEGIN
-    SELECT production_stage, dispatch_stage INTO cur FROM sales_orders WHERE id = p_order_id;
+    SELECT production_stage, dispatch_stage, client, seller_id INTO cur FROM sales_orders WHERE id = p_order_id;
     IF NOT FOUND THEN RETURN; END IF;
     v_prod := order_production_stage(p_order_id);
     v_disp := order_dispatch_stage(p_order_id);
     IF cur.production_stage IS NOT DISTINCT FROM v_prod AND cur.dispatch_stage IS NOT DISTINCT FROM v_disp THEN
       RETURN;
     END IF;
+    -- Cada cambio de etapa queda en el historial y avisa (campana) segun notificationsSchema.js.
     IF p_emit AND cur.production_stage IS NOT NULL AND cur.production_stage <> v_prod THEN
       INSERT INTO order_events (order_id, kind, from_status, to_status, notify, user_id, username)
       VALUES (p_order_id, 'produccion', cur.production_stage, v_prod, true, order_event_user_id(), order_event_username());
+      v_data := jsonb_build_object('order_id', p_order_id, 'client', cur.client, 'from', cur.production_stage, 'to', v_prod);
+      PERFORM emit_notification(
+        CASE WHEN array_position(c_prod, v_prod) < array_position(c_prod, cur.production_stage)
+          THEN 'produccion_retroceso' ELSE 'produccion_avance' END,
+        v_data, '/pedidos/' || p_order_id || '#historial', cur.seller_id, p_order_id);
     END IF;
     IF p_emit AND cur.dispatch_stage IS NOT NULL AND cur.dispatch_stage <> v_disp THEN
       INSERT INTO order_events (order_id, kind, from_status, to_status, notify, user_id, username)
       VALUES (p_order_id, 'estado_despacho', cur.dispatch_stage, v_disp, true, order_event_user_id(), order_event_username());
+      v_data := jsonb_build_object('order_id', p_order_id, 'client', cur.client, 'from', cur.dispatch_stage, 'to', v_disp);
+      PERFORM emit_notification(
+        CASE WHEN array_position(c_disp, v_disp) < array_position(c_disp, cur.dispatch_stage)
+          THEN 'despacho_retroceso' ELSE 'despacho_avance' END,
+        v_data, '/pedidos/' || p_order_id || '#historial', cur.seller_id, p_order_id);
     END IF;
     UPDATE sales_orders SET production_stage = v_prod, dispatch_stage = v_disp WHERE id = p_order_id;
   END

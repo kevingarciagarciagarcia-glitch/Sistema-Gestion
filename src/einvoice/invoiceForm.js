@@ -36,7 +36,8 @@ export function parseInvoiceForm(body) {
     buyer_address: text(body.buyer_address) || null,
     buyer_email: text(body.buyer_email) || null,
     buyer_phone: text(body.buyer_phone, 50) || null,
-    remission_guide: text(body.remission_guide, 17) || null
+    remission_guide: text(body.remission_guide, 17) || null,
+    seller_id: positiveInt(body.seller_id)
   };
   if (!header.emission_point_id) return { error: 'Elige el punto de emisión.' };
   if (!BUYER_ID_TYPES.some((t) => t.code === header.buyer_id_type)) return { error: 'Elige el tipo de identificación del cliente.' };

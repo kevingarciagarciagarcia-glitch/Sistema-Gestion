@@ -818,3 +818,11 @@ input.is-locked { background: var(--bg); color: var(--muted); cursor: not-allowe
 .timeline li.highlight .tl-text { font-weight: 600; }
 .timeline li.tone-success .tl-text { color: var(--success); }
 .timeline li.tone-warning .tl-text { color: var(--warning); }
+
+/* Lista de avisos (notifications/list.ejs): filtros por módulo */
+.notif-filters { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 1rem; }
+.notif-chip { padding: 0.3rem 0.7rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.85rem; color: var(--text); text-decoration: none; background: #fff; }
+.notif-chip:hover { border-color: #c7d2fe; background: #eef2ff; }
+.notif-chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.notif-chip-unread { margin-left: auto; }
+.notif-new { display: inline-block; padding: 0 0.4rem; border-radius: 999px; background: var(--primary); color: #fff; font-size: 0.7rem; font-weight: 600; vertical-align: middle; }

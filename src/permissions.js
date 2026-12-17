@@ -122,7 +122,8 @@ export const MODULES = [
       { key: 'perfiles', label: 'Perfiles', url: '/administracion/perfiles', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'usuarios', label: 'Usuarios', url: '/administracion/usuarios', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'actividad', label: 'Log de Actividades', url: '/administracion/actividad', actions: ['consultar'] },
-      { key: 'config_empresa', label: 'Config. Empresa', url: '/administracion/empresa', actions: ['consultar', 'modificar'] }
+      { key: 'config_empresa', label: 'Config. Empresa', url: '/administracion/empresa', actions: ['consultar', 'modificar'] },
+      { key: 'config_notificaciones', label: 'Conf. Notificaciones', url: '/administracion/notificaciones', actions: ['consultar', 'modificar'] }
     ]
   }
 ];

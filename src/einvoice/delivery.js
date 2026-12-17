@@ -2,6 +2,7 @@
 import db from '../db/index.js';
 import { isEmail, mailConfigured, parseRecipients, sendMail } from '../mailer.js';
 import { getInvoice, logEvent } from './invoiceStore.js';
+import { notifyInvoice } from '../notifications.js';
 import { renderRide } from './ridePdf.js';
 
 export const SRI_LOOKUP_URL = 'https://srienlinea.sri.gob.ec/comprobantes-electronicos-internet/publico/validezComprobantes.jsf';
@@ -51,6 +52,7 @@ export async function sendInvoiceMail(invoice, { to, cc = [], bcc = [], subject,
   } catch (err) {
     const error = String(err.message || err).slice(0, 300);
     await logEvent(db, invoice.id, { kind: 'correo', status: 'ERROR', detail: `${recipients}: ${error}`, userId });
+    await notifyInvoice(db, invoice.id, 'factura_correo_fallido', { error }, userId ? { id: userId } : null);
     return { error };
   }
   await logEvent(db, invoice.id, { kind: 'correo', status: 'ENVIADO', detail: recipients, userId });
@@ -73,6 +75,7 @@ export async function deliverInvoice(id, userId = null) {
   if (!mailConfigured()) {
     const error = 'El correo no está configurado en el servidor (variables SMTP_*).';
     await logEvent(db, id, { kind: 'correo', status: 'ERROR', detail: error, userId });
+    await notifyInvoice(db, id, 'factura_correo_fallido', { error }, userId ? { id: userId } : null);
     return { error };
   }
   return sendInvoiceMail(invoice, { to, bcc: customer.length ? bcc : [], userId });

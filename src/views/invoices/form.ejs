@@ -77,7 +77,22 @@
         <label for="remission_guide">Guía de remisión (opcional)</label>
         <input type="text" name="remission_guide" id="remission_guide" maxlength="17" pattern="\d{3}-\d{3}-\d{9}" title="Formato 001-001-000000001" placeholder="001-001-000000001" value="<%= h.remission_guide || '' %>">
       </div>
+      <div class="field">
+        <label for="seller_id">Vendedor</label>
+        <select name="seller_id" id="seller_id">
+          <option value="">Sin vendedor</option>
+          <% sellers.forEach((s) => { %><option value="<%= s.id %>" <%= Number(h.seller_id) === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %>
+        </select>
+      </div>
     </div>
+    <p class="alert error" id="seller-warning" <%= h.seller_id ? 'hidden' : '' %>>⚠️ Coloca el vendedor de esta factura: recibe sus avisos (autorizada, devuelta por el SRI, anulada). Sin vendedor, los avisos van a quien la creó.</p>
+    <script>
+      (function () {
+        var select = document.getElementById('seller_id');
+        var warning = document.getElementById('seller-warning');
+        select.addEventListener('change', function () { warning.hidden = Boolean(select.value); });
+      })();
+    </script>
     <p class="alert error" id="final-warning" hidden></p>
   </div>
 

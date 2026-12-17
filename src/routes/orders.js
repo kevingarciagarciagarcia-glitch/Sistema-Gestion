@@ -5,6 +5,7 @@ import { hasPermission, requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { listOrderEvents, recordOrderCreated } from '../orderEvents.js';
+import { actorOf, emitNotification } from '../notifications.js';
 import { DISPATCH_STAGE_LABELS, PRODUCTION_STAGE_LABELS, STAGE_COLORS } from '../orderStatus.js';
 import { getColorHexMap } from '../colorPalette.js';
 import { orderItemTotalKg } from '../orderKg.js';
@@ -745,7 +746,13 @@ router.post('/:id/delete', requirePermission('ordenes', 'eliminar'), asyncHandle
   try {
     await inTransaction(async (tx) => {
       await lockUninvoicedOrder(tx, req.params.id);
-      await tx.prepare('DELETE FROM sales_orders WHERE id = ?').run(req.params.id);
+      const { changes } = await tx.prepare('DELETE FROM sales_orders WHERE id = ?').run(req.params.id);
+      if (changes && order) {
+        await emitNotification(tx, {
+          type: 'pedido_eliminado', data: { order_id: order.id, client: order.client }, link: '/pedidos',
+          sellerId: order.seller_id, actor: actorOf(req.user)
+        });
+      }
     });
   } catch (err) {
     if (!(err instanceof InvoiceError)) throw err;

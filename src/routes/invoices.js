@@ -192,7 +192,7 @@ async function stateFromOrder(orderId, dispatchId, companyRate) {
   const person = order.client_id ? await db.prepare('SELECT * FROM people WHERE id = ?').get(order.client_id) : null;
   const buyer = person ? personBuyer(person) : { buyer_id_type: '', buyer_id: '', buyer_name: order.client };
   const state = {
-    header: { ...buyer, sales_order_id: order.id, dispatch_id: dispatchId },
+    header: { ...buyer, sales_order_id: order.id, dispatch_id: dispatchId, seller_id: order.seller_id },
     items: items.filter((it) => pending.get(it.id) > 0).slice(0, MAX_ITEMS).map((it) => {
       const size = [it.width, it.length, it.thickness].filter((v) => v !== null && v !== undefined);
       const code = it.sku || it.product_code || `OP${order.id}-${it.item_number}`;
@@ -211,7 +211,7 @@ async function stateFromOrder(orderId, dispatchId, companyRate) {
 }
 
 const stateFromInvoice = (invoice) => ({
-  header: invoice,
+  header: { ...invoice, seller_id: invoice.effective_seller_id },
   items: invoice.items.map((it) => ({ ...it, quantity: decimalText(it.quantity), unit_price: decimalText(it.unit_price), discount_pct: decimalText(it.discount_pct) })),
   payments: invoice.payments.map((p) => ({ ...p, amount: (p.amount / 100).toFixed(2) })),
   info: invoice.info.filter((r) => !r.system)
@@ -242,7 +242,8 @@ async function renderForm(req, res, { state, invoice = null, error = null, statu
     products: await db.prepare('SELECT p.id, p.sku, p.name, p.iva_rate_code, u.name AS unit_name FROM products p LEFT JOIN units u ON u.id = p.unit_id ORDER BY p.name').all(),
     buyerTypes: BUYER_ID_TYPES, paymentMethods: PAYMENT_METHODS, finalConsumer: { ...FINAL_CONSUMER, max: FINAL_CONSUMER_MAX_CENTS },
     maxItems: MAX_ITEMS, maxInfo: MAX_INFO, today: todayInEcuador(), environment: invoice?.environment || company.sri_environment,
-    canIssue: hasPermission(req.user, 'facturas', 'agregar')
+    canIssue: hasPermission(req.user, 'facturas', 'agregar'),
+    sellers: await db.prepare('SELECT id, name FROM sellers ORDER BY name').all()
   });
 }
 

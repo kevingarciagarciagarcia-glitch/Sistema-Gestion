@@ -1,0 +1,169 @@
+<%- include('../partials/admin-header', { currentPage }) %>
+
+<div class="toolbar">
+  <h1 style="margin: 0;">Conf. Notificaciones</h1>
+  <div class="nc-tabs">
+    <a class="nc-tab<%= tab === 'usuario' ? ' active' : '' %>" href="/administracion/notificaciones<%= selected ? `?usuario=${selected.id}` : '' %>">Por usuario</a>
+    <a class="nc-tab<%= tab === 'resumen' ? ' active' : '' %>" href="/administracion/notificaciones?vista=resumen">Quién recibe cada aviso</a>
+  </div>
+</div>
+
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (orphanSellers.length) { %>
+  <div class="alert error">
+    ⚠️ <strong><%= orphanSellers.length === 1 ? 'Este vendedor no tiene' : 'Estos vendedores no tienen' %> usuario enlazado</strong> y no recibirán sus avisos:
+    <%= orphanSellers.map((s) => s.name).join(', ') %>. Enlázalos en <a href="/pedidos/vendedores">Ventas › Vendedores</a>.
+  </div>
+<% } %>
+
+<div class="card">
+  <p class="muted" style="margin-top: 0;">
+    Para cada aviso se elige un alcance: <strong>Ninguno</strong>, <strong>Solo los míos</strong> (los documentos donde el usuario es el vendedor)
+    o <strong>Todos</strong> (los de todos los vendedores). Al inicio, el Administrador recibe todos y cada vendedor recibe los suyos.
+    Nadie recibe aviso de lo que hizo él mismo.
+  </p>
+
+  <% if (tab === 'resumen') { %>
+    <% modules.forEach((m) => { %>
+      <h2 class="nc-module-title"><span><%= m.icon %></span> <%= m.label %><% if (m.note) { %> <small class="muted"><%= m.note %></small><% } %></h2>
+      <div style="overflow-x: auto;">
+        <table class="nc-summary">
+          <thead><tr><th>Aviso</th><th>Todos</th><th>Solo los míos</th></tr></thead>
+          <tbody>
+            <% m.types.forEach((t) => { const s = summary[t.key]; %>
+              <tr>
+                <td><%= t.label %></td>
+                <td><%= t.allowAll ? (s.all.join(', ') || '—') : 'No aplica' %></td>
+                <td><%= s.mine.join(', ') || '—' %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% }) %>
+  <% } else if (!selected) { %>
+    <p class="empty">No hay usuarios activos.</p>
+  <% } else { %>
+    <div class="nc-user-bar">
+      <form method="get" action="/administracion/notificaciones" class="nc-user-pick">
+        <label for="nc-user">Usuario</label>
+        <select id="nc-user" name="usuario" onchange="this.form.submit()">
+          <% users.forEach((u) => { %>
+            <option value="<%= u.id %>" <%= u.id === selected.id ? 'selected' : '' %>><%= u.name %><%= u.seller_name ? ` · vendedor ${u.seller_name}` : '' %><%= u.is_admin ? ' · Administrador' : '' %></option>
+          <% }) %>
+        </select>
+        <noscript><button class="btn secondary" type="submit">Ver</button></noscript>
+      </form>
+      <div class="nc-badges">
+        <% if (selected.is_admin) { %><span class="nc-badge admin">Administrador</span><% } %>
+        <% if (selected.seller_name) { %><span class="nc-badge seller">Vendedor: <%= selected.seller_name %></span><% } else { %><span class="nc-badge none">Sin vendedor enlazado</span><% } %>
+        <% if (selected.profile_name) { %><span class="nc-badge">Perfil: <%= selected.profile_name %></span><% } %>
+      </div>
+      <% if (canEdit && users.length > 1) { %>
+        <form method="post" action="/administracion/notificaciones/<%= selected.id %>/copiar" class="nc-copy"
+          data-confirm="¿Reemplazar los avisos de <%= selected.name %> por los del usuario elegido?">
+          <select name="from" aria-label="Copiar de" required>
+            <option value="">Copiar de…</option>
+            <% users.filter((u) => u.id !== selected.id).forEach((u) => { %><option value="<%= u.id %>"><%= u.name %></option><% }) %>
+          </select>
+          <button class="btn secondary" type="submit">Copiar</button>
+        </form>
+      <% } %>
+    </div>
+
+    <% if (!selected.seller_name) { %>
+      <p class="nc-hint">«Solo los míos» le llega a este usuario solo en las facturas sin vendedor que él creó, porque no está enlazado a un vendedor.</p>
+    <% } %>
+
+    <form method="post" action="/administracion/notificaciones/<%= selected.id %>" id="nc-form">
+      <% modules.forEach((m) => { %>
+        <section class="nc-module" data-module="<%= m.key %>">
+          <header class="nc-module-head">
+            <h2 class="nc-module-title"><span><%= m.icon %></span> <%= m.label %><% if (m.note) { %> <small class="muted"><%= m.note %></small><% } %></h2>
+            <% if (canEdit) { %>
+              <div class="nc-quick" aria-label="Cambiar todo el módulo">
+                <% scopeOptions.forEach((o) => { %><button type="button" class="btn secondary" data-set="<%= o.value %>"><%= o.label %></button><% }) %>
+              </div>
+            <% } %>
+          </header>
+          <% m.types.forEach((t) => { const s = scopes[t.key] || { scope: 'none' }; %>
+            <div class="nc-row<%= blocked.includes(t.key) ? ' blocked' : '' %>">
+              <div class="nc-label">
+                <%= t.label %>
+                <% if (s.custom) { %><span class="nc-tag custom" title="Inicial: <%= scopeOptions.find((o) => o.value === s.defaultScope)?.label %>">personalizado</span><% } %>
+                <% if (blocked.includes(t.key)) { %><span class="nc-warn">⚠️ No tiene permiso para abrir este módulo: el aviso lo llevaría a «Acceso denegado».</span><% } %>
+              </div>
+              <div class="nc-seg" role="radiogroup" aria-label="<%= t.label %>">
+                <% scopeOptions.forEach((o) => { const off = o.value === 'all' && !t.allowAll; %>
+                  <label class="<%= off ? 'off' : '' %>" <%= off ? 'title="Este aviso es solo para el vendedor del pedido."' : '' %>>
+                    <input type="radio" name="scope_<%= t.key %>" value="<%= o.value %>" <%= s.scope === o.value ? 'checked' : '' %> <%= off || !canEdit ? 'disabled' : '' %>>
+                    <span><%= o.label %></span>
+                  </label>
+                <% }) %>
+              </div>
+            </div>
+          <% }) %>
+        </section>
+      <% }) %>
+      <% if (canEdit) { %>
+        <div class="nc-actions"><button class="btn" type="submit">Guardar avisos de <%= selected.name %></button></div>
+      <% } %>
+    </form>
+  <% } %>
+</div>
+
+<style>
+  .nc-tabs { display: flex; gap: 0.35rem; }
+  .nc-tab { padding: 0.4rem 0.8rem; border: 1px solid var(--border); border-radius: 8px; text-decoration: none; color: var(--text); background: #fff; font-size: 0.9rem; }
+  .nc-tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .nc-user-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1rem; margin-bottom: 1rem; }
+  .nc-user-pick label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.2rem; }
+  .nc-user-pick select { min-width: 280px; }
+  .nc-badges { display: flex; flex-wrap: wrap; gap: 0.35rem; padding-bottom: 0.35rem; }
+  .nc-badge { font-size: 0.78rem; padding: 0.15rem 0.55rem; border-radius: 999px; background: #f1f5f9; color: var(--muted); }
+  .nc-badge.admin { background: #ede9fe; color: #6d28d9; }
+  .nc-badge.seller { background: #dcfce7; color: #15803d; }
+  .nc-badge.none { background: #fef3c7; color: #92400e; }
+  .nc-copy { display: flex; gap: 0.4rem; margin-left: auto; }
+  .nc-hint { font-size: 0.85rem; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 0.45rem 0.7rem; }
+  .nc-module { border: 1px solid var(--border); border-radius: 12px; padding: 0.6rem 0.9rem; margin-bottom: 0.9rem; }
+  .nc-module-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.3rem; }
+  .nc-module-title { font-size: 1rem; margin: 0.4rem 0; }
+  .nc-module-title small { font-weight: 400; font-size: 0.8rem; }
+  .nc-quick { display: flex; gap: 0.3rem; }
+  .nc-quick .btn { padding: 0.2rem 0.55rem; font-size: 0.78rem; }
+  .nc-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; padding: 0.45rem 0; border-top: 1px solid var(--border); }
+  .nc-row.blocked { background: #fffbeb; margin: 0 -0.9rem; padding: 0.45rem 0.9rem; }
+  .nc-label { flex: 1 1 280px; font-size: 0.92rem; }
+  .nc-tag { margin-left: 0.35rem; font-size: 0.7rem; padding: 0.05rem 0.45rem; border-radius: 999px; background: #e0e7ff; color: #3730a3; vertical-align: middle; }
+  .nc-warn { display: block; font-size: 0.78rem; color: #b45309; margin-top: 0.15rem; }
+  .nc-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .nc-seg label { margin: 0; cursor: pointer; }
+  .nc-seg label + label { border-left: 1px solid var(--border); }
+  .nc-seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .nc-seg span { display: block; padding: 0.3rem 0.7rem; font-size: 0.82rem; color: var(--muted); background: #fff; }
+  .nc-seg input:checked + span { background: var(--primary); color: #fff; font-weight: 600; }
+  .nc-seg input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .nc-seg label.off { cursor: not-allowed; }
+  .nc-seg label.off span { color: #cbd5e1; text-decoration: line-through; }
+  .nc-actions { position: sticky; bottom: 0; background: var(--card, #fff); padding: 0.6rem 0; border-top: 1px solid var(--border); }
+  .nc-summary { width: 100%; margin-bottom: 0.75rem; }
+  .nc-summary td:first-child { width: 40%; }
+</style>
+<script>
+  // Botones rápidos: ponen el mismo alcance en todos los avisos del módulo («Todos» se salta donde no aplica).
+  document.querySelectorAll('.nc-module').forEach(function (section) {
+    section.querySelectorAll('[data-set]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        section.querySelectorAll('.nc-row').forEach(function (row) {
+          var input = row.querySelector('input[value="' + btn.dataset.set + '"]:not(:disabled)')
+            || (btn.dataset.set === 'all' ? row.querySelector('input[value="mine"]') : null);
+          if (input) input.checked = true;
+        });
+      });
+    });
+  });
+</script>
+
+<%- include('../partials/footer') %>

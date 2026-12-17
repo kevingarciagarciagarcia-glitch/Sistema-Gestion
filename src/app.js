@@ -25,6 +25,7 @@ import adminProfilesRouter from './routes/admin-profiles.js';
 import adminUsersRouter from './routes/admin-users.js';
 import adminActivityRouter from './routes/admin-activity.js';
 import adminCompanyRouter from './routes/admin-company.js';
+import adminNotificationsRouter from './routes/admin-notifications.js';
 import ordersRouter from './routes/orders.js';
 import logisticsRouter from './routes/logistics.js';
 import transportsRouter from './routes/transports.js';
@@ -115,6 +116,7 @@ app.use('/administracion/perfiles', requireAuth, adminProfilesRouter);
 app.use('/administracion/usuarios', requireAuth, adminUsersRouter);
 app.use('/administracion/actividad', requireAuth, adminActivityRouter);
 app.use('/administracion/empresa', requireAuth, adminCompanyRouter);
+app.use('/administracion/notificaciones', requireAuth, adminNotificationsRouter);
 // Avisos de facturación electrónica en el menú de Ventas: facturas sin respuesta del SRI y certificado por vencer.
 app.use('/pedidos', async (req, res, next) => {
   if (req.method !== 'GET' || !req.accepts('html') || !hasPermission(req.user, 'facturas', 'consultar')) return next();

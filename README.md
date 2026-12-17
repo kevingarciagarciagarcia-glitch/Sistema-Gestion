@@ -19,6 +19,7 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
   - **Perfiles**: crear/editar perfiles y, para cada uno, asignar permisos mediante una matriz por módulo (checkboxes de Consultar/Agregar/Modificar/Eliminar por cada ventana, con un "Seleccionar Todo" por módulo y secciones colapsables).
   - **Usuarios**: crear/editar usuarios, asignarles un perfil, activarlos/desactivarlos y cambiar su contraseña.
   - **Log de Actividades**: registro de quién creó, editó o eliminó cada registro.
+  - **Conf. Notificaciones** (`/administracion/notificaciones`): para cada usuario y cada aviso se elige **Ninguno**, **Solo los míos** (los documentos donde es el vendedor) o **Todos**. Se puede copiar la configuración de otro usuario y ver quién recibe cada aviso. Avisa de los vendedores sin usuario enlazado y de los avisos de módulos que el usuario no puede abrir.
   - **Config. Empresa**: datos tributarios y de contacto de la empresa, logo, firma de proforma, garantía, forma de pago y la **bodega de despacho** de la que salen los egresos de Logística.
 - Las pestañas de navegación y las tarjetas de módulos en el inicio se filtran automáticamente según los permisos del usuario conectado (lo que no se tiene acceso, ni se muestra). Un intento de entrar directamente por URL a algo sin permiso muestra una pantalla de "Acceso denegado".
 
@@ -50,7 +51,14 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 - **Producto personalizado con impresión**: se puede adjuntar una **imagen de referencia de la impresión** (JPG, PNG, WEBP o GIF, máx. 5 MB). Se ve en la línea, en el detalle de la orden y en la sección Impresión del detalle de planificación de Producción. El tipo de archivo se comprueba por su contenido. Al hacer clic en la imagen se abre una ventana emergente con la vista previa (con botones para abrirla en otra pestaña o descargarla). Si se marca «Guardar este producto en mi inventario», la imagen queda también en la ficha del producto y viaja a las órdenes que lo elijan desde inventario.
 - Vista de **detalle** de cada orden (de solo lectura, con botón para imprimir) además del formulario de edición.
 - **Estado e historial del pedido**: el detalle muestra la etapa de **producción** (Sin producción, Procesos definidos, Planificado, En producción, Producción terminada) y la de **despacho** (Por despachar, Despacho parcial, Despachado), y un **Historial de estados** con cada proceso de cada ítem que se define, cambia de estado o se quita, cada despacho registrado o eliminado, la fecha y quién lo hizo. Lo registra la base de datos con triggers (`src/db/orderEventsSchema.js`), así que se guarda desde cualquier pantalla (planificar, turnos, registro de producción, reversar, retroceso total, Logística).
-- **Avisos** (🔔 en el menú lateral, `/notificaciones`): quien puede consultar Órdenes de Pedido ve los pedidos nuevos y cada cambio de etapa de producción o despacho, con un contador de avisos nuevos que se actualiza cada minuto. Los cambios que hizo el propio usuario no cuentan como nuevos.
+- **Avisos** (🔔 en el menú lateral, `/notificaciones`): cada usuario recibe solo los avisos que le tocan, separados por módulo:
+  - **Proformas:** el cliente aceptó y firmó, aprobada o sin aprobación, pasada a pedido o reversada y, si se activa, el cliente abrió el enlace.
+  - **Órdenes de pedido:** registrada o eliminada.
+  - **Producción:** avance de etapa o retroceso.
+  - **Despachos al cliente:** parcial, completo o eliminado. Son solo para el vendedor del pedido.
+  - **Facturación:** autorizada, devuelta o no autorizada por el SRI, anulada o descartada, y correo al cliente que falló.
+
+  Por defecto, el vendedor recibe los avisos de sus documentos y el Administrador los de todos. Nadie recibe aviso de lo que hizo él mismo. La campana muestra los no leídos y se actualiza cada minuto. La lista filtra por módulo y por «solo sin leer».
 - **Vendedores**: catálogo simple (nombre) usado por el desplegable de Vendedor en las órdenes; no se puede eliminar un vendedor con órdenes registradas.
 - **Factura electrónica** (`/pedidos/facturas`, esquema offline del SRI de Ecuador):
   - Se crea desde una orden de pedido, desde un despacho o en blanco. Toma cliente, productos, precios y descuentos, y no deja facturar más de lo pedido. Una orden o despacho con un borrador o una factura de producción ya no se edita ni se borra.
@@ -172,7 +180,8 @@ src/
     journalRules.js      # Reglas del libro diario: importes en centavos, cuadre, estados, reverso, períodos, mayor y balance
     journalStore.js      # Asientos en la base: crear, contabilizar, reversar, postFromSource y enlaces al documento
   requestContext.js      # Usuario de la petición en curso, para que los triggers sepan quién hizo el cambio
-  orderEvents.js, orderStatus.js # Historial de estados y avisos de los pedidos: consultas y textos
+  orderEvents.js, orderStatus.js # Historial de estados de los pedidos: consultas y textos
+  notifications.js, notificationTypes.js # Avisos por usuario: emitir, listar, configuración; tipos por módulo y textos
   einvoice/              # Factura electrónica del SRI
     catalogs.js          # Tablas del SRI: tarifas de IVA, formas de pago, identificación y estados
     accessKey.js, identification.js, totals.js, xmlBuilder.js # Funciones puras: clave de acceso, cédula/RUC, totales y XML
@@ -225,8 +234,9 @@ src/
     accounts.js                                 # Módulo Contabilidad → Plan de cuentas ("/contabilidad/plan-cuentas")
     journal.js                                  # Contabilidad → Libro diario y comprobante ("/contabilidad/diario")
     accounting-reports.js                       # Contabilidad → Mayor, Balance de comprobación y Períodos
-    notifications.js                            # Avisos de pedidos: campana y listado ("/notificaciones")
+    notifications.js                            # Avisos: campana y listado ("/notificaciones")
     admin-activity.js, admin-company.js         # Administración → Log de actividades y Config. Empresa
+    admin-notifications.js                      # Administración → Conf. Notificaciones
   views/              # Plantillas EJS por módulo (login, home, 403, admin/, inventario, pedidos, producción, logística, personas y contabilidad)
 tools/sandbox/        # Terminal de prueba: PostgreSQL local, SRI y correo simulados, datos de ejemplo
 test/                 # Pruebas unitarias (npm test, con node --test)

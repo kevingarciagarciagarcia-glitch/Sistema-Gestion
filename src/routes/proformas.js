@@ -7,6 +7,7 @@ import { hasPermission, requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { recordOrderCreated } from '../orderEvents.js';
+import { actorOf, emitNotification } from '../notifications.js';
 import { getColorHexMap } from '../colorPalette.js';
 import { parseOrderDetails, todayInEcuador, deliveryMethodLabel, transportPaymentLabel } from '../orderDetails.js';
 import { isEmail, mailConfigured, parseRecipients, sendMail } from '../mailer.js';
@@ -150,6 +151,18 @@ async function renderForm(res, proforma, company, { defaultSellerId = null } = {
   res.render('orders/form', {
     docType: 'proforma', order: proforma, defaultSellerId, proformaDefaults: proformaDefaults(company), pfTheme: documentTheme(company), ...(await formOptions()),
     inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, colorHexByName
+  });
+}
+
+// Aviso al vendedor de la proforma (y a quien lo configure en Administración › Conf. Notificaciones).
+async function notifyProforma(proforma, type, { req = null, executor = db, link = null, ...extra } = {}) {
+  await emitNotification(executor, {
+    type,
+    data: { proforma_id: proforma.id, code: proforma.code, client: proforma.client, ...extra },
+    link: link || `${BASE}/${proforma.id}`,
+    sellerId: proforma.seller_id,
+    ownerUserId: proforma.created_by,
+    actor: actorOf(req?.user)
   });
 }
 
@@ -396,6 +409,7 @@ router.post('/:id(\\d+)/aprobar', requirePermission('proformas', 'consultar'), a
     WHERE id = ? AND status = ?
   `).run(req.user.id, note, proforma.id, proforma.status);
   if (!result.changes) return back(res, url, 'La proforma cambió mientras la revisabas. Vuelve a intentarlo.');
+  await notifyProforma(proforma, 'pf_aprobada', { req });
   await logActivity(req, `Aprobó la proforma ${proforma.code} de "${proforma.client}"`);
   res.redirect(`${url}?ok=${encodeURIComponent('Proforma aprobada. La asistente de ventas ya puede pasarla a orden de pedido.')}`);
 }));
@@ -406,7 +420,8 @@ router.post('/:id(\\d+)/quitar-aprobacion', requirePermission('proformas', 'cons
   const url = `${BASE}/${proforma.id}`;
   if (proforma.status !== 'aprobada') return back(res, url, 'La proforma no está aprobada.');
   if (!isApprover((await getApprovers()).map((a) => a.id), req.user.id)) return back(res, url, 'Solo los usuarios aprobadores de proformas pueden quitar la aprobación.');
-  await db.prepare("UPDATE proformas SET status = 'aceptada', approved_by = NULL, approved_at = NULL WHERE id = ? AND status = 'aprobada'").run(proforma.id);
+  const removed = await db.prepare("UPDATE proformas SET status = 'aceptada', approved_by = NULL, approved_at = NULL WHERE id = ? AND status = 'aprobada'").run(proforma.id);
+  if (removed.changes) await notifyProforma(proforma, 'pf_aprobacion_quitada', { req });
   await logActivity(req, `Quitó la aprobación de la proforma ${proforma.code}`);
   res.redirect(`${url}?ok=${encodeURIComponent('Se quitó la aprobación. La proforma volvió a «Aceptada por el cliente» y ya se puede editar.')}`);
 }));
@@ -505,8 +520,9 @@ router.post('/:id(\\d+)/convertir', requirePermission('proformas_pasar_pedido', 
     );
     orderId = order.id;
     await saveOrderItems(orderId, proforma.items, { executor: tx });
-    await recordOrderCreated(req, orderId, tx);
+    await recordOrderCreated(req, orderId, tx, { proformaCode: proforma.code });
     await tx.prepare("UPDATE proformas SET status = 'convertida', sales_order_id = ? WHERE id = ?").run(orderId, proforma.id);
+    await notifyProforma(proforma, 'pf_convertida', { req, executor: tx, order_id: orderId, link: `/pedidos/${orderId}` });
     await tx.commit();
   } catch (err) {
     await tx.rollback();
@@ -562,6 +578,7 @@ router.post('/:id(\\d+)/reversar-pedido', requirePermission('proformas_pasar_ped
       await tx.prepare('DELETE FROM sales_orders WHERE id = ?').run(orderId);
     }
     await tx.prepare("UPDATE proformas SET status = 'aprobada', sales_order_id = NULL WHERE id = ?").run(proforma.id);
+    await notifyProforma(proforma, 'pf_reversada', { req, executor: tx, order_id: orderId });
     await tx.commit();
   } catch (err) {
     await tx.rollback();
@@ -595,7 +612,10 @@ publicProformaRouter.get(`/${TOKEN}`, asyncHandler(async (req, res) => {
     SELECT 1 FROM proforma_sends WHERE proforma_id = ? AND channel = 'enlace'
       AND created_at > to_char((now() - interval '1 hour') AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
   `).get(proforma.id);
-  if (!recent) await logSend(proforma.id, 'enlace', 'El cliente abrió el enlace', null);
+  if (!recent) {
+    await logSend(proforma.id, 'enlace', 'El cliente abrió el enlace', null);
+    await notifyProforma(proforma, 'pf_enlace_abierto');
+  }
   const company = await getCompany();
   const logoImage = documentLogo(company);
   const logo = logoImage && ['image/png', 'image/jpeg', 'image/jpg'].includes(String(logoImage.mime).toLowerCase())
@@ -632,5 +652,6 @@ publicProformaRouter.post(`/${TOKEN}/aceptar`, asyncHandler(async (req, res) => 
   `).run(parsed.name, parsed.doc, parsed.signature, String(req.ip || '').slice(0, 60), proforma.id);
   if (!result.changes) return res.redirect(`${page}?error=${encodeURIComponent('La proforma cambió mientras la revisabas. Vuelve a abrir el enlace.')}`);
   await logSend(proforma.id, 'enlace', `El cliente aceptó y firmó la proforma: ${parsed.name}${parsed.doc ? ` (${parsed.doc})` : ''}`, null);
+  await notifyProforma(proforma, 'pf_aceptada_cliente', { signer: parsed.name });
   res.redirect(`${page}?aceptada=1`);
 }));

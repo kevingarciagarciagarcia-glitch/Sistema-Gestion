@@ -4,6 +4,8 @@ import { SUPERCIAS_ACCOUNTS } from '../accounting/superciasCatalog.js';
 import { buildChart } from '../accounting/accountRules.js';
 import { currentRequestUser } from '../requestContext.js';
 import { ORDER_EVENTS_SQL } from './orderEventsSchema.js';
+import { NOTIFICATIONS_CLEANUP_SQL, NOTIFICATIONS_SQL } from './notificationsSchema.js';
+import { NOTIFICATION_TYPES } from '../notificationTypes.js';
 
 const { Pool } = pg;
 
@@ -1402,6 +1404,16 @@ async function initSchema() {
     CREATE INDEX IF NOT EXISTS invoice_events_invoice_idx ON invoice_events (invoice_id);
   `);
   await exec(ORDER_EVENTS_SQL);
+  // Avisos por usuario (campana): tablas, catálogo de tipos y limpieza de los leídos viejos.
+  await exec(NOTIFICATIONS_SQL);
+  for (const t of NOTIFICATION_TYPES) {
+    await prepare(`
+      INSERT INTO notification_types (key, module, for_seller, allow_all) VALUES (?, ?, ?, ?)
+      ON CONFLICT (key) DO UPDATE SET module = EXCLUDED.module, for_seller = EXCLUDED.for_seller, allow_all = EXCLUDED.allow_all
+    `).run(t.key, t.module, t.forSeller, t.allowAll);
+  }
+  await prepare('DELETE FROM notification_types WHERE NOT (key = ANY(?::text[]))').run(NOTIFICATION_TYPES.map((t) => t.key));
+  await exec(NOTIFICATIONS_CLEANUP_SQL);
 
   const FIXED_CATEGORIES = ['Materia Prima', 'Producto Terminado', 'Producto en Producción', 'Suministros Varios'];
   const existingCategoryNames = (await prepare('SELECT name FROM categories').all()).map((c) => c.name);
