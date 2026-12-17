@@ -2,6 +2,8 @@ import pg from 'pg';
 import { hashPassword } from '../password.js';
 import { SUPERCIAS_ACCOUNTS } from '../accounting/superciasCatalog.js';
 import { buildChart } from '../accounting/accountRules.js';
+import { currentRequestUser } from '../requestContext.js';
+import { ORDER_EVENTS_SQL } from './orderEventsSchema.js';
 
 const { Pool } = pg;
 
@@ -49,6 +51,18 @@ async function exec(sql) {
 async function beginTransaction() {
   const client = await pool.connect();
   await client.query('BEGIN');
+  // Quién hace el cambio, para el historial de estados de los pedidos (orderEventsSchema.js).
+  const user = currentRequestUser();
+  if (user?.userId) {
+    try {
+      await client.query("SELECT set_config('app.user_id', $1, true), set_config('app.username', $2, true)",
+        [String(user.userId), user.username || '']);
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      client.release();
+      throw err;
+    }
+  }
   return {
     prepare: (sql) => prepare(sql, client),
     async commit() {
@@ -1387,6 +1401,8 @@ async function initSchema() {
     );
     CREATE INDEX IF NOT EXISTS invoice_events_invoice_idx ON invoice_events (invoice_id);
   `);
+  await exec(ORDER_EVENTS_SQL);
+
   const FIXED_CATEGORIES = ['Materia Prima', 'Producto Terminado', 'Producto en Producción', 'Suministros Varios'];
   const existingCategoryNames = (await prepare('SELECT name FROM categories').all()).map((c) => c.name);
   for (const name of FIXED_CATEGORIES) {

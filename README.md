@@ -49,6 +49,8 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 - Cada orden tiene una tabla de **líneas de producto** con filas dinámicas (botón "+ Agregar línea" y "✕" para quitar una): N°, Tipo (Rollo / Funda / Lámina), Producto, Color, A, L, E, Cantidad, Total Kg, Precio Unitario y Precio Total. El Precio Total de cada línea y el **Subtotal** de la orden se calculan automáticamente (Cantidad × Precio Unitario) y se muestran en vivo mientras se llena el formulario.
 - **Producto personalizado con impresión**: se puede adjuntar una **imagen de referencia de la impresión** (JPG, PNG, WEBP o GIF, máx. 5 MB). Se ve en la línea, en el detalle de la orden y en la sección Impresión del detalle de planificación de Producción. El tipo de archivo se comprueba por su contenido. Al hacer clic en la imagen se abre una ventana emergente con la vista previa (con botones para abrirla en otra pestaña o descargarla). Si se marca «Guardar este producto en mi inventario», la imagen queda también en la ficha del producto y viaja a las órdenes que lo elijan desde inventario.
 - Vista de **detalle** de cada orden (de solo lectura, con botón para imprimir) además del formulario de edición.
+- **Estado e historial del pedido**: el detalle muestra la etapa de **producción** (Sin producción, Procesos definidos, Planificado, En producción, Producción terminada) y la de **despacho** (Por despachar, Despacho parcial, Despachado), y un **Historial de estados** con cada proceso de cada ítem que se define, cambia de estado o se quita, cada despacho registrado o eliminado, la fecha y quién lo hizo. Lo registra la base de datos con triggers (`src/db/orderEventsSchema.js`), así que se guarda desde cualquier pantalla (planificar, turnos, registro de producción, reversar, retroceso total, Logística).
+- **Avisos** (🔔 en el menú lateral, `/notificaciones`): quien puede consultar Órdenes de Pedido ve los pedidos nuevos y cada cambio de etapa de producción o despacho, con un contador de avisos nuevos que se actualiza cada minuto. Los cambios que hizo el propio usuario no cuentan como nuevos.
 - **Vendedores**: catálogo simple (nombre) usado por el desplegable de Vendedor en las órdenes; no se puede eliminar un vendedor con órdenes registradas.
 - **Factura electrónica** (`/pedidos/facturas`, esquema offline del SRI de Ecuador):
   - Se crea desde una orden de pedido, desde un despacho o en blanco. Toma cliente, productos, precios y descuentos, y no deja facturar más de lo pedido. Una orden o despacho con un borrador o una factura de producción ya no se edita ni se borra.
@@ -160,6 +162,8 @@ src/
     accountStore.js      # Lecturas del plan de cuentas en la base (accountUsage cuenta las líneas de asiento)
     journalRules.js      # Reglas del libro diario: importes en centavos, cuadre, estados, reverso, períodos, mayor y balance
     journalStore.js      # Asientos en la base: crear, contabilizar, reversar, postFromSource y enlaces al documento
+  requestContext.js      # Usuario de la petición en curso, para que los triggers sepan quién hizo el cambio
+  orderEvents.js, orderStatus.js # Historial de estados y avisos de los pedidos: consultas y textos
   einvoice/              # Factura electrónica del SRI
     catalogs.js          # Tablas del SRI: tarifas de IVA, formas de pago, identificación y estados
     accessKey.js, identification.js, totals.js, xmlBuilder.js # Funciones puras: clave de acceso, cédula/RUC, totales y XML
@@ -212,6 +216,7 @@ src/
     accounts.js                                 # Módulo Contabilidad → Plan de cuentas ("/contabilidad/plan-cuentas")
     journal.js                                  # Contabilidad → Libro diario y comprobante ("/contabilidad/diario")
     accounting-reports.js                       # Contabilidad → Mayor, Balance de comprobación y Períodos
+    notifications.js                            # Avisos de pedidos: campana y listado ("/notificaciones")
     admin-activity.js, admin-company.js         # Administración → Log de actividades y Config. Empresa
   views/              # Plantillas EJS por módulo (login, home, 403, admin/, inventario, pedidos, producción, logística, personas y contabilidad)
 test/                 # Pruebas unitarias (npm test, con node --test)

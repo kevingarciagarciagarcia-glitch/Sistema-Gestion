@@ -6,6 +6,7 @@ import db from '../db/index.js';
 import { hasPermission, requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
+import { recordOrderCreated } from '../orderEvents.js';
 import { getColorHexMap } from '../colorPalette.js';
 import { parseOrderDetails, todayInEcuador, deliveryMethodLabel, transportPaymentLabel } from '../orderDetails.js';
 import { isEmail, mailConfigured, parseRecipients, sendMail } from '../mailer.js';
@@ -504,6 +505,7 @@ router.post('/:id(\\d+)/convertir', requirePermission('proformas_pasar_pedido', 
     );
     orderId = order.id;
     await saveOrderItems(orderId, proforma.items, { executor: tx });
+    await recordOrderCreated(req, orderId, tx);
     await tx.prepare("UPDATE proformas SET status = 'convertida', sales_order_id = ? WHERE id = ?").run(orderId, proforma.id);
     await tx.commit();
   } catch (err) {

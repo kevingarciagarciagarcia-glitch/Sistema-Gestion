@@ -46,6 +46,8 @@ import { startWorker } from './einvoice/worker.js';
 import accountsRouter from './routes/accounts.js';
 import journalRouter from './routes/journal.js';
 import accountingReportsRouter from './routes/accounting-reports.js';
+import notificationsRouter from './routes/notifications.js';
+import { requestContextMiddleware } from './requestContext.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -72,6 +74,7 @@ app.use((req, res, next) => {
 });
 
 app.use(attachUser);
+app.use(requestContextMiddleware);
 
 // Pantallas que administran un catálogo: al abrirse avisan a las demás pestañas (catalog-sync.js).
 app.use((req, res, next) => {
@@ -147,6 +150,7 @@ app.use('/contabilidad/plan-cuentas', requireAuth, accountsRouter);
 app.use('/contabilidad/diario', requireAuth, journalRouter);
 app.use('/contabilidad', requireAuth, accountingReportsRouter);
 app.get('/contabilidad', requireAuth, (req, res) => res.redirect('/contabilidad/plan-cuentas'));
+app.use('/notificaciones', requireAuth, notificationsRouter);
 
 app.use((err, req, res, next) => {
   console.error(err);

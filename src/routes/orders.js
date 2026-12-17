@@ -4,6 +4,8 @@ import db from '../db/index.js';
 import { hasPermission, requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
+import { listOrderEvents, recordOrderCreated } from '../orderEvents.js';
+import { DISPATCH_STAGE_LABELS, PRODUCTION_STAGE_LABELS, STAGE_COLORS } from '../orderStatus.js';
 import { getColorHexMap } from '../colorPalette.js';
 import { orderItemTotalKg } from '../orderKg.js';
 import {
@@ -477,6 +479,7 @@ router.post('/', requirePermission('ordenes', 'agregar'), asyncHandler(async (re
   );
 
   await saveOrderItems(info.lastInsertRowid, items);
+  await recordOrderCreated(req, info.lastInsertRowid);
   await logActivity(req, `Creó la orden de pedido #${info.lastInsertRowid} para "${header.client}"`);
   res.redirect(`/pedidos/${info.lastInsertRowid}`);
 }));
@@ -763,6 +766,11 @@ router.get('/:id', requirePermission('ordenes', 'consultar'), asyncHandler(async
   res.render('orders/view', {
     order, seller, colorHexByName, isProductionLocked, statusInfo,
     billing: hasPermission(req.user, 'facturas', 'consultar') ? await orderBilling(order.id) : null,
+    events: await listOrderEvents(order.id),
+    stages: {
+      production: { label: PRODUCTION_STAGE_LABELS[order.production_stage] || '—', color: STAGE_COLORS[order.production_stage] || '#94a3b8' },
+      dispatch: { label: DISPATCH_STAGE_LABELS[order.dispatch_stage] || '—', color: STAGE_COLORS[order.dispatch_stage] || '#64748b' }
+    },
     deliveryMethodLabel: deliveryMethodLabel(order.delivery_method),
     transportPaymentLabel: transportPaymentLabel(order.transport_payment)
   });

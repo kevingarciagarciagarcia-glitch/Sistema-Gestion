@@ -1,0 +1,31 @@
+<%- include('../partials/orders-header', { currentPage: 'notifications' }) %>
+
+<div class="toolbar">
+  <h1 style="margin: 0;">Avisos de pedidos</h1>
+  <a class="btn secondary" href="/pedidos">Órdenes de Pedido</a>
+</div>
+
+<div class="card">
+  <p class="muted" style="margin-top: 0;">Cambios de estado de las órdenes de pedido: pedidos nuevos, avance de producción y despachos. El detalle completo está en el historial de cada orden.</p>
+  <% if (items.length === 0) { %>
+    <p class="empty">Todavía no hay avisos.</p>
+  <% } else { %>
+    <ul class="timeline">
+      <% items.forEach(n => { %>
+        <li class="tone-<%= n.tone %><%= n.unread ? ' highlight' : '' %>">
+          <span class="tl-icon"><%= n.icon %></span>
+          <span class="tl-text">
+            <a href="<%= n.url %>">Pedido #<%= n.orderId %><%= n.client ? ' · ' + n.client : '' %></a><br>
+            <%= n.text %>
+          </span>
+          <span class="tl-meta"><%= n.time %><% if (n.by) { %><br><%= n.by %><% } %></span>
+        </li>
+      <% }) %>
+    </ul>
+    <% if (nextBeforeId) { %>
+      <p style="text-align: center; margin-bottom: 0;"><a class="btn secondary" href="/notificaciones?antes=<%= nextBeforeId %>">Ver anteriores</a></p>
+    <% } %>
+  <% } %>
+</div>
+
+<%- include('../partials/footer') %>

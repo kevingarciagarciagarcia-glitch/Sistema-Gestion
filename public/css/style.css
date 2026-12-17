@@ -772,3 +772,49 @@ input.is-locked { background: var(--bg); color: var(--muted); cursor: not-allowe
 .ro-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.4rem; }
 .ro-chip { padding: 0.05rem 0.55rem; border: 1px solid #bfdbfe; border-radius: 999px; background: #fff; color: #1e3a8a; font-size: 0.78rem; font-weight: 700; }
 .ro-chip.is-none { border-color: var(--border); color: var(--muted); font-weight: 600; }
+/* Campana de avisos de pedidos (partials/userbox.ejs, js/notifications.js) */
+.notif { position: relative; }
+.notif-bell {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  background: none; border: 1px solid var(--border); border-radius: 999px;
+  padding: 0.3rem 0.7rem; font: inherit; font-size: 0.85rem; color: var(--muted); cursor: pointer;
+}
+.notif-bell:hover, .notif-bell[aria-expanded="true"] { background: #eef2ff; color: var(--primary); border-color: #c7d2fe; }
+.notif-bell.has-unread { color: var(--text); font-weight: 600; }
+.notif-count {
+  min-width: 1.25rem; padding: 0 0.35rem; border-radius: 999px;
+  background: var(--danger); color: #fff; font-size: 0.72rem; font-weight: 700; line-height: 1.25rem; text-align: center;
+}
+.notif-panel {
+  position: fixed; left: 1rem; bottom: 1rem; z-index: 60;
+  width: min(380px, calc(100vw - 2rem)); max-height: min(70vh, 560px); display: flex; flex-direction: column;
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+}
+.notif-panel[hidden] { display: none; }
+.notif-panel-head { display: flex; justify-content: space-between; align-items: center; padding: 0.7rem 0.9rem; border-bottom: 1px solid var(--border); }
+.notif-panel-head a { font-size: 0.85rem; color: var(--primary); text-decoration: none; }
+.notif-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+.notif-empty { padding: 1rem; color: var(--muted); font-size: 0.9rem; }
+.notif-item a { display: flex; gap: 0.6rem; padding: 0.65rem 0.9rem; color: inherit; text-decoration: none; border-bottom: 1px solid var(--border); }
+.notif-item a:hover { background: #f8fafc; }
+.notif-item.unread a { background: #eff6ff; }
+.notif-item.unread .notif-text { font-weight: 600; }
+.notif-icon { flex: none; width: 1.4rem; text-align: center; }
+.notif-body { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.notif-order { font-size: 0.78rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.notif-text { font-size: 0.9rem; }
+.notif-meta { font-size: 0.75rem; color: var(--muted); }
+.notif-item.tone-success .notif-text { color: var(--success); }
+.notif-item.tone-warning .notif-text { color: var(--warning); }
+
+/* Historial de estados de la orden de pedido */
+.stage-pill { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; color: #fff; font-size: 0.8rem; font-weight: 600; }
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline li { display: flex; gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); }
+.timeline li:last-child { border-bottom: none; }
+.timeline .tl-icon { flex: none; width: 1.5rem; text-align: center; }
+.timeline .tl-text { flex: 1; }
+.timeline .tl-meta { flex: none; font-size: 0.8rem; color: var(--muted); text-align: right; }
+.timeline li.highlight .tl-text { font-weight: 600; }
+.timeline li.tone-success .tl-text { color: var(--success); }
+.timeline li.tone-warning .tl-text { color: var(--warning); }
