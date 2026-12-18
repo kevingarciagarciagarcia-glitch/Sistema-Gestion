@@ -44,6 +44,7 @@ import invoicesRouter, { publicInvoiceRouter } from './routes/invoices.js';
 import { invoiceAlerts } from './einvoice/invoiceStore.js';
 import { daysLeft } from './einvoice/certificateStore.js';
 import { startWorker } from './einvoice/worker.js';
+import { startProformaExpiryCheck } from './proformaExpiry.js';
 import accountsRouter from './routes/accounts.js';
 import journalRouter from './routes/journal.js';
 import accountingReportsRouter from './routes/accounting-reports.js';
@@ -164,6 +165,7 @@ const PORT = process.env.PORT || 3000;
 ready
   .then(() => {
     startWorker();
+    startProformaExpiryCheck();
     app.listen(PORT, () => {
       console.log(`Sistema escuchando en http://localhost:${PORT}`);
     });

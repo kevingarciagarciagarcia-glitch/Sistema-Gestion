@@ -51,6 +51,8 @@ export const NOTIFICATIONS_SQL = `
 
   -- Vendedor de la factura: el elegido en la factura o, si no, el de su orden de pedido.
   ALTER TABLE invoices ADD COLUMN IF NOT EXISTS seller_id INTEGER REFERENCES sellers(id) ON DELETE SET NULL;
+  -- Fecha de validez de la que ya se avisó «Proforma vencida» (proformaExpiry.js).
+  ALTER TABLE proformas ADD COLUMN IF NOT EXISTS expiry_notified_until TEXT;
 
   -- Alcance inicial: Administrador = all (si el tipo lo permite); vendedor = mine; el resto = none.
   CREATE OR REPLACE FUNCTION notification_default_scope(p_user_id INTEGER, p_type TEXT) RETURNS TEXT AS $fn$

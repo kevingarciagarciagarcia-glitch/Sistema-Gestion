@@ -52,7 +52,7 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 - Vista de **detalle** de cada orden (de solo lectura, con botón para imprimir) además del formulario de edición.
 - **Estado e historial del pedido**: el detalle muestra la etapa de **producción** (Sin producción, Procesos definidos, Planificado, En producción, Producción terminada) y la de **despacho** (Por despachar, Despacho parcial, Despachado), y un **Historial de estados** con cada proceso de cada ítem que se define, cambia de estado o se quita, cada despacho registrado o eliminado, la fecha y quién lo hizo. Lo registra la base de datos con triggers (`src/db/orderEventsSchema.js`), así que se guarda desde cualquier pantalla (planificar, turnos, registro de producción, reversar, retroceso total, Logística).
 - **Avisos** (🔔 en el menú lateral, `/notificaciones`): cada usuario recibe solo los avisos que le tocan, separados por módulo:
-  - **Proformas:** el cliente aceptó y firmó, aprobada o sin aprobación, pasada a pedido o reversada y, si se activa, el cliente abrió el enlace.
+  - **Proformas:** el cliente aceptó y firmó, aprobada o sin aprobación, pasada a pedido o reversada, **vencida** sin cerrarse y, si se activa, el cliente abrió el enlace. La revisión de proformas vencidas corre sola cada hora: avisa una vez por proforma en borrador, enviada o aceptada sin aprobar cuya validez pasó (si se amplía la validez y vuelve a vencer, avisa otra vez).
   - **Órdenes de pedido:** registrada o eliminada.
   - **Producción:** avance de etapa o retroceso.
   - **Despachos al cliente:** parcial, completo o eliminado. Son solo para el vendedor del pedido.

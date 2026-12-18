@@ -33,6 +33,7 @@ export const NOTIFICATION_TYPES = [
   { key: 'pf_aprobacion_quitada', module: 'proformas', label: 'Se quitó la aprobación de la proforma', forSeller: true, allowAll: true },
   { key: 'pf_convertida', module: 'proformas', label: 'Proforma pasada a orden de pedido', forSeller: true, allowAll: true },
   { key: 'pf_reversada', module: 'proformas', label: 'Se reversó el paso a orden de pedido', forSeller: true, allowAll: true },
+  { key: 'pf_vencida', module: 'proformas', label: 'La proforma venció sin cerrarse', forSeller: true, allowAll: true },
   { key: 'pf_enlace_abierto', module: 'proformas', label: 'El cliente abrió el enlace de la proforma', forSeller: false, allowAll: true },
   { key: 'pedido_creado', module: 'pedidos', label: 'Orden de pedido registrada', forSeller: true, allowAll: true },
   { key: 'pedido_eliminado', module: 'pedidos', label: 'Orden de pedido eliminada', forSeller: true, allowAll: true },
@@ -102,6 +103,13 @@ export function describeNotification(type, data = {}) {
       return { title: proforma, text: `Se pasó a la orden de pedido #${d.order_id}.`, tone: 'success' };
     case 'pf_reversada':
       return { title: proforma, text: `Se reversó el paso a pedido${d.order_id ? ` (se eliminó la orden #${d.order_id})` : ''}.`, tone: 'warning' };
+    case 'pf_vencida': {
+      const date = String(d.valid_until || '').split('-').reverse().join('/');
+      const text = d.accepted
+        ? `El cliente la aceptó, pero venció el ${date} sin aprobarse. Amplía la validez para poder aprobarla.`
+        : `Venció el ${date} sin respuesta del cliente. Amplía la validez o haz una nueva.`;
+      return { title: proforma, text, tone: 'warning' };
+    }
     case 'pf_enlace_abierto':
       return { title: proforma, text: 'El cliente abrió el enlace de la proforma.', tone: 'info' };
     case 'pedido_creado':

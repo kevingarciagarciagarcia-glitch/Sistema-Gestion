@@ -67,3 +67,13 @@ test('floating window seconds: whole numbers within range', () => {
   [String(TOAST_SECONDS.max + 1), '-1', '2.5', '', 'abc', null, undefined].forEach((v) => assert.equal(parseToastSeconds(v), null, String(v)));
   assert.ok(TOAST_SECONDS.default >= TOAST_SECONDS.min && TOAST_SECONDS.default <= TOAST_SECONDS.max);
 });
+
+test('expired proforma notice: text depends on whether the client accepted', () => {
+  const sent = describeNotification('pf_vencida', { code: 'PF-00007', client: 'ACME', valid_until: '2026-12-17' });
+  assert.equal(sent.title, 'Proforma PF-00007 · ACME');
+  assert.match(sent.text, /Venció el 17\/12\/2026 sin respuesta del cliente/);
+  assert.equal(sent.tone, 'warning');
+  assert.match(describeNotification('pf_vencida', { valid_until: '2026-12-17', accepted: true }).text, /aceptó, pero venció el 17\/12\/2026/);
+  assert.equal(defaultScope('pf_vencida', { isSeller: true }), 'mine');
+  assert.equal(defaultScope('pf_vencida', { isAdmin: true }), 'all');
+});
