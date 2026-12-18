@@ -1,7 +1,7 @@
 <%#
   Íconos ilustrativos de las acciones de fila en las tablas (reemplazan el texto del botón).
   Uso: include('../partials/action-icon', { name: 'editar' }) con la etiqueta de salida sin escapar.
-  Nombres: editar, eliminar, ver, abrir, quitar, despacho. El botón lleva title y aria-label con el texto.
+  Nombres: editar, eliminar, ver, abrir, quitar, despacho, pdf, correo, whatsapp, duplicar. El botón lleva title y aria-label con el texto.
 %>
 <% const size = locals.size || 20; %>
 <% if (name === 'editar') { %>
@@ -44,5 +44,30 @@
   <path d="M15.6 10.4h2.2l1.8 2h-4z" fill="#e0f2fe"/>
   <circle cx="6" cy="17.3" r="2" fill="#334155" stroke="#fff" stroke-width="1"/>
   <circle cx="17.5" cy="17.3" r="2" fill="#334155" stroke="#fff" stroke-width="1"/>
+</svg>
+<% } else if (name === 'pdf') { %>
+<svg class="action-icon" viewBox="0 0 24 24" width="<%= size %>" height="<%= size %>" aria-hidden="true" focusable="false">
+  <path d="M5 2.5h9.5L19 7v14a.5.5 0 0 1-.5.5h-13A.5.5 0 0 1 5 21z" fill="#fff" stroke="#b91c1c" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M14.5 2.5V7H19" fill="#fecaca" stroke="#b91c1c" stroke-width="1.3" stroke-linejoin="round"/>
+  <rect x="2.5" y="11" width="13" height="7" rx="1.4" fill="#dc2626"/>
+  <text x="9" y="16.6" text-anchor="middle" font-family="Arial, sans-serif" font-size="5.4" font-weight="700" fill="#fff">PDF</text>
+</svg>
+<% } else if (name === 'correo') { %>
+<svg class="action-icon" viewBox="0 0 24 24" width="<%= size %>" height="<%= size %>" aria-hidden="true" focusable="false">
+  <rect x="2" y="5" width="20" height="14" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+  <path d="M2.8 6.2l9.2 7 9.2-7" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-linejoin="round"/>
+  <circle cx="19" cy="17" r="4" fill="#2563eb" stroke="#fff" stroke-width="1.2"/>
+  <path d="M17.2 17h3.4M19.3 15.6l1.4 1.4-1.4 1.4" fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+<% } else if (name === 'whatsapp') { %>
+<svg class="action-icon" viewBox="0 0 24 24" width="<%= size %>" height="<%= size %>" aria-hidden="true" focusable="false">
+  <path d="M12 2.5a9.3 9.3 0 0 0-8 14.1L2.7 21.3l4.8-1.3A9.3 9.3 0 1 0 12 2.5z" fill="#22c55e" stroke="#15803d" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M8.6 7.6c.3-.6.6-.6.9-.6h.6c.2 0 .4 0 .6.5l.8 1.9c.1.2.1.4 0 .6l-.5.7c-.1.2-.1.4 0 .5.5.9 1.4 1.8 2.4 2.3.2.1.4.1.5 0l.7-.8c.2-.2.4-.2.6-.1l1.8.9c.2.1.4.2.4.4 0 .5-.2 1.3-.9 1.7-.6.4-1.5.5-2.6.1-2.4-.9-4.5-3-5.3-5.3-.4-1.2-.2-2.1.4-2.8z" fill="#fff"/>
+</svg>
+<% } else if (name === 'duplicar') { %>
+<svg class="action-icon" viewBox="0 0 24 24" width="<%= size %>" height="<%= size %>" aria-hidden="true" focusable="false">
+  <rect x="7.5" y="7.5" width="13" height="13" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.4"/>
+  <path d="M16.5 7.5V5a1.5 1.5 0 0 0-1.5-1.5H5A1.5 1.5 0 0 0 3.5 5v10A1.5 1.5 0 0 0 5 16.5h2.5" fill="none" stroke="#a78bfa" stroke-width="1.4"/>
+  <path d="M14 11v6M11 14h6" stroke="#6d28d9" stroke-width="1.6" stroke-linecap="round"/>
 </svg>
 <% } %>

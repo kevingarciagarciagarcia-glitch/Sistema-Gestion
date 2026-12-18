@@ -16,6 +16,15 @@
   const selects = () => [...document.querySelectorAll('select[data-catalog]')];
   const namesOf = (list) => [...new Set(list.flatMap((s) => s.dataset.catalog.split(',')).map((n) => n.trim()).filter(Boolean))];
 
+  // Listas que no son un <select> (por ejemplo, el buscador de transportes): la página
+  // registra una función que recibe la lista nueva. Se pueden registrar antes de cargar
+  // este archivo con: (window.CatalogSyncWatchers = window.CatalogSyncWatchers || []).push([nombre, fn]).
+  const watchers = {};
+  function watch(name, callback) {
+    (watchers[name] = watchers[name] || []).push(callback);
+  }
+  (window.CatalogSyncWatchers || []).forEach(([name, callback]) => watch(name, callback));
+
   function fill(select, options) {
     const keep = [...select.options].filter((o) => o.value === '' || o.hasAttribute('data-static'));
     const selected = new Set([...select.selectedOptions].map((o) => o.value));
@@ -49,8 +58,9 @@
 
   async function refresh(onlyNames) {
     const list = selects().filter((s) => !onlyNames || namesOf([s]).some((n) => onlyNames.includes(n)));
-    if (!list.length) return;
-    const names = namesOf(list);
+    const watched = Object.keys(watchers).filter((n) => !onlyNames || onlyNames.includes(n));
+    if (!list.length && !watched.length) return;
+    const names = [...new Set([...namesOf(list), ...watched])];
     lastFetch = Date.now();
     try {
       const res = await fetch(`/api/catalogos?c=${encodeURIComponent(names.join(','))}`, {
@@ -62,6 +72,12 @@
         // Un select con varios catálogos (a,b) junta sus listas en ese orden.
         const parts = namesOf([select]).map((n) => data[n]).filter(Boolean);
         if (parts.length) fill(select, parts.flat());
+      });
+      watched.forEach((name) => {
+        if (!data[name]) return;
+        (watchers[name] || []).forEach((callback) => {
+          try { callback(data[name]); } catch (e) { /* un error de la página no detiene el resto */ }
+        });
       });
     } catch (e) { /* sin conexión: se intenta en el próximo aviso */ }
   }
@@ -99,5 +115,5 @@
   const changed = (script?.dataset.changed || '').split(',').filter(Boolean);
   if (changed.length) notify(changed);
 
-  window.CatalogSync = { refresh, notify };
+  window.CatalogSync = { refresh, notify, watch };
 })();

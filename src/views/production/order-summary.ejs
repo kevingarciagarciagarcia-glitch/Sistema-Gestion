@@ -1,0 +1,30 @@
+<%#
+  Resumen de solo lectura de la orden, en tarjetas compactas.
+  groups: [{ title, icon, items: [{ label, value, live?, note? }] }] o { title, icon, funda } para las medidas
+  de la funda (fundaMeasures en src/production/rules.js). live: atributo data-live-* que el asistente llena.
+%>
+<% const roShow = (v) => (v === null || v === undefined || v === '' ? '—' : v); %>
+<div class="ro-summary">
+  <% groups.forEach((group) => { %>
+    <section class="ro-group<%= group.funda ? ' ro-funda' : '' %>">
+      <h4 class="ro-title"><span aria-hidden="true"><%= group.icon || '' %></span><%= group.title %></h4>
+      <% if (group.funda) { const f = group.funda; %>
+        <div class="ro-measure"><%= [f.width, f.length, f.thickness].map(roShow).join(' × ') %><small>A × L × E</small></div>
+        <div class="ro-dims"><span>Ancho <b><%= roShow(f.width) %></b></span><span>Largo <b><%= roShow(f.length) %></b></span><span>Espesor <b><%= roShow(f.thickness) %></b></span></div>
+        <div class="ro-chips">
+          <% if (f.fuelles.length) { f.fuelles.forEach((fu) => { %>
+            <span class="ro-chip" title="<%= fu.name %>"><%= fu.code %> <%= fu.value %></span>
+          <% }) } else { %>
+            <span class="ro-chip is-none">Sin fuelle</span>
+          <% } %>
+        </div>
+      <% } else { %>
+        <dl class="ro-list">
+          <% group.items.forEach((it) => { %>
+            <div class="ro-row"><dt><%= it.label %></dt><dd<% if (it.live) { %> data-live-<%= it.live %><% } %>><%= it.live ? '' : roShow(it.value) %><% if (it.note) { %> <span class="kg-note">(<%= it.note %>)</span><% } %></dd></div>
+          <% }) %>
+        </dl>
+      <% } %>
+    </section>
+  <% }) %>
+</div>

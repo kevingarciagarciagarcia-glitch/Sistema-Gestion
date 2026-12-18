@@ -5,7 +5,17 @@
 <% if (query.error) { %>
   <div class="alert error"><%= query.error %></div>
 <% } %>
+<% if (query.ok) { %>
+  <div class="alert"><%= query.ok %></div>
+<% } %>
 
+<%
+  const userLabel = (u) => (u.full_name ? `${u.full_name} (${u.username})` : u.username);
+  const takenBy = Object.fromEntries(sellers.filter((s) => s.user_id).map((s) => [s.user_id, s.name]));
+  const canLink = hasPermission('vendedores', 'modificar');
+%>
+
+<% if (hasPermission('vendedores', 'agregar')) { %>
 <div class="card">
   <h2>Nuevo vendedor</h2>
   <form method="post" action="/pedidos/vendedores">
@@ -14,10 +24,22 @@
         <label for="name">Nombre</label>
         <input type="text" id="name" name="name" required>
       </div>
+      <div class="field">
+        <label for="user_id">Usuario del sistema</label>
+        <select id="user_id" name="user_id">
+          <option value="">Sin usuario</option>
+          <% users.forEach((u) => { %>
+            <option value="<%= u.id %>" <%= takenBy[u.id] ? 'disabled' : '' %>><%= userLabel(u) %><%= takenBy[u.id] ? ` — ya es ${takenBy[u.id]}` : '' %></option>
+          <% }) %>
+        </select>
+      </div>
     </div>
     <button class="btn" type="submit">Agregar vendedor</button>
   </form>
 </div>
+<% } %>
+
+<p class="muted seller-help">El <strong>usuario del sistema</strong> es la persona que ingresa como ese vendedor: solo ella puede <strong>aprobar</strong> las proformas del vendedor.</p>
 
 <div class="card">
   <% if (sellers.length === 0) { %>
@@ -25,17 +47,44 @@
   <% } else { %>
     <table>
       <thead>
-        <tr><th>Nombre</th><th>Órdenes</th><th></th></tr>
+        <tr><th>Nombre</th><th>Usuario del sistema (aprueba sus proformas)</th><th>Firma en el PDF</th><th>Proformas</th><th>Órdenes</th><th></th></tr>
       </thead>
       <tbody>
         <% sellers.forEach(s => { %>
           <tr>
             <td><%= s.name %></td>
+            <td>
+              <% if (canLink) { %>
+                <form class="inline seller-user-form" method="post" action="/pedidos/vendedores/<%= s.id %>/usuario">
+                  <select name="user_id" aria-label="Usuario del vendedor <%= s.name %>">
+                    <option value="">Sin usuario</option>
+                    <% users.forEach((u) => { const other = takenBy[u.id] && u.id !== s.user_id; %>
+                      <option value="<%= u.id %>" <%= u.id === s.user_id ? 'selected' : '' %> <%= other ? 'disabled' : '' %>><%= userLabel(u) %><%= other ? ` — ya es ${takenBy[u.id]}` : '' %></option>
+                    <% }) %>
+                  </select>
+                </form>
+              <% } else if (s.user_name) { %>
+                <%= s.user_name %>
+              <% } else { %>
+                <span class="muted">Sin usuario</span>
+              <% } %>
+              <% if (!s.user_id) { %><span class="seller-warn" title="Nadie puede aprobar sus proformas hasta vincular un usuario">⚠ No puede aprobar</span><% } %>
+            </td>
+            <td>
+              <a class="seller-sign <%= s.has_signature ? 'has' : '' %>" href="/pedidos/vendedores/<%= s.id %>/firma" title="Firma de presentación de <%= s.name %>">
+                <% if (s.has_signature) { %>
+                  <img src="/pedidos/vendedores/<%= s.id %>/firma/imagen?v=<%= encodeURIComponent(s.signature_updated_at || '') %>" alt="Firma de <%= s.name %>" loading="lazy">
+                <% } else { %>
+                  <span>✍️ Agregar firma</span>
+                <% } %>
+              </a>
+            </td>
+            <td><%= s.proforma_count %></td>
             <td><%= s.order_count %></td>
             <td class="actions-cell">
               <% if (s.order_count > 0) { %>
                 <span class="muted" title="No se puede eliminar: tiene órdenes registradas">En uso</span>
-              <% } else { %>
+              <% } else if (hasPermission('vendedores', 'eliminar')) { %>
                 <form class="inline" method="post" action="/pedidos/vendedores/<%= s.id %>/delete" data-confirm="¿Eliminar este vendedor?">
                   <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
                 </form>
@@ -47,5 +96,21 @@
     </table>
   <% } %>
 </div>
+
+<style>
+  .seller-help { margin: 0 0 0.75rem; font-size: 0.88rem; }
+  .seller-user-form select { width: auto; min-width: 220px; }
+  .seller-sign { display: inline-flex; align-items: center; min-height: 34px; padding: 0.2rem 0.5rem; border: 1px dashed var(--border); border-radius: 8px; text-decoration: none; font-size: 0.82rem; }
+  .seller-sign.has { border-style: solid; background: #fff; }
+  .seller-sign img { max-width: 130px; max-height: 38px; object-fit: contain; }
+  .seller-warn { display: inline-block; margin-left: 0.5rem; font-size: 0.78rem; font-weight: 600; color: #b45309; }
+</style>
+
+<script>
+  // Al cambiar el usuario de un vendedor se guarda en el momento.
+  document.querySelectorAll('.seller-user-form select').forEach((select) => {
+    select.addEventListener('change', () => select.form.submit());
+  });
+</script>
 
 <%- include('../partials/footer') %>

@@ -1,0 +1,63 @@
+<%- include('../partials/accounting-header', { currentPage: 'periodos' }) %>
+<%- include('../partials/accounting-styles') %>
+
+<div class="acc-head">
+  <div>
+    <h1>Períodos contables · <%= year %></h1>
+    <p class="muted">Un período cerrado no recibe asientos nuevos ni reversos: el reverso de un asiento de un mes cerrado se fecha en el primer mes abierto.</p>
+  </div>
+  <div class="acc-head-actions">
+    <a class="btn secondary" href="/contabilidad/periodos?anio=<%= year - 1 %>">← <%= year - 1 %></a>
+    <a class="btn secondary" href="/contabilidad/periodos?anio=<%= year + 1 %>"><%= year + 1 %> →</a>
+  </div>
+</div>
+
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+
+<div class="card" style="padding: 0; overflow-x: auto;">
+  <table class="acc-table">
+    <thead>
+      <tr>
+        <th>Mes</th>
+        <th>Estado</th>
+        <th class="acc-num">Asientos contabilizados</th>
+        <th class="acc-num">Borradores</th>
+        <th>Cerrado por</th>
+        <% if (canManage) { %><th></th><% } %>
+      </tr>
+    </thead>
+    <tbody>
+      <% months.forEach(m => { const from = m.from; const current = today.slice(0, 7) === from.slice(0, 7); %>
+        <tr <%= current ? 'style="background: #eff6ff;"' : '' %>>
+          <td><strong><%= m.name %></strong><% if (current) { %> <span class="muted">(mes actual)</span><% } %></td>
+          <td><span class="acc-status <%= m.status %>"><%= m.status === 'cerrado' ? 'Cerrado' : 'Abierto' %></span></td>
+          <td class="acc-num">
+            <% if (m.posted) { %><a href="/contabilidad/diario?desde=<%= from %>&hasta=<%= m.to %>"><%= m.posted %></a><% } else { %><span class="muted">0</span><% } %>
+          </td>
+          <td class="acc-num"><% if (m.drafts) { %><a class="acc-bad" href="/contabilidad/diario?estado=borrador&desde=<%= from %>&hasta=<%= m.to %>"><%= m.drafts %></a><% } else { %><span class="muted">0</span><% } %></td>
+          <td><%= m.closedBy %><% if (m.closedAt) { %> <span class="muted">· <%= m.closedAt %></span><% } %></td>
+          <% if (canManage) { %>
+            <td style="text-align: right;">
+              <% if (m.status === 'abierto') { %>
+                <form method="post" action="/contabilidad/periodos/cerrar" class="inline"
+                      data-confirm="¿Cerrar <%= m.name %> <%= year %>? Ya no recibirá asientos nuevos ni reversos." data-confirm-tone="question" data-confirm-ok="Sí, cerrar">
+                  <input type="hidden" name="year" value="<%= year %>"><input type="hidden" name="month" value="<%= m.month %>">
+                  <button class="btn secondary" type="submit">🔒 Cerrar</button>
+                </form>
+              <% } else { %>
+                <form method="post" action="/contabilidad/periodos/abrir" class="inline"
+                      data-confirm="¿Reabrir <%= m.name %> <%= year %>? Volverá a recibir asientos." data-confirm-tone="danger" data-confirm-ok="Sí, reabrir">
+                  <input type="hidden" name="year" value="<%= year %>"><input type="hidden" name="month" value="<%= m.month %>">
+                  <button class="btn secondary" type="submit">🔓 Reabrir</button>
+                </form>
+              <% } %>
+            </td>
+          <% } %>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+
+<%- include('../partials/footer') %>

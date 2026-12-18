@@ -1,0 +1,42 @@
+<%# Recuadro «Facturación» de una orden de pedido: facturas emitidas y saldo por facturar. Usa billing, statusInfo y orderId. %>
+<% if (locals.billing) { %>
+<div class="card no-print" id="facturacion">
+  <div class="toolbar" style="margin-bottom: 0.5rem;">
+    <h2 style="margin: 0;">Facturación</h2>
+    <% if (hasPermission('facturas', 'agregar') && billing.pending) { %>
+      <a class="btn" href="/pedidos/facturas/new?order=<%= orderId %>">Facturar</a>
+    <% } else if (!billing.pending) { %>
+      <span class="muted">Facturada por completo</span>
+    <% } %>
+  </div>
+  <% if (billing.invoices.length) { %>
+    <div style="overflow-x: auto;">
+    <table>
+      <thead><tr><th>Factura</th><th>Fecha</th><th>Origen</th><th>Estado</th><th style="text-align: right;">Total</th></tr></thead>
+      <tbody>
+        <% billing.invoices.forEach((inv) => { const st = statusInfo(inv.status); %>
+          <tr>
+            <td><a href="/pedidos/facturas/<%= inv.id %>"><%= inv.number || `Borrador #${inv.id}` %></a><% if (inv.environment === 1) { %> <small class="muted">(pruebas)</small><% } %></td>
+            <td><%= inv.issue_date.split('-').reverse().join('/') %></td>
+            <td><%= inv.dispatch_id ? `Despacho #${inv.dispatch_id}` : 'Orden completa' %></td>
+            <td><span style="color: <%= st.color %>; font-weight: 600;"><%= st.label %></span></td>
+            <td style="text-align: right;">$<%= Number(inv.total).toFixed(2) %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    </div>
+  <% } %>
+  <div style="overflow-x: auto;">
+  <table>
+    <thead><tr><th>N°</th><th>Producto</th><th>Pedido</th><th>Despachado</th><th>Facturado</th><th>Por facturar</th></tr></thead>
+    <tbody>
+      <% billing.balance.forEach((b) => { %>
+        <tr><td><%= b.item_number %></td><td><%= b.product %></td><td><%= b.ordered %></td><td><%= Math.round(b.dispatched * 1e4) / 1e4 %></td><td><%= b.invoiced %></td><td><strong><%= b.pending %></strong></td></tr>
+      <% }) %>
+    </tbody>
+  </table>
+  </div>
+</div>
+<style>@media print { .no-print { display: none !important; } }</style>
+<% } %>

@@ -5,7 +5,7 @@ import session from 'express-session';
 import createPgSessionStore from 'connect-pg-simple';
 
 import { ready, pool } from './db/index.js';
-import { attachUser, requireAuth } from './auth.js';
+import { attachUser, hasPermission, requireAuth } from './auth.js';
 import db from './db/index.js';
 import { CATALOG_NAMES, CATALOG_PAGES, loadCatalogs } from './catalogs.js';
 import authRouter from './routes/auth.js';
@@ -25,6 +25,7 @@ import adminProfilesRouter from './routes/admin-profiles.js';
 import adminUsersRouter from './routes/admin-users.js';
 import adminActivityRouter from './routes/admin-activity.js';
 import adminCompanyRouter from './routes/admin-company.js';
+import adminNotificationsRouter from './routes/admin-notifications.js';
 import ordersRouter from './routes/orders.js';
 import logisticsRouter from './routes/logistics.js';
 import transportsRouter from './routes/transports.js';
@@ -38,6 +39,17 @@ import planShiftsRouter from './routes/plan-shifts.js';
 import shiftSettingsRouter from './routes/shift-settings.js';
 import productionRecordsRouter from './routes/production-records.js';
 import tareSettingsRouter from './routes/tare-settings.js';
+import proformasRouter, { publicProformaRouter } from './routes/proformas.js';
+import invoicesRouter, { publicInvoiceRouter } from './routes/invoices.js';
+import { invoiceAlerts } from './einvoice/invoiceStore.js';
+import { daysLeft } from './einvoice/certificateStore.js';
+import { startWorker } from './einvoice/worker.js';
+import { startProformaExpiryCheck } from './proformaExpiry.js';
+import accountsRouter from './routes/accounts.js';
+import journalRouter from './routes/journal.js';
+import accountingReportsRouter from './routes/accounting-reports.js';
+import notificationsRouter from './routes/notifications.js';
+import { requestContextMiddleware } from './requestContext.js';
 import messagesRouter from './routes/messages.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -65,6 +77,7 @@ app.use((req, res, next) => {
 });
 
 app.use(attachUser);
+app.use(requestContextMiddleware);
 
 // Pantallas que administran un catálogo: al abrirse avisan a las demás pestañas (catalog-sync.js).
 app.use((req, res, next) => {
@@ -84,6 +97,10 @@ app.get('/api/catalogos', requireAuth, async (req, res, next) => {
   }
 });
 
+// PDF de la proforma que abre el cliente desde WhatsApp o el correo (sin sesión, con enlace secreto).
+app.use('/documentos/proforma', publicProformaRouter);
+// RIDE y XML de la factura electrónica, con el mismo tipo de enlace.
+app.use('/documentos/factura', publicInvoiceRouter);
 app.use('/', authRouter);
 app.use('/', homeRouter);
 app.use('/inventario', requireAuth, dashboardRouter);
@@ -101,7 +118,21 @@ app.use('/administracion/perfiles', requireAuth, adminProfilesRouter);
 app.use('/administracion/usuarios', requireAuth, adminUsersRouter);
 app.use('/administracion/actividad', requireAuth, adminActivityRouter);
 app.use('/administracion/empresa', requireAuth, adminCompanyRouter);
+app.use('/administracion/notificaciones', requireAuth, adminNotificationsRouter);
+// Avisos de facturación electrónica en el menú de Ventas: facturas sin respuesta del SRI y certificado por vencer.
+app.use('/pedidos', async (req, res, next) => {
+  if (req.method !== 'GET' || !req.accepts('html') || !hasPermission(req.user, 'facturas', 'consultar')) return next();
+  try {
+    const alerts = await invoiceAlerts();
+    res.locals.invoiceAlerts = { ...alerts, certificateDays: alerts.valid_to ? daysLeft(alerts.valid_to) : null };
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 app.use('/pedidos/vendedores', requireAuth, sellersRouter);
+app.use('/pedidos/proformas', requireAuth, proformasRouter);
+app.use('/pedidos/facturas', requireAuth, invoicesRouter);
 app.use('/pedidos', requireAuth, ordersRouter);
 app.use('/produccion/maquinas', requireAuth, machinesRouter);
 app.use('/produccion/planificar/turnos', requireAuth, planShiftsRouter);
@@ -119,6 +150,11 @@ app.use('/logistica', requireAuth, logisticsRouter);
 app.use('/personas/transportes', requireAuth, transportsRouter);
 app.use('/personas/departamentos', requireAuth, departmentsRouter);
 app.use('/personas', requireAuth, peopleRouter);
+app.use('/contabilidad/plan-cuentas', requireAuth, accountsRouter);
+app.use('/contabilidad/diario', requireAuth, journalRouter);
+app.use('/contabilidad', requireAuth, accountingReportsRouter);
+app.get('/contabilidad', requireAuth, (req, res) => res.redirect('/contabilidad/plan-cuentas'));
+app.use('/notificaciones', requireAuth, notificationsRouter);
 app.use('/mensajes', requireAuth, messagesRouter);
 
 app.use((err, req, res, next) => {
@@ -130,6 +166,8 @@ const PORT = process.env.PORT || 3000;
 
 ready
   .then(() => {
+    startWorker();
+    startProformaExpiryCheck();
     app.listen(PORT, () => {
       console.log(`Sistema escuchando en http://localhost:${PORT}`);
     });

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contabilidad</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <script>
+    (function () {
+      try {
+        var stored = localStorage.getItem('sidebarHidden');
+        var hidden = stored === null ? window.matchMedia('(max-width: 860px)').matches : stored === '1';
+        if (hidden) document.documentElement.classList.add('sidebar-hidden');
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <button type="button" class="sidebar-open-btn" id="sidebarOpenBtn" aria-label="Mostrar menú">☰</button>
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <a class="brand" href="/">📒 Contabilidad</a>
+        <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Ocultar menú">✕</button>
+      </div>
+      <nav class="main-nav">
+        <% if (hasPermission('plan_cuentas', 'consultar')) { %>
+          <a href="/contabilidad/plan-cuentas" class="<%= currentPage === 'plan_cuentas' ? 'active' : '' %>">Plan de cuentas</a>
+        <% } %>
+        <% if (hasPermission('libro_diario', 'consultar')) { %>
+          <a href="/contabilidad/diario" class="<%= currentPage === 'libro_diario' ? 'active' : '' %>">Libro diario</a>
+        <% } %>
+        <% if (hasPermission('mayor', 'consultar')) { %>
+          <a href="/contabilidad/mayor" class="<%= currentPage === 'mayor' ? 'active' : '' %>">Mayor por cuenta</a>
+        <% } %>
+        <% if (hasPermission('balance_comprobacion', 'consultar')) { %>
+          <a href="/contabilidad/balance" class="<%= currentPage === 'balance' ? 'active' : '' %>">Balance de comprobación</a>
+        <% } %>
+        <% if (hasPermission('periodos_contables', 'consultar')) { %>
+          <a href="/contabilidad/periodos" class="<%= currentPage === 'periodos' ? 'active' : '' %>">Períodos</a>
+        <% } %>
+      </nav>
+      <%- include('userbox') %>
+    </aside>
+    <div class="content-area">
+      <main>

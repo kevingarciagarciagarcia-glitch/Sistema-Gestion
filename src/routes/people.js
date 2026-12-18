@@ -9,7 +9,9 @@ import {
   CLIENT_CATEGORIES,
   MAX_BRANCHES,
   MAX_EMAILS,
+  MAX_PHONES,
   splitEmails,
+  splitPhones,
   PERSON_TYPE_LABELS,
   WEEKDAYS,
   parsePersonForm
@@ -33,15 +35,26 @@ async function getRolesByPerson(personId) {
   return rows.map((r) => r.role);
 }
 
+// Un usuario vendedor (enlazado a un vendedor y sin el perfil de administrador) solo
+// crea clientes: no ve ni cambia los otros roles. Devuelve su vendedor o null.
+async function rolesLockedSeller(user) {
+  if (!user || user.profile?.is_fixed) return null;
+  return db.prepare('SELECT id, name FROM sellers WHERE user_id = ?').get(user.id) || null;
+}
+
 async function getSellers() {
   return db.prepare('SELECT id, name FROM sellers ORDER BY name').all();
 }
 
 // Datos comunes que necesita el formulario (nuevo, edición o reintento tras un error).
 async function renderForm(res, { person, roles, branches = [], positions = [], modal = false, formError = null, status = 200 }) {
+  const lockedSeller = await rolesLockedSeller(res.req.user);
+  // Al crear, el cliente del vendedor queda asignado a él (se puede cambiar).
+  if (lockedSeller && !person?.id && !person?.seller_id) person = { ...(person || {}), seller_id: lockedSeller.id };
   res.status(status).render('people/form', {
     person,
     roles,
+    rolesLocked: Boolean(lockedSeller),
     branches,
     positions,
     catalog: await getCatalog(db),
@@ -56,6 +69,7 @@ async function renderForm(res, { person, roles, branches = [], positions = [], m
     WEEKDAYS,
     MAX_BRANCHES,
     MAX_EMAILS,
+    MAX_PHONES,
     sellers: await getSellers()
   });
 }
@@ -66,7 +80,7 @@ function personFromBody(body, id = null) {
   return {
     id,
     type: body.type, ruc: body.ruc, cedula: body.cedula, passport: body.passport,
-    name: body.name, commercial_name: body.commercial_name, phone: body.phone, email: splitEmails(body.emails ?? body.email).join(', '),
+    name: body.name, commercial_name: body.commercial_name, phone: splitPhones(body.phones ?? body.phone).join(', '), email: splitEmails(body.emails ?? body.email).join(', '),
     province: body.province, city: body.city, address: body.address,
     payment_days: body.payment_days, credit_amount: body.credit_amount,
     client_category: body.client_category, seller_id: Number(body.seller_id) || null,
@@ -140,8 +154,8 @@ async function insertPerson(executor, general) {
   return info.lastInsertRowid;
 }
 
-async function parseRequest(body) {
-  const roles = selectedRoles(body);
+async function parseRequest(body, forcedRoles = null) {
+  const roles = forcedRoles || selectedRoles(body);
   const sellerIds = (await getSellers()).map((s) => s.id);
   const parsed = parsePersonForm(body, { isClient: roles.includes('cliente'), sellerIds });
   if (parsed.error) return { ...parsed, roles, positionIds: [] };
@@ -243,9 +257,10 @@ router.post('/carga-masiva', requirePermission('personas', 'agregar'), (req, res
 
 router.get('/new', requirePermission('personas', 'agregar'), asyncHandler(async (req, res) => {
   const modal = req.query.modal === '1';
+  const locked = await rolesLockedSeller(req.user);
   await renderForm(res, {
     person: null,
-    roles: modal ? ['cliente'] : [],
+    roles: modal || locked ? ['cliente'] : [],
     modal,
     formError: req.query.error || null
   });
@@ -253,10 +268,12 @@ router.get('/new', requirePermission('personas', 'agregar'), asyncHandler(async 
 
 router.post('/', requirePermission('personas', 'agregar'), asyncHandler(async (req, res) => {
   const modal = req.body.modal === '1';
-  const { general, client, branches, roles, positionIds, error } = await parseRequest(req.body);
+  // El usuario vendedor solo puede crear clientes, aunque envíe otros roles.
+  const forcedRoles = (await rolesLockedSeller(req.user)) ? ['cliente'] : null;
+  const { general, client, branches, roles, positionIds, error } = await parseRequest(req.body, forcedRoles);
   if (error) {
     return renderForm(res, {
-      person: personFromBody(req.body), roles: selectedRoles(req.body), branches: branchesFromBody(req.body),
+      person: personFromBody(req.body), roles: forcedRoles || selectedRoles(req.body), branches: branchesFromBody(req.body),
       positions: parsePositionIds(req.body.job_positions), modal, formError: error, status: 400
     });
   }
@@ -302,10 +319,12 @@ router.post('/:id', requirePermission('personas', 'modificar'), asyncHandler(asy
   const existing = await db.prepare('SELECT id FROM people WHERE id = ?').get(req.params.id);
   if (!existing) return res.redirect('/personas');
 
-  const { general, client, branches, roles, positionIds, error } = await parseRequest(req.body);
+  // El usuario vendedor no cambia los roles: se conservan los que ya tenía la persona.
+  const forcedRoles = (await rolesLockedSeller(req.user)) ? await getRolesByPerson(existing.id) : null;
+  const { general, client, branches, roles, positionIds, error } = await parseRequest(req.body, forcedRoles);
   if (error) {
     return renderForm(res, {
-      person: personFromBody(req.body, existing.id), roles: selectedRoles(req.body), branches: branchesFromBody(req.body),
+      person: personFromBody(req.body, existing.id), roles: forcedRoles || selectedRoles(req.body), branches: branchesFromBody(req.body),
       positions: parsePositionIds(req.body.job_positions), formError: error, status: 400
     });
   }

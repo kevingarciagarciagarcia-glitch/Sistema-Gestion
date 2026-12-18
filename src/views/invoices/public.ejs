@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Factura <%= invoice.number %></title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #0f172a; background: #f1f5f9; }
+    .wrap { max-width: 620px; margin: 0 auto; padding: 1rem; }
+    .card { background: #fff; border-radius: 14px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08); padding: 1.25rem; }
+    h1 { margin: 0; font-size: 1.3rem; }
+    .muted { color: #64748b; }
+    dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.45rem 1rem; margin: 1rem 0; }
+    dt { color: #64748b; } dd { margin: 0; overflow-wrap: anywhere; }
+    .btn { display: inline-block; padding: 0.7rem 1.1rem; border-radius: 10px; border: 1px solid <%= theme.primary %>; background: <%= theme.primary %>; color: <%= theme.onPrimary %>; font-weight: 600; text-decoration: none; margin: 0 0.4rem 0.5rem 0; }
+    .btn.secondary { background: #fff; color: <%= theme.primary %>; }
+    .alert { padding: 0.8rem 1rem; border-radius: 10px; margin-top: 1rem; background: #fee2e2; color: #991b1b; }
+  </style>
+</head>
+<body>
+<% const dmy = (d) => d.split('-').reverse().join('/'); %>
+<div class="wrap">
+  <div class="card">
+    <h1>Factura <%= invoice.number %></h1>
+    <div class="muted"><%= invoice.issuer.trade_name || invoice.issuer.business_name %> · RUC <%= invoice.issuer.ruc %></div>
+    <% if (invoice.status === 'anulada') { %><div class="alert">Esta factura fue ANULADA y ya no tiene validez tributaria.</div><% } %>
+    <% if (invoice.environment === 1) { %><div class="alert">Documento de prueba, sin valor tributario.</div><% } %>
+    <dl>
+      <dt>Cliente</dt><dd><%= invoice.buyer_name %></dd>
+      <dt>Fecha</dt><dd><%= dmy(invoice.issue_date) %></dd>
+      <dt>Total</dt><dd><strong>$<%= (invoice.totals.total / 100).toFixed(2) %></strong></dd>
+      <dt>Clave de acceso</dt><dd><%= invoice.access_key %></dd>
+    </dl>
+    <a class="btn" href="<%= base %>/ride" target="_blank" rel="noopener">Ver PDF (RIDE)</a>
+    <a class="btn secondary" href="<%= base %>/ride?descargar=1">Descargar PDF</a>
+    <a class="btn secondary" href="<%= base %>/xml">Descargar XML</a>
+    <p class="muted" style="margin-bottom: 0; font-size: 0.88rem;">Puedes comprobar su validez en la <a href="<%= SRI_LOOKUP_URL %>" target="_blank" rel="noopener">página del SRI</a> con la clave de acceso.</p>
+  </div>
+</div>
+</body>
+</html>

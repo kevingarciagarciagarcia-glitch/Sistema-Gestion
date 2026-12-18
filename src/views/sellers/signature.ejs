@@ -1,0 +1,107 @@
+<%- include('../partials/orders-header', { currentPage: 'sellers' }) %>
+
+<div class="toolbar">
+  <h1 style="margin: 0;"><%= isSelf ? 'Mi firma de presentación' : `Firma de ${seller.name}` %></h1>
+  <a class="btn secondary" href="<%= backUrl %>">Volver</a>
+</div>
+
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+
+<p class="muted sg-help">Esta firma sale en el PDF de las proformas de <strong><%= seller.name %></strong>, sobre la línea «Asesor comercial». Si no hay imagen, se usa la firma general de la empresa.</p>
+
+<div class="sg-layout">
+  <form class="card" method="post" action="/pedidos/vendedores/<%= seller.id %>/firma" enctype="multipart/form-data">
+    <% const dis = canEdit ? '' : 'disabled'; %>
+    <div class="form-grid">
+      <div class="field">
+        <label for="title">Cargo</label>
+        <input type="text" id="title" name="title" maxlength="80" placeholder="Asesor comercial" value="<%= seller.title || '' %>" <%= dis %>>
+      </div>
+      <div class="field">
+        <label for="phone">Teléfono / WhatsApp</label>
+        <input type="tel" id="phone" name="phone" maxlength="40" placeholder="0991234567" value="<%= seller.phone || '' %>" <%= dis %>>
+      </div>
+      <div class="field" style="grid-column: 1 / -1;">
+        <label for="email">Correo</label>
+        <input type="email" id="email" name="email" maxlength="120" placeholder="vendedor@empresa.com" value="<%= seller.email || '' %>" <%= dis %>>
+      </div>
+      <div class="field" style="grid-column: 1 / -1;">
+        <label for="signature">Imagen de la firma</label>
+        <% if (canEdit) { %>
+          <input type="file" id="signature" name="signature" accept=".jpg,.jpeg,.png,image/jpeg,image/png">
+          <small class="muted">JPG o PNG, máximo 2 MB. Se ajusta a un recuadro de 200 × 58 (ancho × alto); una imagen horizontal con fondo blanco o transparente se ve mejor.</small>
+          <% if (seller.has_signature) { %>
+            <label class="inline-option"><input type="checkbox" name="remove_signature" value="1"> Quitar la imagen actual</label>
+          <% } %>
+        <% } %>
+      </div>
+    </div>
+    <% if (canEdit) { %><button class="btn" type="submit">Guardar firma</button><% } %>
+  </form>
+
+  <section class="card sg-preview" aria-label="Vista previa en el PDF">
+    <h2 style="margin-top: 0;">Así sale en el PDF</h2>
+    <div class="sg-paper">
+      <div class="sg-image">
+        <% if (seller.has_signature) { %>
+          <img id="sg-current" src="/pedidos/vendedores/<%= seller.id %>/firma/imagen?v=<%= encodeURIComponent(seller.signature_updated_at || '') %>" alt="Firma de <%= seller.name %>">
+        <% } else { %>
+          <span class="muted" id="sg-empty">Sin imagen: se usará la firma de la empresa</span>
+        <% } %>
+        <img id="sg-new" alt="Nueva firma" hidden>
+      </div>
+      <div class="sg-line"></div>
+      <strong><%= seller.name %></strong>
+      <span id="sg-title"><%= seller.title || 'Asesor comercial' %></span>
+      <span id="sg-contact"><%= [seller.phone, seller.email].filter(Boolean).join(' · ') %></span>
+    </div>
+  </section>
+</div>
+
+<style>
+  .sg-help { margin: 0 0 0.75rem; }
+  .sg-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1rem; align-items: start; }
+  .sg-paper { display: grid; justify-items: center; gap: 0.1rem; padding: 1rem; border: 1px dashed var(--border); border-radius: 10px; background: #fff; text-align: center; font-size: 0.85rem; }
+  .sg-paper span { color: var(--muted); font-size: 0.78rem; }
+  .sg-image { width: 250px; height: 72px; display: grid; place-items: center; }
+  .sg-image img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .sg-line { width: 250px; border-top: 1px solid #1f2933; margin: 0.2rem 0 0.3rem; }
+  .inline-option { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.5rem; font-weight: normal; }
+  @media (max-width: 860px) { .sg-layout { grid-template-columns: 1fr; } }
+</style>
+
+<script>
+  (function () {
+    // Vista previa al elegir una imagen y al escribir el cargo o los datos de contacto.
+    const file = document.getElementById('signature');
+    const preview = document.getElementById('sg-new');
+    const current = document.getElementById('sg-current');
+    const empty = document.getElementById('sg-empty');
+    if (file) {
+      file.addEventListener('change', () => {
+        const chosen = file.files[0];
+        if (!chosen) return;
+        if (!['image/jpeg', 'image/png'].includes(chosen.type)) {
+          window.alert('La firma debe ser una imagen JPG o PNG.');
+          file.value = '';
+          return;
+        }
+        preview.src = URL.createObjectURL(chosen);
+        preview.hidden = false;
+        if (current) current.hidden = true;
+        if (empty) empty.hidden = true;
+      });
+    }
+    const title = document.getElementById('title');
+    const phone = document.getElementById('phone');
+    const email = document.getElementById('email');
+    const refresh = () => {
+      document.getElementById('sg-title').textContent = title.value.trim() || 'Asesor comercial';
+      document.getElementById('sg-contact').textContent = [phone.value.trim(), email.value.trim()].filter(Boolean).join(' · ');
+    };
+    [title, phone, email].forEach((input) => input.addEventListener('input', refresh));
+  })();
+</script>
+
+<%- include('../partials/footer') %>

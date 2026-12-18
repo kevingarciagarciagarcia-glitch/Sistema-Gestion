@@ -174,9 +174,21 @@ export function code128Symbols(text) {
   return [START_B, ...values, checksum, STOP];
 }
 
+// Code 128 C: dos dígitos por símbolo, la mitad de ancho que el B. Para números largos como la clave
+// de acceso del SRI (49 dígitos); si la cantidad es impar, el último dígito va en el juego B.
+const START_C = 105;
+const CODE_B = 100;
+export function code128CSymbols(digits) {
+  const text = String(digits);
+  if (!/^\d{2,}$/.test(text)) throw new Error('El código de barras tipo C solo admite dígitos');
+  const values = text.match(/\d\d/g).map(Number);
+  if (text.length % 2) values.push(CODE_B, Number(text.at(-1)) + 16);
+  const checksum = values.reduce((sum, v, i) => sum + v * (i + 1), START_C) % 103;
+  return [START_C, ...values, checksum, STOP];
+}
+
 // SVG del código de barras (módulos de 1 unidad, con zona blanca de 10 módulos a cada lado).
-export function code128Svg(text, { height = 40 } = {}) {
-  const symbols = code128Symbols(text);
+export function code128Svg(text, { height = 40, symbols = code128Symbols(text) } = {}) {
   let x = 10;
   const bars = [];
   for (const s of symbols) {

@@ -1,5 +1,11 @@
 import pg from 'pg';
 import { hashPassword } from '../password.js';
+import { SUPERCIAS_ACCOUNTS } from '../accounting/superciasCatalog.js';
+import { buildChart } from '../accounting/accountRules.js';
+import { currentRequestUser } from '../requestContext.js';
+import { ORDER_EVENTS_SQL } from './orderEventsSchema.js';
+import { NOTIFICATIONS_CLEANUP_SQL, NOTIFICATIONS_SQL } from './notificationsSchema.js';
+import { NOTIFICATION_TYPES } from '../notificationTypes.js';
 
 const { Pool } = pg;
 
@@ -47,6 +53,18 @@ async function exec(sql) {
 async function beginTransaction() {
   const client = await pool.connect();
   await client.query('BEGIN');
+  // Quién hace el cambio, para el historial de estados de los pedidos (orderEventsSchema.js).
+  const user = currentRequestUser();
+  if (user?.userId) {
+    try {
+      await client.query("SELECT set_config('app.user_id', $1, true), set_config('app.username', $2, true)",
+        [String(user.userId), user.username || '']);
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      client.release();
+      throw err;
+    }
+  }
   return {
     prepare: (sql) => prepare(sql, client),
     async commit() {
@@ -61,6 +79,30 @@ async function beginTransaction() {
 }
 
 const db = { prepare, exec, beginTransaction };
+
+// Plan de cuentas predeterminado (catálogo NIIF de la Superintendencia de Compañías).
+// Se carga solo si la tabla está vacía, así al reiniciar no se duplica; todas las cuentas
+// sembradas quedan como del sistema (no se borran, se desactivan).
+export async function seedChartOfAccounts(executor = db) {
+  const { n } = await executor.prepare('SELECT COUNT(*) AS n FROM accounts').get();
+  if (Number(n) > 0) return 0;
+  const tx = await beginTransaction();
+  try {
+    const idByCode = new Map();
+    for (const row of buildChart(SUPERCIAS_ACCOUNTS)) {
+      const info = await tx.prepare(`
+        INSERT INTO accounts (code, name, parent_id, level, nature, type, is_movement, is_system, active)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1) RETURNING id
+      `).run(row.code, row.name, row.parentCode ? idByCode.get(row.parentCode) : null, row.level, row.nature, row.type, row.is_movement);
+      idByCode.set(row.code, info.lastInsertRowid);
+    }
+    await tx.commit();
+    return idByCode.size;
+  } catch (err) {
+    await tx.rollback();
+    throw err;
+  }
+}
 
 async function initSchema() {
   await exec(`
@@ -556,6 +598,48 @@ async function initSchema() {
     await exec(`INSERT INTO production_sack_types (name, position) VALUES ('60x80', 1), ('60x90', 2), ('60x110', 3)`);
   }
 
+  // Extrusión: aditivos y materiales de la receta se administran en Configuración de Producción;
+  // cada material de la receta toma una materia prima de bodega, cuyo stock queda reservado.
+  await exec(`
+    CREATE TABLE IF NOT EXISTS production_additives (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      position INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS production_materials (
+      id SERIAL PRIMARY KEY,
+      key TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      position INTEGER NOT NULL DEFAULT 0,
+      active BOOLEAN NOT NULL DEFAULT true
+    );
+    ALTER TABLE extrusion_orders ADD COLUMN IF NOT EXISTS additives TEXT[];
+    UPDATE extrusion_orders SET additives = array_remove(ARRAY[
+      CASE WHEN additive_uv = 1 THEN 'UV' END,
+      CASE WHEN additive_oxo = 1 THEN 'OXO' END,
+      CASE WHEN additive_ab = 1 THEN 'AB' END,
+      CASE WHEN additive_tratado = 1 THEN 'Tratado' END
+    ], NULL) WHERE additives IS NULL;
+    ALTER TABLE extrusion_orders ALTER COLUMN additives SET DEFAULT '{}';
+    ALTER TABLE extrusion_recipe_lines ADD COLUMN IF NOT EXISTS product_id INTEGER REFERENCES products(id) ON DELETE SET NULL;
+    CREATE INDEX IF NOT EXISTS extrusion_recipe_lines_product_idx ON extrusion_recipe_lines (product_id) WHERE product_id IS NOT NULL;
+  `);
+  const { n: additiveCount } = await prepare('SELECT COUNT(*) AS n FROM production_additives').get();
+  if (Number(additiveCount) === 0) {
+    await exec(`INSERT INTO production_additives (name, position) VALUES ('UV', 1), ('OXO', 2), ('AB', 3), ('Tratado', 4) ON CONFLICT (name) DO NOTHING`);
+  }
+  const { n: materialCount } = await prepare('SELECT COUNT(*) AS n FROM production_materials').get();
+  if (Number(materialCount) === 0) {
+    await exec(`
+      INSERT INTO production_materials (key, name, position) VALUES
+        ('alta_virgen', 'Alta virgen', 1), ('baja_virgen', 'Baja virgen', 2), ('lineal_virgen', 'Lineal virgen', 3),
+        ('metaloceno', 'Metaloceno', 4), ('peletizado', 'Peletizado', 5), ('chicle', 'Chicle', 6),
+        ('reprocesado', 'Reprocesado', 7), ('fill1', 'Fill1', 8), ('carbonato', 'Carbonato', 9),
+        ('pigmento', 'Pigmento', 10), ('antiblock', 'Antiblock', 11)
+      ON CONFLICT (key) DO NOTHING
+    `);
+  }
+
   // Personas: tipo Extranjero, ciudad, datos comerciales y detalles de entrega del cliente.
   await exec(`
     ALTER TABLE people DROP CONSTRAINT IF EXISTS people_type_check;
@@ -720,6 +804,140 @@ async function initSchema() {
     ALTER TABLE sales_order_items ALTER COLUMN fulfillment SET NOT NULL;
     -- Productos creados desde la orden de pedido (personalizados): se pueden modificar desde la orden.
     ALTER TABLE products ADD COLUMN IF NOT EXISTS created_from_order BOOLEAN NOT NULL DEFAULT false;
+  `);
+
+  // Ventas › Proformas: cotización al cliente con las mismas líneas que la orden de pedido,
+  // condiciones comerciales, IVA, PDF y envío por correo o WhatsApp. Se puede convertir en orden de pedido.
+  await exec(`
+    CREATE SEQUENCE IF NOT EXISTS proforma_number_seq;
+    CREATE TABLE IF NOT EXISTS proformas (
+      id SERIAL PRIMARY KEY,
+      number INTEGER NOT NULL UNIQUE,
+      code TEXT NOT NULL UNIQUE,
+      client TEXT NOT NULL,
+      client_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+      client_ruc TEXT,
+      client_address TEXT,
+      contact_name TEXT,
+      contact_email TEXT,
+      contact_phone TEXT,
+      city TEXT,
+      branch TEXT,
+      seller_id INTEGER REFERENCES sellers(id) ON DELETE SET NULL,
+      issue_date TEXT NOT NULL,
+      validity_days INTEGER NOT NULL DEFAULT 15 CHECK (validity_days BETWEEN 1 AND 365),
+      valid_until TEXT NOT NULL,
+      delivery_days INTEGER CHECK (delivery_days BETWEEN 0 AND 365),
+      payment_terms TEXT,
+      advance_pct DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (advance_pct BETWEEN 0 AND 100),
+      warranty TEXT,
+      quantity_tolerance DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (quantity_tolerance BETWEEN 0 AND 50),
+      general_observation TEXT,
+      delivery_method TEXT CHECK (delivery_method IN ('encomienda', 'carga_pesada', 'interno')),
+      transport_id INTEGER REFERENCES transports(id) ON DELETE SET NULL,
+      transport_name TEXT,
+      transport_payment TEXT CHECK (transport_payment IN ('flete_al_cobro', 'flete_pagado')),
+      discount_pct DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (discount_pct BETWEEN 0 AND 100),
+      iva_pct DOUBLE PRECISION NOT NULL DEFAULT 15 CHECK (iva_pct BETWEEN 0 AND 100),
+      subtotal DOUBLE PRECISION NOT NULL DEFAULT 0,
+      discount DOUBLE PRECISION NOT NULL DEFAULT 0,
+      taxable DOUBLE PRECISION NOT NULL DEFAULT 0,
+      iva DOUBLE PRECISION NOT NULL DEFAULT 0,
+      total DOUBLE PRECISION NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'borrador' CHECK (status IN ('borrador', 'enviada', 'aceptada', 'aprobada', 'rechazada', 'convertida')),
+      status_note TEXT,
+      sales_order_id INTEGER REFERENCES sales_orders(id) ON DELETE SET NULL,
+      share_token TEXT NOT NULL UNIQUE,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS'),
+      updated_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS proforma_items (
+      id SERIAL PRIMARY KEY,
+      proforma_id INTEGER NOT NULL REFERENCES proformas(id) ON DELETE CASCADE,
+      item_number INTEGER NOT NULL,
+      source_type TEXT NOT NULL DEFAULT 'personalizado' CHECK (source_type IN ('inventario', 'personalizado')),
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      product_code TEXT,
+      type TEXT NOT NULL CHECK (type IN ('rollo', 'funda', 'lamina')),
+      product TEXT NOT NULL,
+      color TEXT,
+      width DOUBLE PRECISION,
+      length DOUBLE PRECISION,
+      thickness DOUBLE PRECISION,
+      has_fuelle INTEGER NOT NULL DEFAULT 0,
+      fuelle_type TEXT CHECK (fuelle_type IN ('lateral', 'fondo', 'superior_fondo')),
+      fuelle_measure_1 DOUBLE PRECISION,
+      fuelle_measure_2 DOUBLE PRECISION,
+      has_printing INTEGER NOT NULL DEFAULT 0,
+      printing_type TEXT CHECK (printing_type IN ('serigrafia', 'flexografia')),
+      printing_side TEXT CHECK (printing_side IN ('anverso', 'reverso', 'anverso_reverso')),
+      printing_colors INTEGER,
+      printing_colors_text TEXT,
+      printing_reference TEXT,
+      printing_image_id INTEGER REFERENCES sales_item_images(id) ON DELETE SET NULL,
+      quantity DOUBLE PRECISION NOT NULL DEFAULT 0,
+      qty_per_bundle DOUBLE PRECISION,
+      qty_per_package DOUBLE PRECISION,
+      total_kg DOUBLE PRECISION,
+      unit_price DOUBLE PRECISION NOT NULL DEFAULT 0,
+      line_total DOUBLE PRECISION NOT NULL DEFAULT 0,
+      observation TEXT,
+      label_id INTEGER REFERENCES product_labels(id) ON DELETE SET NULL,
+      fulfillment TEXT NOT NULL DEFAULT 'producir' CHECK (fulfillment IN ('producir', 'stock'))
+    );
+    CREATE INDEX IF NOT EXISTS proforma_items_proforma_idx ON proforma_items (proforma_id);
+    -- Historial de envíos (correo, WhatsApp, descarga del enlace).
+    CREATE TABLE IF NOT EXISTS proforma_sends (
+      id SERIAL PRIMARY KEY,
+      proforma_id INTEGER NOT NULL REFERENCES proformas(id) ON DELETE CASCADE,
+      channel TEXT NOT NULL CHECK (channel IN ('correo', 'whatsapp', 'enlace')),
+      recipient TEXT,
+      ok BOOLEAN NOT NULL DEFAULT true,
+      error TEXT,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+    );
+    CREATE INDEX IF NOT EXISTS proforma_sends_proforma_idx ON proforma_sends (proforma_id);
+    -- Configuración de la proforma en «Datos de la empresa».
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS proforma_prefix TEXT NOT NULL DEFAULT 'PF-';
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS proforma_validity_days INTEGER NOT NULL DEFAULT 15;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS iva_rate DOUBLE PRECISION NOT NULL DEFAULT 15;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS company_email TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS website TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS bank_accounts TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS proforma_terms TEXT;
+    -- Colores de los documentos PDF elegidos a mano; vacíos = se toman del logo.
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS pdf_color_primary TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS pdf_color_accent TEXT;
+
+    -- Aprobación: cada vendedor se vincula a su usuario del sistema; solo ese usuario aprueba sus proformas.
+    ALTER TABLE sellers ADD COLUMN IF NOT EXISTS user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL;
+    -- Firma de presentación de cada vendedor (sale en el PDF de sus proformas en lugar de la firma de la empresa).
+    ALTER TABLE sellers ADD COLUMN IF NOT EXISTS title TEXT;
+    ALTER TABLE sellers ADD COLUMN IF NOT EXISTS phone TEXT;
+    ALTER TABLE sellers ADD COLUMN IF NOT EXISTS email TEXT;
+    ALTER TABLE sellers ADD COLUMN IF NOT EXISTS signature_data BYTEA;
+    ALTER TABLE sellers ADD COLUMN IF NOT EXISTS signature_mime TEXT;
+    ALTER TABLE sellers ADD COLUMN IF NOT EXISTS signature_updated_at TEXT;
+    ALTER TABLE proformas ADD COLUMN IF NOT EXISTS approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+    ALTER TABLE proformas ADD COLUMN IF NOT EXISTS approved_at TEXT;
+    -- Descuento por producto (%): la línea vale cantidad x precio x (1 - descuento). Pasa de la proforma a la orden.
+    ALTER TABLE proforma_items ADD COLUMN IF NOT EXISTS discount_pct DOUBLE PRECISION NOT NULL DEFAULT 0;
+    ALTER TABLE sales_order_items ADD COLUMN IF NOT EXISTS discount_pct DOUBLE PRECISION NOT NULL DEFAULT 0;
+    ALTER TABLE proformas DROP CONSTRAINT IF EXISTS proformas_status_check;
+    ALTER TABLE proformas ADD CONSTRAINT proformas_status_check
+      CHECK (status IN ('borrador', 'enviada', 'aceptada', 'aprobada', 'rechazada', 'convertida'));
+    -- Usuarios que aprueban las proformas (Administracion > Datos de la empresa).
+    CREATE TABLE IF NOT EXISTS proforma_approvers (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
+    );
+    -- Aceptacion del cliente desde el enlace: nombre, cedula/RUC, firma dibujada, fecha e IP.
+    ALTER TABLE proformas ADD COLUMN IF NOT EXISTS client_accepted_name TEXT;
+    ALTER TABLE proformas ADD COLUMN IF NOT EXISTS client_accepted_doc TEXT;
+    ALTER TABLE proformas ADD COLUMN IF NOT EXISTS client_signature_data BYTEA;
+    ALTER TABLE proformas ADD COLUMN IF NOT EXISTS client_accepted_at TEXT;
+    ALTER TABLE proformas ADD COLUMN IF NOT EXISTS client_accepted_ip TEXT;
   `);
 
   // Producción › Conf. de Máquinas: cada máquina con su tipo, número correlativo por tipo y su configuración.
@@ -1012,6 +1230,247 @@ async function initSchema() {
   for (const table of TIMEZONE_TABLES) {
     await exec(`ALTER TABLE ${table} ALTER COLUMN created_at SET DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')`);
   }
+
+  // Contabilidad: plan de cuentas. El codigo crece por digitos (1, 101, 10101, 1010101...);
+  // level no tiene tope para que el plan crezca con subcuentas propias.
+  await exec(`
+    CREATE TABLE IF NOT EXISTS accounts (
+      id SERIAL PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      parent_id INTEGER REFERENCES accounts(id),
+      level INTEGER NOT NULL,
+      nature TEXT NOT NULL CHECK (nature IN ('deudora', 'acreedora')),
+      type TEXT NOT NULL CHECK (type IN ('activo', 'pasivo', 'patrimonio', 'ingreso', 'costo', 'gasto')),
+      is_movement INTEGER NOT NULL DEFAULT 1,
+      is_system INTEGER NOT NULL DEFAULT 0,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS'),
+      updated_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+    );
+    CREATE INDEX IF NOT EXISTS idx_accounts_parent ON accounts(parent_id);
+  `);
+  await seedChartOfAccounts();
+
+  // Contabilidad: libro diario. Cada asiento sabe de que documento viene (source_type +
+  // source_id); un asiento contabilizado no se borra, se reversa con otro asiento.
+  // Un periodo sin fila se considera abierto.
+  await exec(`
+    CREATE TABLE IF NOT EXISTS accounting_periods (
+      id SERIAL PRIMARY KEY,
+      year INTEGER NOT NULL CHECK (year BETWEEN 2000 AND 2999),
+      month INTEGER NOT NULL CHECK (month BETWEEN 1 AND 12),
+      status TEXT NOT NULL DEFAULT 'abierto' CHECK (status IN ('abierto', 'cerrado')),
+      closed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      closed_at TEXT,
+      UNIQUE (year, month)
+    );
+
+    CREATE SEQUENCE IF NOT EXISTS journal_entry_number_seq;
+
+    CREATE TABLE IF NOT EXISTS journal_entries (
+      id SERIAL PRIMARY KEY,
+      number INTEGER UNIQUE,
+      date TEXT NOT NULL CHECK (date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+      description TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'borrador' CHECK (status IN ('borrador', 'contabilizado', 'reversado')),
+      source_type TEXT NOT NULL DEFAULT 'manual'
+        CHECK (source_type IN ('manual', 'movimiento', 'despacho', 'registro_produccion', 'factura')),
+      source_id INTEGER,
+      reversal_of_id INTEGER REFERENCES journal_entries(id),
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS'),
+      updated_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS'),
+      posted_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      posted_at TEXT,
+      CHECK ((source_type = 'manual') = (source_id IS NULL))
+    );
+    CREATE INDEX IF NOT EXISTS idx_journal_entries_date ON journal_entries(date);
+    CREATE INDEX IF NOT EXISTS idx_journal_entries_source ON journal_entries(source_type, source_id);
+    -- Un documento se contabiliza una sola vez mientras su asiento no este reversado.
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_journal_entries_source ON journal_entries(source_type, source_id)
+      WHERE source_type <> 'manual' AND status = 'contabilizado' AND reversal_of_id IS NULL;
+
+    CREATE TABLE IF NOT EXISTS journal_entry_lines (
+      id SERIAL PRIMARY KEY,
+      entry_id INTEGER NOT NULL REFERENCES journal_entries(id) ON DELETE CASCADE,
+      line_no INTEGER NOT NULL,
+      account_id INTEGER NOT NULL REFERENCES accounts(id),
+      debit NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (debit >= 0),
+      credit NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (credit >= 0),
+      description TEXT,
+      person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+      CHECK ((debit > 0 AND credit = 0) OR (credit > 0 AND debit = 0)),
+      UNIQUE (entry_id, line_no)
+    );
+    CREATE INDEX IF NOT EXISTS idx_journal_lines_account ON journal_entry_lines(account_id);
+  `);
+  // Ventas > Factura electronica (SRI, esquema offline). Importes en NUMERIC: nada que vaya al XML
+  // se guarda en coma flotante. Una factura emitida no se borra: se anula.
+  await exec(`
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS sri_environment SMALLINT NOT NULL DEFAULT 1 CHECK (sri_environment IN (1, 2));
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS special_taxpayer_number TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS large_taxpayer_number TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS withholding_agent_number TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS rimpe_type TEXT CHECK (rimpe_type IN ('emprendedor', 'negocio_popular'));
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS provider_ruc TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS einvoice_email_bcc TEXT;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS einvoice_receivable_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS einvoice_sales_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL;
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS einvoice_iva_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL;
+    -- Codigo de la Tabla 17 del SRI; vacio = la tarifa de Config. Empresa.
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS iva_rate_code TEXT;
+
+    CREATE TABLE IF NOT EXISTS sri_certificates (
+      id SERIAL PRIMARY KEY,
+      p12_encrypted BYTEA NOT NULL,
+      password_encrypted BYTEA NOT NULL,
+      subject TEXT, issuer TEXT, serial TEXT, rucs TEXT,
+      valid_from TEXT NOT NULL, valid_to TEXT NOT NULL,
+      active BOOLEAN NOT NULL DEFAULT false,
+      uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      uploaded_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_sri_certificates_active ON sri_certificates (active) WHERE active;
+
+    -- Establecimiento + punto de emision. Cada ambiente lleva su propio secuencial.
+    CREATE TABLE IF NOT EXISTS emission_points (
+      id SERIAL PRIMARY KEY,
+      establishment TEXT NOT NULL CHECK (establishment ~ '^[0-9]{3}$'),
+      point TEXT NOT NULL CHECK (point ~ '^[0-9]{3}$'),
+      establishment_address TEXT NOT NULL,
+      description TEXT,
+      next_invoice_seq INTEGER NOT NULL DEFAULT 1 CHECK (next_invoice_seq BETWEEN 1 AND 1000000000),
+      next_invoice_seq_test INTEGER NOT NULL DEFAULT 1 CHECK (next_invoice_seq_test BETWEEN 1 AND 1000000000),
+      next_credit_note_seq INTEGER NOT NULL DEFAULT 1,
+      active BOOLEAN NOT NULL DEFAULT true,
+      UNIQUE (establishment, point)
+    );
+
+    CREATE TABLE IF NOT EXISTS invoices (
+      id SERIAL PRIMARY KEY,
+      emission_point_id INTEGER NOT NULL REFERENCES emission_points(id),
+      sequential INTEGER,
+      number TEXT,
+      access_key TEXT UNIQUE CHECK (access_key ~ '^[0-9]{49}$'),
+      numeric_code TEXT,
+      environment SMALLINT CHECK (environment IN (1, 2)),
+      issue_date TEXT NOT NULL CHECK (issue_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+      sales_order_id INTEGER REFERENCES sales_orders(id) ON DELETE SET NULL,
+      dispatch_id INTEGER REFERENCES order_dispatches(id) ON DELETE SET NULL,
+      client_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+      buyer_id_type TEXT NOT NULL CHECK (buyer_id_type IN ('04', '05', '06', '07', '08')),
+      buyer_id TEXT NOT NULL,
+      buyer_name TEXT NOT NULL,
+      buyer_address TEXT,
+      buyer_email TEXT,
+      buyer_phone TEXT,
+      remission_guide TEXT,
+      -- Datos del emisor al emitir: un cambio posterior de la empresa no altera el RIDE.
+      issuer JSONB,
+      subtotal_without_taxes NUMERIC(14,2) NOT NULL DEFAULT 0,
+      total_discount NUMERIC(14,2) NOT NULL DEFAULT 0,
+      total_tax NUMERIC(14,2) NOT NULL DEFAULT 0,
+      total NUMERIC(14,2) NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'borrador' CHECK (status IN
+        ('borrador', 'firmada', 'recibida', 'devuelta', 'en_proceso', 'autorizada', 'no_autorizada', 'anulada')),
+      authorization_number TEXT,
+      authorization_date TEXT,
+      signed_xml TEXT,
+      authorized_xml TEXT,
+      received_at TEXT,
+      next_retry_at TIMESTAMPTZ,
+      retry_count INTEGER NOT NULL DEFAULT 0,
+      -- Mientras dura, un solo proceso conversa con el SRI por esta factura.
+      locked_until TIMESTAMPTZ,
+      accounting_error TEXT,
+      email_pending BOOLEAN NOT NULL DEFAULT false,
+      emailed_at TEXT,
+      voided_at TEXT, void_date TEXT, void_reason TEXT,
+      share_token TEXT NOT NULL UNIQUE,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS'),
+      updated_at TEXT,
+      CHECK (status = 'borrador' OR (sequential IS NOT NULL AND number IS NOT NULL AND access_key IS NOT NULL AND environment IS NOT NULL)),
+      UNIQUE (emission_point_id, environment, sequential)
+    );
+    CREATE INDEX IF NOT EXISTS invoices_status_idx ON invoices (status, next_retry_at);
+    CREATE INDEX IF NOT EXISTS invoices_order_idx ON invoices (sales_order_id);
+    CREATE INDEX IF NOT EXISTS invoices_date_idx ON invoices (issue_date);
+
+    CREATE TABLE IF NOT EXISTS invoice_items (
+      id SERIAL PRIMARY KEY,
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+      line_number INTEGER NOT NULL,
+      sales_order_item_id INTEGER REFERENCES sales_order_items(id) ON DELETE SET NULL,
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      main_code TEXT NOT NULL,
+      aux_code TEXT,
+      description TEXT NOT NULL,
+      quantity NUMERIC(18,6) NOT NULL CHECK (quantity > 0),
+      unit_price NUMERIC(18,6) NOT NULL CHECK (unit_price >= 0),
+      discount_pct NUMERIC(7,4) NOT NULL DEFAULT 0 CHECK (discount_pct BETWEEN 0 AND 100),
+      discount NUMERIC(14,2) NOT NULL DEFAULT 0,
+      subtotal NUMERIC(14,2) NOT NULL,
+      details JSONB NOT NULL DEFAULT '[]',
+      UNIQUE (invoice_id, line_number)
+    );
+    CREATE INDEX IF NOT EXISTS invoice_items_order_item_idx ON invoice_items (sales_order_item_id);
+
+    CREATE TABLE IF NOT EXISTS invoice_item_taxes (
+      id SERIAL PRIMARY KEY,
+      invoice_item_id INTEGER NOT NULL REFERENCES invoice_items(id) ON DELETE CASCADE,
+      tax_code SMALLINT NOT NULL,
+      rate_code TEXT NOT NULL,
+      rate NUMERIC(5,2) NOT NULL,
+      base NUMERIC(14,2) NOT NULL,
+      amount NUMERIC(14,2) NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS invoice_item_taxes_item_idx ON invoice_item_taxes (invoice_item_id);
+
+    CREATE TABLE IF NOT EXISTS invoice_payments (
+      id SERIAL PRIMARY KEY,
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+      method TEXT NOT NULL,
+      amount NUMERIC(14,2) NOT NULL CHECK (amount >= 0),
+      term INTEGER, time_unit TEXT
+    );
+    CREATE INDEX IF NOT EXISTS invoice_payments_invoice_idx ON invoice_payments (invoice_id);
+
+    -- system: lo agrega el sistema al emitir (proveedor, gran contribuyente); no se edita a mano.
+    CREATE TABLE IF NOT EXISTS invoice_additional_info (
+      id SERIAL PRIMARY KEY,
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      value TEXT NOT NULL,
+      system BOOLEAN NOT NULL DEFAULT false
+    );
+    CREATE INDEX IF NOT EXISTS invoice_additional_info_invoice_idx ON invoice_additional_info (invoice_id);
+
+    -- Bitacora de cada intercambio con el SRI y de cada envio al cliente.
+    CREATE TABLE IF NOT EXISTS invoice_events (
+      id SERIAL PRIMARY KEY,
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('firma', 'recepcion', 'autorizacion', 'correo', 'asiento', 'anulacion', 'error')),
+      status TEXT,
+      detail TEXT,
+      messages JSONB,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI:SS')
+    );
+    CREATE INDEX IF NOT EXISTS invoice_events_invoice_idx ON invoice_events (invoice_id);
+  `);
+  await exec(ORDER_EVENTS_SQL);
+  // Avisos por usuario (campana): tablas, catálogo de tipos y limpieza de los leídos viejos.
+  await exec(NOTIFICATIONS_SQL);
+  for (const t of NOTIFICATION_TYPES) {
+    await prepare(`
+      INSERT INTO notification_types (key, module, for_seller, allow_all) VALUES (?, ?, ?, ?)
+      ON CONFLICT (key) DO UPDATE SET module = EXCLUDED.module, for_seller = EXCLUDED.for_seller, allow_all = EXCLUDED.allow_all
+    `).run(t.key, t.module, t.forSeller, t.allowAll);
+  }
+  await prepare('DELETE FROM notification_types WHERE NOT (key = ANY(?::text[]))').run(NOTIFICATION_TYPES.map((t) => t.key));
+  await exec(NOTIFICATIONS_CLEANUP_SQL);
 
   const FIXED_CATEGORIES = ['Materia Prima', 'Producto Terminado', 'Producto en Producción', 'Suministros Varios'];
   const existingCategoryNames = (await prepare('SELECT name FROM categories').all()).map((c) => c.name);

@@ -1,0 +1,424 @@
+<%- include('../partials/orders-header', { currentPage: 'proformas' }) %>
+<%
+  const show = (v) => (v === null || v === undefined || String(v).trim() === '' ? '—' : v);
+  const dmy = (d) => (d ? String(d).split('-').reverse().join('/') : '—');
+  const p = proforma;
+  const isConverted = p.status === 'convertida';
+  // Aprobada o convertida: ya no se edita, no se elimina ni se cambia el estado a mano.
+  const isLocked = isConverted || p.status === 'aprobada';
+  const channelLabels = { correo: '✉️ Correo', whatsapp: '💬 WhatsApp', enlace: '👁️ Enlace' };
+%>
+
+<div class="toolbar pf-head">
+  <div>
+    <h1 style="margin: 0;">Proforma <%= p.code %> <span class="pf-status" style="--c: <%= state.color %>;"><%= state.label %></span></h1>
+    <div class="muted">Emitida el <%= dmy(p.issue_date) %> · válida hasta el <%= dmy(p.valid_until) %><% if (p.order_id) { %> · <a href="/pedidos/<%= p.order_id %>">Orden de pedido #<%= p.order_id %></a><% } %></div>
+  </div>
+  <a class="btn secondary" href="/pedidos/proformas">Volver</a>
+</div>
+
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+
+<%
+  const stepDone = {
+    cliente: ['aceptada', 'aprobada', 'convertida'].includes(p.status),
+    vendedor: ['aprobada', 'convertida'].includes(p.status),
+    pedido: isConverted
+  };
+  const stepNow = isConverted ? null : (stepDone.vendedor ? 'pedido' : 'vendedor');
+  const approverNames = approvers.map((a) => a.name);
+  const approverLabel = approverNames.length ? approverNames.join(' o ') : 'el aprobador';
+  const dmyTime = (v) => String(v || '').slice(0, 16).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1');
+%>
+<section class="card pf-approval">
+  <ol class="pf-steps" aria-label="Flujo de aprobación">
+    <li class="<%= stepDone.cliente ? 'done' : '' %>"><span>1</span>Cliente acepta</li>
+    <li class="<%= stepDone.vendedor ? 'done' : (stepNow === 'vendedor' ? 'now' : '') %>"><span>2</span>Aprueba <%= approverLabel %></li>
+    <li class="<%= stepDone.pedido ? 'done' : (stepNow === 'pedido' ? 'now' : '') %>"><span>3</span>Asistente pasa a orden de pedido</li>
+  </ol>
+  <div class="pf-approval-body">
+    <% if (p.client_accepted_at) { %>
+      <div class="pf-client-sign">
+        <img src="/pedidos/proformas/<%= p.id %>/firma-cliente" alt="Firma del cliente">
+        <p>✔ Aceptada y firmada por el cliente <strong><%= p.client_accepted_name %></strong><%= p.client_accepted_doc ? ` (${p.client_accepted_doc})` : '' %> el <%= dmyTime(p.client_accepted_at) %> desde el enlace.</p>
+      </div>
+    <% } %>
+    <% if (p.approved_by_name && stepDone.vendedor) { %>
+      <p class="pf-approved">✔ Aprobada por <strong><%= p.approved_by_name %></strong> el <%= String(p.approved_at || '').slice(0, 16).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1') %></p>
+    <% } %>
+    <% if (isConverted) { %>
+      <p><% if (p.order_id) { %>Ya es la <a href="/pedidos/<%= p.order_id %>">orden de pedido #<%= p.order_id %></a>.<% } else { %>Se pasó a orden de pedido, pero esa orden ya no existe.<% } %></p>
+      <% if (canConvert) { %>
+        <div class="pf-approval-actions">
+          <form class="inline" method="post" action="/pedidos/proformas/<%= p.id %>/reversar-pedido" data-confirm="¿Reversar el paso a pedido de la proforma <%= p.code %>?<%= p.order_id ? ` Se eliminará la orden de pedido #${p.order_id}` : '' %> y la proforma volverá a «Aprobada». Solo se puede si la orden aún no tiene producción ni despachos.">
+            <button class="btn secondary" type="submit">↩ Reversar orden de pedido</button>
+          </form>
+        </div>
+      <% } %>
+    <% } else if (p.status === 'aprobada') { %>
+      <div class="pf-approval-actions">
+        <% if (canConvert) { %>
+          <form class="inline" method="post" action="/pedidos/proformas/<%= p.id %>/convertir" data-confirm="¿Pasar la proforma <%= p.code %> a orden de pedido? Se copiarán el cliente, los productos y la forma de entrega.">
+            <button class="btn pf-convert-btn" type="submit"><span aria-hidden="true">🛒</span> Pasar a orden de pedido</button>
+          </form>
+        <% } else { %>
+          <span class="muted">Esperando que la asistente de ventas la pase a orden de pedido.</span>
+        <% } %>
+        <% if (isApprover) { %>
+          <form class="inline" method="post" action="/pedidos/proformas/<%= p.id %>/quitar-aprobacion" data-confirm="¿Quitar la aprobación de la proforma <%= p.code %>? Volverá a «Aceptada por el cliente» y se podrá editar.">
+            <button class="btn secondary" type="submit">Quitar aprobación</button>
+          </form>
+        <% } %>
+      </div>
+    <% } else if (approvable) { %>
+      <% if (approval.ok) { %>
+        <form class="pf-approval-actions" method="post" action="/pedidos/proformas/<%= p.id %>/aprobar" data-confirm="¿Aprobar la proforma <%= p.code %>? Después la asistente de ventas podrá pasarla a orden de pedido y ya no se podrá editar.">
+          <input type="text" name="note" maxlength="500" aria-label="Nota de la aprobación" placeholder="Nota (opcional): cómo confirmó el cliente…">
+          <button class="btn pf-approve-btn" type="submit"><span aria-hidden="true">✍️</span> Aprobar proforma</button>
+        </form>
+        <% if (p.status !== 'aceptada') { %><p class="muted pf-hint">Apruébala cuando el cliente haya aceptado la proforma.</p><% } %>
+      <% } else if (isApprover) { %>
+        <p class="pf-warn"><%= approval.error %></p>
+      <% } else if (!approvers.length) { %>
+        <p class="pf-warn">Pendiente de aprobación, pero no hay usuarios aprobadores de proformas. Elígelos en <a href="/administracion/empresa">Administración › Datos de la empresa</a>.</p>
+      <% } else { %>
+        <p class="muted">Pendiente de aprobación de <strong><%= approverLabel %></strong>. Solo los usuarios aprobadores de proformas pueden aprobarla.</p>
+      <% } %>
+    <% } else if (p.status === 'rechazada') { %>
+      <p class="muted">El cliente rechazó la proforma. Si cambia de opinión, márcala como «Aceptada por el cliente» para que se pueda aprobar.</p>
+    <% } %>
+  </div>
+</section>
+
+<div class="card pf-actions">
+  <div class="pf-action-group">
+    <span class="pf-group-title">Documento</span>
+    <a class="btn secondary" href="/pedidos/proformas/<%= p.id %>/pdf" target="_blank" rel="noopener"><%- include('../partials/action-icon', { name: 'pdf', size: 18 }) %> Ver PDF</a>
+    <a class="btn secondary" href="/pedidos/proformas/<%= p.id %>/pdf?descargar=1"><span aria-hidden="true">⬇️</span> Descargar</a>
+  </div>
+  <div class="pf-action-group">
+    <span class="pf-group-title">Enviar al cliente</span>
+    <button type="button" class="btn pf-mail-btn" data-open="mail-dialog"><%- include('../partials/action-icon', { name: 'correo', size: 18 }) %> Correo</button>
+    <button type="button" class="btn pf-wa-btn" data-open="wa-dialog"><%- include('../partials/action-icon', { name: 'whatsapp', size: 18 }) %> WhatsApp</button>
+    <button type="button" class="btn secondary" id="copy-link" data-link="<%= link %>"><span aria-hidden="true">🔗</span> Copiar enlace</button>
+  </div>
+  <div class="pf-action-group">
+    <span class="pf-group-title">Gestión</span>
+    <% if (!isLocked && canModify) { %><a class="btn secondary" href="/pedidos/proformas/<%= p.id %>/edit"><%- include('../partials/action-icon', { name: 'editar', size: 18 }) %> Editar</a><% } %>
+    <% if (canAdd) { %><a class="btn secondary" href="/pedidos/proformas/<%= p.id %>/duplicar"><%- include('../partials/action-icon', { name: 'duplicar', size: 18 }) %> Duplicar</a><% } %>
+    <% if (!isLocked && canDelete) { %>
+      <form class="inline" method="post" action="/pedidos/proformas/<%= p.id %>/delete" data-confirm="¿Eliminar la proforma <%= p.code %>?">
+        <button class="btn danger" type="submit"><%- include('../partials/action-icon', { name: 'eliminar', size: 18 }) %> Eliminar</button>
+      </form>
+    <% } %>
+  </div>
+  <% if (!isLocked && canModify) { %>
+    <form class="pf-action-group pf-status-form" method="post" action="/pedidos/proformas/<%= p.id %>/estado">
+      <span class="pf-group-title">Respuesta del cliente</span>
+      <select name="status" aria-label="Estado de la proforma">
+        <% statuses.forEach((s) => { %><option value="<%= s.value %>" <%= p.status === s.value ? 'selected' : '' %>><%= s.label %></option><% }) %>
+      </select>
+      <input type="text" name="note" maxlength="500" aria-label="Nota del estado" placeholder="Nota (opcional): motivo, acuerdo…" value="<%= p.status_note || '' %>">
+      <button class="btn secondary" type="submit">Guardar estado</button>
+    </form>
+  <% } %>
+</div>
+
+<div class="ro-summary">
+  <section class="ro-group">
+    <h4 class="ro-title"><span aria-hidden="true">🏢</span>Cliente</h4>
+    <dl class="ro-list">
+      <div class="ro-row"><dt>Cliente</dt><dd><%= p.client %></dd></div>
+      <div class="ro-row"><dt>RUC / C.I.</dt><dd><%= show(p.client_ruc) %></dd></div>
+      <div class="ro-row"><dt>Ciudad</dt><dd><%= show(p.city) %></dd></div>
+      <div class="ro-row"><dt>Sucursal</dt><dd><%= show(p.branch) %></dd></div>
+    </dl>
+  </section>
+  <section class="ro-group">
+    <h4 class="ro-title"><span aria-hidden="true">👤</span>Contacto</h4>
+    <dl class="ro-list">
+      <div class="ro-row"><dt>Atención a</dt><dd><%= show(p.contact_name) %></dd></div>
+      <div class="ro-row"><dt>Correo</dt><dd><%= show(p.contact_email) %></dd></div>
+      <div class="ro-row"><dt>Teléfono</dt><dd><%= show(p.contact_phone) %></dd></div>
+      <div class="ro-row"><dt>Vendedor</dt><dd><%= show(p.seller_name) %></dd></div>
+    </dl>
+  </section>
+  <section class="ro-group">
+    <h4 class="ro-title"><span aria-hidden="true">📋</span>Condiciones</h4>
+    <dl class="ro-list">
+      <div class="ro-row"><dt>Forma de pago</dt><dd><%= show(p.payment_terms) %><%= Number(p.advance_pct) > 0 ? ` · anticipo ${p.advance_pct} %` : '' %></dd></div>
+      <div class="ro-row"><dt>Entrega</dt><dd><%= p.delivery_days != null ? `${p.delivery_days} días hábiles` : '—' %></dd></div>
+      <div class="ro-row"><dt>Validez</dt><dd><%= p.validity_days %> días</dd></div>
+      <div class="ro-row"><dt>Tolerancia</dt><dd><%= Number(p.quantity_tolerance) > 0 ? `± ${p.quantity_tolerance} %` : '—' %></dd></div>
+    </dl>
+  </section>
+  <section class="ro-group">
+    <h4 class="ro-title"><span aria-hidden="true">🚚</span>Entrega y garantía</h4>
+    <dl class="ro-list">
+      <div class="ro-row"><dt>Forma de entrega</dt><dd><%= show(deliveryLabel) %></dd></div>
+      <div class="ro-row"><dt>Garantía</dt><dd><%= show(p.warranty) %></dd></div>
+    </dl>
+  </section>
+</div>
+
+<div class="card">
+  <h2 style="margin-top: 0;">Productos</h2>
+  <div style="overflow-x: auto;">
+    <table class="pf-items">
+      <% const hasLineDiscount = p.items.some((it) => Number(it.discount_pct) > 0); %>
+      <thead><tr><th>N°</th><th>Código</th><th>Descripción</th><th style="text-align: right;">Cantidad</th><th>Unidad</th><th style="text-align: right;">P. unitario</th><% if (hasLineDiscount) { %><th style="text-align: right;">Desc.</th><% } %><th style="text-align: right;">Total</th></tr></thead>
+      <tbody>
+        <% p.items.forEach((it, i) => { %>
+          <tr>
+            <td><%= i + 1 %></td>
+            <td><%= show(it.product_code) %></td>
+            <td>
+              <strong><%= it.title %></strong>
+              <% if (it.specs.length) { %>
+                <div class="pf-specs">
+                  <% if (it.generic && it.swatch) { %><%= it.specs[0] %> <span class="pf-swatch<%= it.swatch.mixed ? ' mixed' : '' %>" title="<%= it.color %>" <% if (it.swatch.hex) { %>style="background: <%= it.swatch.hex %>;"<% } %>></span><%= it.specs.length > 1 ? ' · ' + it.specs.slice(1).join(' · ') : '' %><%
+                     } else { %><%= it.specs.join(' · ') %><% } %>
+                </div>
+              <% } %>
+            </td>
+            <td style="text-align: right;"><%= Number(it.quantity).toLocaleString('en-US', { maximumFractionDigits: 3 }) %><% if (it.bundles) { %><span class="pf-sub"><%= it.bundles %></span><% } %></td>
+            <td><%= show(it.unit_name) %><% if (it.bundles) { %><span class="pf-sub">Bultos</span><% } %></td>
+            <td style="text-align: right;"><%= unitPrice(it.unit_price) %></td>
+            <% if (hasLineDiscount) { %><td style="text-align: right; white-space: nowrap;"><% if (Number(it.discount_pct) > 0) { %><%= Number(it.discount_pct) %> % <span class="pf-disc-amount">- <%= money(lineDiscount(it)) %></span><% } else { %>—<% } %></td><% } %>
+            <td style="text-align: right;"><strong><%= money(it.line_total) %></strong></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <div class="pf-bottom-view">
+    <div>
+      <% if (p.general_observation) { %><p><span class="muted">Observaciones:</span> <%= p.general_observation %></p><% } %>
+      <% if (p.status_note) { %><p><span class="muted">Nota del estado:</span> <%= p.status_note %></p><% } %>
+    </div>
+    <div class="pf-totals-view">
+      <div><span>Subtotal</span><strong><%= money(p.subtotal) %></strong></div>
+      <div><span>Descuento</span><strong><%= Number(p.discount) > 0 ? `- ${money(p.discount)}` : money(0) %></strong></div>
+      <% tax.subtotals.forEach((row) => { %><div><span>Subtotal <%= row.rate %> %</span><strong><%= money(row.amount) %></strong></div><% }) %>
+      <% tax.taxes.forEach((row) => { %><div><span>IVA <%= row.rate %> %</span><strong><%= money(row.amount) %></strong></div><% }) %>
+      <div class="pf-grand"><span>Total</span><strong><%= money(p.total) %></strong></div>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top: 1rem;">
+  <h2 style="margin-top: 0;">Historial de envíos</h2>
+  <% if (!sends.length) { %>
+    <p class="muted">Todavía no se ha enviado al cliente.</p>
+  <% } else { %>
+    <ul class="pf-sends">
+      <% sends.forEach((s) => { %>
+        <li class="<%= s.ok ? '' : 'is-error' %>">
+          <span class="pf-send-channel"><%= channelLabels[s.channel] || s.channel %></span>
+          <span><%= s.recipient || '—' %><% if (!s.ok) { %> · <strong>No se envió:</strong> <%= s.error %><% } %></span>
+          <span class="muted"><%= s.created_at.slice(0, 16).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1') %><%= s.user_name ? ` · ${s.user_name}` : '' %></span>
+        </li>
+      <% }) %>
+    </ul>
+  <% } %>
+</div>
+
+<%# ---------- Enviar por correo ---------- %>
+<dialog class="pf-dialog" id="mail-dialog">
+  <form method="dialog" class="pf-dialog-body" id="mail-form">
+    <div class="pf-dialog-head pf-mail">
+      <%- include('../partials/action-icon', { name: 'correo', size: 34 }) %>
+      <div><h3>Enviar por correo</h3><p>Se adjunta el PDF de la proforma <%= p.code %>.</p></div>
+    </div>
+    <% if (!mailReady) { %>
+      <div class="pf-note">El servidor todavía no tiene un correo configurado para enviar. Puedes usar <strong>«Abrir en mi correo»</strong>: se abre tu programa de correo con el mensaje y el enlace al PDF.</div>
+    <% } %>
+    <label>Para <input type="text" name="to" value="<%= p.contact_email || '' %>" placeholder="cliente@correo.com (varios separados por coma)" required></label>
+    <label>Copia (CC) <input type="text" name="cc" placeholder="Opcional"></label>
+    <label>Asunto <input type="text" name="subject" maxlength="200" value="Proforma <%= p.code %> — <%= p.client %>"></label>
+    <label>Mensaje <textarea name="message" rows="8"><%= shareText %></textarea></label>
+    <p class="pf-dialog-error" data-error></p>
+    <div class="pf-dialog-foot">
+      <button type="button" class="btn secondary" data-close>Cancelar</button>
+      <button type="button" class="btn secondary" data-mailto>Abrir en mi correo</button>
+      <% if (mailReady) { %><button type="submit" class="btn" data-send>Enviar con PDF adjunto</button><% } %>
+    </div>
+  </form>
+</dialog>
+
+<%# ---------- Enviar por WhatsApp ---------- %>
+<dialog class="pf-dialog" id="wa-dialog">
+  <form method="dialog" class="pf-dialog-body" id="wa-form">
+    <div class="pf-dialog-head pf-wa">
+      <%- include('../partials/action-icon', { name: 'whatsapp', size: 34 }) %>
+      <div><h3>Enviar por WhatsApp</h3><p>Se abre WhatsApp con el mensaje y el enlace para descargar el PDF.</p></div>
+    </div>
+    <label>Número de WhatsApp <input type="tel" name="phone" value="<%= p.contact_phone || '' %>" placeholder="0991234567" required></label>
+    <label>Mensaje <textarea name="message" rows="8"><%= shareText %></textarea></label>
+    <p class="muted" style="margin: 0; font-size: 0.82rem;">El cliente abre el PDF desde el enlace, sin necesidad de usuario. El enlace funciona si el sistema es accesible desde internet.</p>
+    <p class="pf-dialog-error" data-error></p>
+    <div class="pf-dialog-foot">
+      <button type="button" class="btn secondary" data-close>Cancelar</button>
+      <button type="submit" class="btn pf-wa-btn" data-send>Abrir WhatsApp</button>
+    </div>
+  </form>
+</dialog>
+
+<style>
+  .pf-head { align-items: flex-start; }
+  .pf-status { display: inline-block; vertical-align: middle; padding: 0.15rem 0.7rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 12%, #fff); }
+  .pf-approval { margin-bottom: 1rem; display: grid; gap: 0.6rem; }
+  .pf-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .pf-steps li { display: flex; align-items: center; gap: 0.45rem; padding: 0.35rem 0.85rem 0.35rem 0.4rem; border-radius: 999px; background: var(--bg); color: var(--muted); font-size: 0.86rem; font-weight: 600; }
+  .pf-steps li span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e2e8f0; color: #475569; font-size: 0.75rem; }
+  .pf-steps li.done { background: #f0fdfa; color: #0f766e; }
+  .pf-steps li.done span { background: #0d9488; color: #fff; }
+  .pf-steps li.now { background: #fffbeb; color: #b45309; box-shadow: inset 0 0 0 1px #fcd34d; }
+  .pf-steps li.now span { background: #f59e0b; color: #fff; }
+  .pf-approval-body p { margin: 0; }
+  .pf-approval-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .pf-approval-actions input[type="text"] { flex: 1 1 260px; max-width: 420px; }
+  .pf-approved { color: #0f766e; margin-bottom: 0.5rem !important; }
+  .pf-client-sign { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
+  .pf-client-sign img { max-height: 60px; max-width: 200px; border-bottom: 1px solid var(--text, #0f172a); background: #fff; }
+  .pf-client-sign p { color: #15803d; }
+  .pf-approve-btn { background: #0d9488; border-color: #0d9488; }
+  .pf-approve-btn:hover { background: #0f766e; }
+  .pf-convert-btn { background: #7c3aed; border-color: #7c3aed; }
+  .pf-convert-btn:hover { background: #6d28d9; }
+  .pf-warn { color: #b45309; }
+  .pf-hint { font-size: 0.82rem; margin-top: 0.35rem !important; }
+  .pf-actions { display: flex; flex-wrap: wrap; gap: 0.9rem 1.6rem; margin-bottom: 1rem; }
+  .pf-action-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+  .pf-action-group .btn { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .pf-group-title { flex-basis: 100%; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .pf-status-form select { width: auto; }
+  .pf-status-form input[type="text"] { width: 260px; }
+  .pf-mail-btn { background: #2563eb; }
+  .pf-wa-btn { background: #16a34a; border-color: #16a34a; }
+  .pf-wa-btn:hover { background: #15803d; }
+  .pf-items td { vertical-align: top; }
+  .pf-specs { color: var(--muted); font-size: 0.8rem; margin-top: 0.15rem; }
+  .pf-swatch { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 3px; border: 1px solid #94a3b8; vertical-align: -0.1rem; }
+  .pf-swatch.mixed { background: linear-gradient(90deg, #dc2626 0 25%, #facc15 25% 50%, #16a34a 50% 75%, #2563eb 75%); }
+  .pf-sub { display: block; color: var(--muted); font-size: 0.8rem; }
+  .pf-disc-amount { display: block; color: #b45309; font-size: 0.8rem; }
+  .pf-bottom-view { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1.5rem; margin-top: 1rem; }
+  .pf-totals-view { border: 1px solid var(--border); border-radius: 12px; padding: 0.6rem 1rem; background: var(--bg); }
+  .pf-totals-view > div { display: flex; justify-content: space-between; padding: 0.25rem 0; }
+  .pf-totals-view > div > span { color: var(--muted); }
+  .pf-totals-view .pf-grand { border-top: 2px solid var(--border); margin-top: 0.3rem; padding-top: 0.5rem; font-size: 1.15rem; }
+  .pf-totals-view .pf-grand span { color: var(--text); font-weight: 700; }
+  .pf-totals-view .pf-grand strong { color: var(--primary); }
+  .pf-sends { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+  .pf-sends li { display: grid; grid-template-columns: 130px 1fr auto; gap: 0.75rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: var(--bg); font-size: 0.9rem; }
+  .pf-sends li.is-error { background: #fef2f2; color: #991b1b; }
+  .pf-send-channel { font-weight: 600; }
+  .pf-dialog { border: 0; border-radius: 16px; padding: 0; width: min(560px, 94vw); box-shadow: 0 25px 60px rgba(15, 23, 42, 0.3); }
+  .pf-dialog::backdrop { background: rgba(15, 23, 42, 0.5); }
+  .pf-dialog-body { display: grid; gap: 0.7rem; padding: 1.25rem 1.4rem; }
+  .pf-dialog-body label { display: grid; gap: 0.25rem; margin: 0; }
+  .pf-dialog-head { display: flex; gap: 0.8rem; align-items: center; margin: -1.25rem -1.4rem 0.2rem; padding: 1rem 1.4rem; border-radius: 16px 16px 0 0; }
+  .pf-dialog-head h3 { margin: 0; }
+  .pf-dialog-head p { margin: 0.1rem 0 0; color: var(--muted); font-size: 0.88rem; }
+  .pf-mail { background: linear-gradient(90deg, #dbeafe, #fff); }
+  .pf-wa { background: linear-gradient(90deg, #dcfce7, #fff); }
+  .pf-note { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 10px; padding: 0.6rem 0.8rem; font-size: 0.86rem; }
+  .pf-dialog-error { color: var(--danger); margin: 0; min-height: 1em; font-size: 0.88rem; }
+  .pf-dialog-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; }
+  @media (max-width: 760px) { .pf-bottom-view { grid-template-columns: 1fr; } .pf-sends li { grid-template-columns: 1fr; gap: 0.1rem; } }
+</style>
+
+<script>
+  (function () {
+    const BASE = '/pedidos/proformas/<%= p.id %>';
+    const LINK = <%- JSON.stringify(link).replace(/</g, '\\u003c') %>;
+    const toast = (message, tone = 'success') => (window.appAlert ? window.appAlert({ title: tone === 'success' ? 'Listo' : 'Atención', message, tone }) : window.alert(message));
+
+    async function post(path, data) {
+      const res = await fetch(BASE + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body: new URLSearchParams(data)
+      });
+      const json = await res.json().catch(() => ({ error: 'Respuesta inesperada del servidor.' }));
+      if (!res.ok) throw new Error(json.error || 'No se pudo completar la acción.');
+      return json;
+    }
+
+    document.querySelectorAll('[data-open]').forEach((button) => {
+      button.addEventListener('click', () => document.getElementById(button.dataset.open).showModal());
+    });
+    document.querySelectorAll('.pf-dialog [data-close]').forEach((button) => {
+      button.addEventListener('click', () => button.closest('dialog').close());
+    });
+
+    // Correo con PDF adjunto (servidor) o desde el correo de la persona (mailto con el enlace).
+    const mailForm = document.getElementById('mail-form');
+    const mailError = mailForm.querySelector('[data-error]');
+    mailForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const data = Object.fromEntries(new FormData(mailForm));
+      const button = mailForm.querySelector('[data-send]');
+      mailError.textContent = '';
+      button.disabled = true;
+      button.textContent = 'Enviando…';
+      try {
+        const result = await post('/correo', data);
+        mailForm.closest('dialog').close();
+        await toast(result.message);
+        location.reload();
+      } catch (err) {
+        mailError.textContent = err.message;
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Enviar con PDF adjunto';
+      }
+    });
+    mailForm.querySelector('[data-mailto]').addEventListener('click', async () => {
+      const data = Object.fromEntries(new FormData(mailForm));
+      const params = new URLSearchParams();
+      if (data.cc) params.set('cc', data.cc);
+      params.set('subject', data.subject);
+      params.set('body', data.message.includes(LINK) ? data.message : `${data.message}\n\n${LINK}`);
+      window.location.href = `mailto:${encodeURIComponent(data.to || '').replace(/%2C/gi, ',')}?${params.toString().replace(/\+/g, '%20')}`;
+      try { await post('/correo-manual', { to: data.to }); } catch { /* el registro es opcional */ }
+      mailForm.closest('dialog').close();
+    });
+
+    // WhatsApp: el servidor valida el número y registra el envío; se abre el chat en otra pestaña.
+    const waForm = document.getElementById('wa-form');
+    const waError = waForm.querySelector('[data-error]');
+    waForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      waError.textContent = '';
+      const win = window.open('', '_blank'); // se abre antes del fetch para que el navegador no la bloquee
+      try {
+        const result = await post('/whatsapp', Object.fromEntries(new FormData(waForm)));
+        if (win) win.location.href = result.url; else window.location.href = result.url;
+        waForm.closest('dialog').close();
+        setTimeout(() => location.reload(), 600);
+      } catch (err) {
+        if (win) win.close();
+        waError.textContent = err.message;
+      }
+    });
+
+    document.getElementById('copy-link').addEventListener('click', async (event) => {
+      try {
+        await navigator.clipboard.writeText(event.currentTarget.dataset.link);
+        toast('Enlace copiado. Quien lo abra puede ver y descargar el PDF de esta proforma.');
+      } catch {
+        window.prompt('Copia el enlace:', event.currentTarget.dataset.link);
+      }
+    });
+
+    // Desde la lista: ?enviar=correo o ?enviar=whatsapp abre el cuadro correspondiente.
+    const enviar = new URLSearchParams(location.search).get('enviar');
+    if (enviar === 'correo') document.getElementById('mail-dialog').showModal();
+    if (enviar === 'whatsapp') document.getElementById('wa-dialog').showModal();
+  })();
+</script>
+
+<%- include('../partials/footer') %>

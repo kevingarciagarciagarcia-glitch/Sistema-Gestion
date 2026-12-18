@@ -1,5 +1,20 @@
 <div class="userbox">
-  <% if (hasPermission('perfiles', 'consultar') || hasPermission('usuarios', 'consultar')) { %>
+  <% if (currentUser) { %>
+    <div class="notif" id="notif" data-user="<%= currentUser.id %>">
+      <button type="button" class="notif-bell" id="notifBell" aria-haspopup="true" aria-expanded="false" title="Mis avisos">
+        🔔 <span>Avisos</span> <span class="notif-count" id="notifCount" hidden>0</span>
+      </button>
+      <div class="notif-panel" id="notifPanel" hidden>
+        <div class="notif-panel-head">
+          <strong>Mis avisos</strong>
+          <a href="/notificaciones">Ver todos</a>
+        </div>
+        <ul class="notif-list" id="notifList"><li class="notif-empty">Cargando…</li></ul>
+      </div>
+    </div>
+    <script src="/js/notifications.js" defer></script>
+  <% } %>
+  <% if (hasPermission('perfiles', 'consultar') || hasPermission('usuarios', 'consultar') || hasPermission('config_notificaciones', 'consultar')) { %>
     <a href="/administracion/perfiles" style="font-size: 0.85rem; color: var(--muted); text-decoration: none; white-space: nowrap;">🛡️ Administración</a>
   <% } %>
   <% if (hasPermission('mensajes', 'consultar')) { %>

@@ -58,7 +58,12 @@ test('default kg to produce adds 5% rounded to two decimals', () => {
 test('roll measure is shown as width + FL + FF + FS x thickness', () => {
   assert.equal(
     rollMeasureLabel({ width: 60, lateral: 12, fondo: 0, superior: 0, thickness: 0.05 }),
-    '60 + FL 12 + FF 0 + FS 0 × 0.05'
+    '60 + FL 12 × 0.05'
   );
-  assert.equal(rollMeasureLabel({ width: 60 }), '60 + FL — + FF — + FS — × —');
+  assert.equal(
+    rollMeasureLabel({ width: 20, lateral: 2, fondo: 3, superior: 4, thickness: 1.2 }),
+    '20 + FL 2 + FF 3 + FS 4 × 1.2'
+  );
+  assert.equal(rollMeasureLabel({ width: 60, lateral: 0, fondo: 0, superior: 0, thickness: 0.05 }), '60 × 0.05');
+  assert.equal(rollMeasureLabel({ width: 60 }), '60 × —');
 });

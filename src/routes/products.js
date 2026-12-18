@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import multer from 'multer';
+import { ivaRate, selectableRates } from '../einvoice/catalogs.js';
 import db from '../db/index.js';
 import { hasPermission, requirePermission } from '../auth.js';
 import { buildTemplateWorkbook, buildExportWorkbook, importFromBuffer, MAX_IMPORT_PRINTING_COLORS } from '../bulkImport.js';
@@ -429,6 +430,7 @@ router.get('/new', requireProductPermission('agregar'), asyncHandler(async (req,
   }
 
   res.render('products/form', {
+    ivaRates: selectableRates(),
     product,
     categoryOptions: await getCategoryOptions(),
     units: await getUnits(),
@@ -475,9 +477,9 @@ router.post('/', requireProductPermission('agregar'), asyncHandler(async (req, r
         width, length, thickness, color,
         has_printing, printing_type, printing_side, printing_reference, printing_colors,
         has_fuelle, fuelle_type, fuelle_measure_1, fuelle_measure_2,
-        spec_code, spec_brand, spec_family, spec_presentation, printing_image_id, product_type, label_id
+        spec_code, spec_brand, spec_family, spec_presentation, printing_image_id, product_type, label_id, iva_rate_code
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING id
     `).run(
       sku.trim(),
@@ -506,7 +508,8 @@ router.post('/', requireProductPermission('agregar'), asyncHandler(async (req, r
       extras.spec_presentation,
       await existingImageId(extras.printing_image_id),
       terminado.data.product_type,
-      terminado.data.label_id
+      terminado.data.label_id,
+      ivaRate(req.body.iva_rate_code)?.code || null
     );
     productId = info.lastInsertRowid;
   } catch (err) {
@@ -632,6 +635,7 @@ router.get('/:id/edit', requireProductPermission('modificar'), asyncHandler(asyn
   if (!product) return res.redirect('/inventario/productos');
 
   res.render('products/form', {
+    ivaRates: selectableRates(),
     product,
     categoryOptions: await getCategoryOptions(),
     units: await getUnits(),
@@ -673,7 +677,7 @@ router.post('/:id', requireProductPermission('modificar'), asyncHandler(async (r
           has_printing = ?, printing_type = ?, printing_side = ?, printing_reference = ?, printing_colors = ?,
           has_fuelle = ?, fuelle_type = ?, fuelle_measure_1 = ?, fuelle_measure_2 = ?,
           spec_code = ?, spec_brand = ?, spec_family = ?, spec_presentation = ?, printing_image_id = ?,
-          product_type = ?, label_id = ?
+          product_type = ?, label_id = ?, iva_rate_code = ?
       WHERE id = ?
     `).run(
       sku.trim(),
@@ -702,6 +706,7 @@ router.post('/:id', requireProductPermission('modificar'), asyncHandler(async (r
       await existingImageId(extras.printing_image_id),
       terminado.data.product_type,
       terminado.data.label_id,
+      ivaRate(req.body.iva_rate_code)?.code || null,
       req.params.id
     );
   } catch (err) {

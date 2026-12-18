@@ -1,0 +1,366 @@
+<%- include('../partials/orders-header', { currentPage: 'invoices' }) %>
+<%
+  const h = state.header;
+  const action = invoice ? `/pedidos/facturas/${invoice.id}` : '/pedidos/facturas';
+  const json = (value) => JSON.stringify(value).replace(/</g, '\\u003c');
+  const client = people.find((p) => p.id === Number(h.client_id));
+  const personText = (p) => `${p.name}${p.doc ? ` (${p.doc})` : ''}`;
+%>
+
+<div class="toolbar">
+  <div>
+    <h1 style="margin: 0;"><%= invoice ? `Editar factura ${invoice.number || `borrador #${invoice.id}`}` : 'Nueva factura' %></h1>
+    <div class="muted">
+      <% if (h.sales_order_id) { %>Orden de pedido <a href="/pedidos/<%= h.sales_order_id %>">#<%= h.sales_order_id %></a><%= h.dispatch_id ? ` · despacho #${h.dispatch_id}` : '' %> · <% } %>
+      Fecha de emisión: <%= (invoice?.number ? invoice.issue_date : today).split('-').reverse().join('/') %>
+      <% if (environment === 1) { %> · <strong style="color: var(--warning);">Ambiente de PRUEBAS</strong><% } %>
+    </div>
+  </div>
+  <a class="btn secondary" href="<%= invoice ? action : (h.sales_order_id ? `/pedidos/${h.sales_order_id}` : '/pedidos/facturas') %>">Volver</a>
+</div>
+
+<% if (error) { %><div class="alert error"><%= error %></div><% } %>
+<% if (!points.length) { %><div class="alert error">No hay puntos de emisión. Créalos en <a href="/pedidos/facturas/configuracion">Conf. de facturación</a>.</div><% } %>
+
+<form method="post" action="<%= action %>" id="inv-form">
+  <input type="hidden" name="sales_order_id" value="<%= h.sales_order_id || '' %>">
+  <input type="hidden" name="dispatch_id" value="<%= h.dispatch_id || '' %>">
+  <input type="hidden" name="confirm_final" value="">
+
+  <div class="card">
+    <h2 style="margin-top: 0;">Cliente</h2>
+    <div class="form-grid">
+      <div class="field">
+        <label for="client_text">Buscar cliente registrado</label>
+        <input type="text" id="client_text" data-pick-list="inv-people" data-pick-target="client_id" value="<%= client ? personText(client) : '' %>" placeholder="Nombre, RUC o cédula" autocomplete="off">
+        <input type="hidden" name="client_id" id="client_id" value="<%= h.client_id || '' %>">
+      </div>
+      <div class="field">
+        <label for="buyer_id_type">Tipo de identificación</label>
+        <select name="buyer_id_type" id="buyer_id_type" required>
+          <option value="">Elige…</option>
+          <% buyerTypes.forEach((t) => { %><option value="<%= t.code %>" <%= h.buyer_id_type === t.code ? 'selected' : '' %>><%= t.label %></option><% }) %>
+        </select>
+      </div>
+      <div class="field">
+        <label for="buyer_id">Identificación</label>
+        <input type="text" name="buyer_id" id="buyer_id" maxlength="20" value="<%= h.buyer_id || '' %>" required>
+      </div>
+      <div class="field">
+        <label for="buyer_name">Razón social / Nombre</label>
+        <input type="text" name="buyer_name" id="buyer_name" maxlength="300" value="<%= h.buyer_name || '' %>" required>
+      </div>
+      <div class="field">
+        <label for="buyer_address">Dirección</label>
+        <input type="text" name="buyer_address" id="buyer_address" maxlength="300" value="<%= h.buyer_address || '' %>">
+      </div>
+      <div class="field">
+        <label for="buyer_email">Correo (recibe la factura)</label>
+        <input type="text" name="buyer_email" id="buyer_email" maxlength="300" value="<%= h.buyer_email || '' %>" placeholder="varios separados por coma">
+      </div>
+      <div class="field">
+        <label for="buyer_phone">Teléfono</label>
+        <input type="text" name="buyer_phone" id="buyer_phone" maxlength="50" value="<%= h.buyer_phone || '' %>">
+      </div>
+      <div class="field">
+        <label for="emission_point_id">Punto de emisión</label>
+        <% if (invoice?.number) { %>
+          <input type="hidden" name="emission_point_id" value="<%= invoice.emission_point_id %>">
+          <input type="text" value="<%= invoice.number %>" disabled title="La factura ya tiene número">
+        <% } else { %>
+          <select name="emission_point_id" id="emission_point_id" required>
+            <% points.forEach((p) => { %><option value="<%= p.id %>" <%= Number(h.emission_point_id) === p.id ? 'selected' : '' %>><%= p.establishment %>-<%= p.point %><%= p.description ? ` · ${p.description}` : '' %></option><% }) %>
+          </select>
+        <% } %>
+      </div>
+      <div class="field">
+        <label for="remission_guide">Guía de remisión (opcional)</label>
+        <input type="text" name="remission_guide" id="remission_guide" maxlength="17" pattern="\d{3}-\d{3}-\d{9}" title="Formato 001-001-000000001" placeholder="001-001-000000001" value="<%= h.remission_guide || '' %>">
+      </div>
+      <div class="field">
+        <label for="seller_id">Vendedor</label>
+        <select name="seller_id" id="seller_id">
+          <option value="">Sin vendedor</option>
+          <% sellers.forEach((s) => { %><option value="<%= s.id %>" <%= Number(h.seller_id) === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %>
+        </select>
+      </div>
+    </div>
+    <p class="alert error" id="seller-warning" <%= h.seller_id ? 'hidden' : '' %>>⚠️ Coloca el vendedor de esta factura: recibe sus avisos (autorizada, devuelta por el SRI, anulada). Sin vendedor, los avisos van a quien la creó.</p>
+    <script>
+      (function () {
+        var select = document.getElementById('seller_id');
+        var warning = document.getElementById('seller-warning');
+        select.addEventListener('change', function () { warning.hidden = Boolean(select.value); });
+      })();
+    </script>
+    <p class="alert error" id="final-warning" hidden></p>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top: 0;">Productos</h2>
+    <div style="overflow-x: auto;">
+      <table class="inv-table">
+        <thead>
+          <tr>
+            <th>N°</th><th style="min-width: 110px;">Código</th><th style="min-width: 220px;">Descripción</th><th style="min-width: 105px;">Cantidad</th>
+            <th style="min-width: 105px;">Precio U.</th><th style="min-width: 80px;">Desc. %</th><th style="min-width: 115px;">IVA</th><th class="num" style="min-width: 80px;">Subtotal</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="inv-items"></tbody>
+      </table>
+    </div>
+    <div class="inv-add">
+      <input type="text" id="product_text" data-pick-list="inv-products" data-pick-target="product_pick" placeholder="Buscar producto por código o nombre" aria-label="Buscar producto" autocomplete="off">
+      <input type="hidden" id="product_pick">
+      <button type="button" class="btn secondary" id="add-item">+ Línea vacía</button>
+    </div>
+  </div>
+
+  <div class="inv-bottom">
+    <div>
+      <div class="card">
+        <div class="toolbar" style="margin-bottom: 0.5rem;"><h2 style="margin: 0;">Forma de pago</h2><button type="button" class="btn secondary" id="add-payment">+ Otra forma de pago</button></div>
+        <div id="inv-payments"></div>
+        <p class="alert error" id="payment-warning" hidden></p>
+      </div>
+      <div class="card">
+        <div class="toolbar" style="margin-bottom: 0.5rem;"><h2 style="margin: 0;">Información adicional</h2><button type="button" class="btn secondary" id="add-info">+ Campo</button></div>
+        <p class="muted" style="margin-top: 0; font-size: 0.85rem;">El correo y el teléfono del cliente se agregan solos.</p>
+        <div id="inv-info"></div>
+      </div>
+    </div>
+    <div class="card inv-totals">
+      <table><tbody id="inv-totals"></tbody></table>
+      <div class="inv-grand"><span>TOTAL</span><span id="inv-total">$0.00</span></div>
+      <div class="inv-actions">
+        <% if (canIssue && points.length) { %><button type="submit" class="btn" name="action" value="emitir">Guardar y emitir</button><% } %>
+        <button type="submit" class="btn secondary" name="action" value="guardar">Guardar borrador</button>
+      </div>
+      <p class="muted" style="font-size: 0.82rem; margin-bottom: 0;">Al emitir se asigna el número, se firma y se envía al SRI en ese momento.</p>
+    </div>
+  </div>
+
+  <datalist id="inv-people">
+    <% people.forEach((p) => { %><option value="<%= personText(p) %>" data-id="<%= p.id %>" data-code="<%= p.doc || '' %>"></option><% }) %>
+  </datalist>
+  <datalist id="inv-products">
+    <% products.forEach((p) => { %><option value="<%= p.sku %> · <%= p.name %>" data-id="<%= p.id %>" data-code="<%= p.sku %>" data-name="<%= p.name %>" data-rate="<%= p.iva_rate_code || '' %>" data-unit="<%= p.unit_name || '' %>"></option><% }) %>
+  </datalist>
+</form>
+
+<template id="item-template">
+  <tr>
+    <td class="inv-n"></td>
+    <td>
+      <input type="text" data-f="main_code" maxlength="25" aria-label="Código">
+      <input type="hidden" data-f="aux_code"><input type="hidden" data-f="sales_order_item_id"><input type="hidden" data-f="product_id"><input type="hidden" data-f="details">
+    </td>
+    <td><input type="text" data-f="description" maxlength="300" aria-label="Descripción"><small class="muted inv-details"></small></td>
+    <td><input type="text" inputmode="decimal" data-f="quantity" aria-label="Cantidad"></td>
+    <td><input type="text" inputmode="decimal" data-f="unit_price" aria-label="Precio unitario"></td>
+    <td><input type="text" inputmode="decimal" data-f="discount_pct" aria-label="Descuento en porcentaje"></td>
+    <td><select data-f="rate_code" aria-label="Tarifa de IVA"><% rates.forEach((r) => { %><option value="<%= r.code %>"><%= r.label %></option><% }) %></select></td>
+    <td class="num inv-subtotal">0.00</td>
+    <td><button type="button" class="btn danger icon-btn" data-remove title="Quitar línea" aria-label="Quitar línea"><%- include('../partials/action-icon', { name: 'quitar' }) %></button></td>
+  </tr>
+</template>
+<template id="payment-template">
+  <div class="inv-row">
+    <select data-f="method" aria-label="Forma de pago" style="flex: 2 1 220px;"><% paymentMethods.forEach((m) => { %><option value="<%= m.code %>"><%= m.code %> · <%= m.label %></option><% }) %></select>
+    <label style="flex: 1 1 90px;">Valor ($)<input type="text" inputmode="decimal" data-f="amount"></label>
+    <label style="flex: 1 1 90px;">Plazo (días)<input type="text" inputmode="numeric" data-f="term" maxlength="4"></label>
+    <button type="button" class="btn danger icon-btn" data-remove title="Quitar" aria-label="Quitar"><%- include('../partials/action-icon', { name: 'quitar' }) %></button>
+  </div>
+</template>
+<template id="info-template">
+  <div class="inv-row">
+    <input type="text" data-f="name" placeholder="Nombre" aria-label="Nombre" maxlength="300" style="flex: 1 1 130px;">
+    <input type="text" data-f="value" placeholder="Valor" aria-label="Valor" maxlength="300" style="flex: 2 1 220px;">
+    <button type="button" class="btn danger icon-btn" data-remove title="Quitar" aria-label="Quitar"><%- include('../partials/action-icon', { name: 'quitar' }) %></button>
+  </div>
+</template>
+
+<style>
+  .inv-table input, .inv-table select, .inv-row input, .inv-row select { width: 100%; margin: 0; }
+  .inv-table td { vertical-align: top; }
+  .inv-table .num { text-align: right; white-space: nowrap; }
+  .inv-table td.inv-subtotal, .inv-table td.inv-n { padding-top: 1.1rem; }
+  .inv-add { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+  .inv-add input { flex: 1 1 260px; max-width: 460px; }
+  .inv-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem; align-items: flex-end; }
+  .inv-row input, .inv-row select { width: auto; min-width: 0; }
+  .inv-row label { min-width: 0; margin: 0; font-size: 0.8rem; color: var(--muted); }
+  .inv-row label input { display: block; width: 100%; margin-top: 0.15rem; }
+  .inv-bottom { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1.25rem; align-items: start; }
+  .inv-totals { position: sticky; top: 1rem; }
+  .inv-totals table { width: 100%; }
+  .inv-totals td:last-child { text-align: right; white-space: nowrap; }
+  .inv-grand { display: flex; justify-content: space-between; font-size: 1.25rem; font-weight: 700; margin: 0.75rem 0; }
+  .inv-actions { display: grid; gap: 0.5rem; }
+  .inv-actions .btn { text-align: center; }
+  @media (max-width: 960px) { .inv-bottom { grid-template-columns: minmax(0, 1fr); } .inv-totals { position: static; } }
+</style>
+
+<script src="/js/list-picker.js"></script>
+<%- include('../partials/sri-wait') %>
+<script type="module">
+  // Los importes se calculan con el mismo módulo que usa el servidor.
+  import { lineAmounts, computeInvoice, centsText, toScaled } from '/pedidos/facturas/js/totals.js';
+
+  const initial = <%- json({ items: state.items, payments: state.payments, info: state.info }) %>;
+  const rates = <%- json(rates) %>;
+  const defaultRate = <%- json(defaultRate) %>;
+  const finalConsumer = <%- json(finalConsumer) %>;
+  const environment = <%- json(environment) %>;
+  const limits = { items: <%= maxItems %>, info: <%= maxInfo %> };
+  const $ = (id) => document.getElementById(id);
+  const form = $('inv-form');
+  let total = 0;
+
+  // Filas dinámicas: cada campo se llama lista[n][campo] según su posición.
+  function addRow(list, box, template, data, max = Infinity) {
+    if (box.children.length >= max) { window.appAlert(`Se admiten hasta ${max} filas.`); return null; }
+    const row = $(template).content.firstElementChild.cloneNode(true);
+    row.querySelectorAll('[data-f]').forEach((el) => {
+      const value = data[el.dataset.f];
+      if (value !== undefined && value !== null) el.value = typeof value === 'object' ? JSON.stringify(value) : value;
+    });
+    row.dataset.list = list;
+    box.append(row);
+    refresh();
+    return row;
+  }
+  function renumber() {
+    document.querySelectorAll('[data-list]').forEach((row) => {
+      const index = [...row.parentElement.children].indexOf(row);
+      row.querySelectorAll('[data-f]').forEach((el) => { el.name = `${row.dataset.list}[${index}][${el.dataset.f}]`; });
+      const n = row.querySelector('.inv-n');
+      if (n) n.textContent = index + 1;
+    });
+  }
+  const addItem = (data) => {
+    const row = addRow('items', $('inv-items'), 'item-template', { discount_pct: '0', rate_code: defaultRate, details: [], ...data }, limits.items);
+    if (row) row.querySelector('.inv-details').textContent = (data.details || []).map((d) => `${d.name}: ${d.value}`).join(' · ');
+    return row;
+  };
+  const addPayment = (data) => addRow('payments', $('inv-payments'), 'payment-template', data, 8);
+  const addInfo = (data) => addRow('info', $('inv-info'), 'info-template', data, limits.info);
+  const field = (row, name) => row.querySelector(`[data-f="${name}"]`);
+
+  function refresh() {
+    renumber();
+    const valid = [];
+    for (const row of $('inv-items').children) {
+      const item = Object.fromEntries(['quantity', 'unit_price', 'discount_pct', 'rate_code'].map((f) => [f, field(row, f).value]));
+      const amounts = lineAmounts(item.quantity, item.unit_price, item.discount_pct);
+      row.querySelector('.inv-subtotal').textContent = amounts ? centsText(amounts.subtotal) : '—';
+      if (amounts) valid.push(item);
+    }
+    const result = computeInvoice(valid);
+    total = result.total;
+    const label = (code) => rates.find((r) => r.code === code)?.label || code;
+    const lines = [
+      ...result.groups.map((g) => [`Subtotal ${label(g.rate_code)}`, g.base]),
+      ['Descuento', result.discount], ['Subtotal sin impuestos', result.subtotal],
+      ...result.groups.filter((g) => g.rate > 0).map((g) => [`IVA ${label(g.rate_code)}`, g.amount])
+    ];
+    $('inv-totals').replaceChildren(...lines.map(([text, amount]) => {
+      const tr = document.createElement('tr');
+      tr.append(...[text, `$${centsText(amount)}`].map((t) => Object.assign(document.createElement('td'), { textContent: t })));
+      return tr;
+    }));
+    $('inv-total').textContent = `$${centsText(total)}`;
+
+    // Con una sola forma de pago, el valor es el total.
+    const payments = [...$('inv-payments').children];
+    payments.forEach((row) => {
+      field(row, 'amount').readOnly = payments.length === 1;
+      row.querySelector('[data-remove]').hidden = payments.length === 1;
+    });
+    if (payments.length === 1) field(payments[0], 'amount').value = centsText(total);
+    const paid = payments.reduce((sum, row) => sum + Number(toScaled(field(row, 'amount').value, 2) || 0), 0);
+    $('payment-warning').hidden = paid === total;
+    $('payment-warning').textContent = paid < total ? `Faltan $${centsText(total - paid)} por asignar.` : `Las formas de pago superan el total en $${centsText(Math.max(0, paid - total))}.`;
+
+    const isFinal = $('buyer_id_type').value === finalConsumer.type;
+    $('final-warning').hidden = !isFinal;
+    $('final-warning').textContent = total > finalConsumer.max
+      ? 'Una factura de más de USD 50 debe identificar al cliente: no se puede emitir a consumidor final.'
+      : 'Las facturas a consumidor final no se pueden anular. Si el cliente da sus datos, úsalos.';
+  }
+
+  (initial.items.length ? initial.items : [{}]).forEach(addItem);
+  (initial.payments.length ? initial.payments : [{ method: '20' }]).forEach(addPayment);
+  initial.info.forEach(addInfo);
+
+  form.addEventListener('input', refresh);
+  form.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-remove]');
+    if (!button) return;
+    button.closest('[data-list]').remove();
+    refresh();
+  });
+  $('add-item').addEventListener('click', () => { const row = addItem({}); if (row) field(row, 'main_code').focus(); });
+  $('add-payment').addEventListener('click', () => addPayment({ method: '01' }));
+  $('add-info').addEventListener('click', () => { const row = addInfo({}); if (row) field(row, 'name').focus(); });
+
+  // Producto del inventario: ocupa la línea vacía o agrega otra.
+  $('product_pick').addEventListener('change', () => {
+    const id = $('product_pick').value;
+    if (!id) return;
+    const option = [...$('inv-products').options].find((o) => o.dataset.id === id);
+    const empty = [...$('inv-items').children].find((row) => !field(row, 'main_code').value && !field(row, 'description').value);
+    if (empty) empty.remove();
+    const row = addItem({
+      product_id: id, main_code: option.dataset.code, description: option.dataset.name, quantity: '1', rate_code: option.dataset.rate || defaultRate,
+      details: option.dataset.unit ? [{ name: 'Unidad', value: option.dataset.unit }] : []
+    });
+    $('product_text').value = '';
+    $('product_pick').value = '';
+    if (row) field(row, 'quantity').select();
+  });
+
+  $('client_id').addEventListener('change', async () => {
+    const id = $('client_id').value;
+    if (!id) return;
+    const response = await fetch(`/pedidos/facturas/clientes/${id}`);
+    if (!response.ok) return;
+    const buyer = await response.json();
+    for (const key of ['buyer_id_type', 'buyer_id', 'buyer_name', 'buyer_address', 'buyer_email', 'buyer_phone']) $(key).value = buyer[key] || '';
+    const payments = $('inv-payments').children;
+    if (payments.length === 1) field(payments[0], 'term').value = buyer.payment_days || '';
+    applyBuyerType();
+  });
+
+  function applyBuyerType() {
+    const isFinal = $('buyer_id_type').value === finalConsumer.type;
+    if (isFinal) { $('buyer_id').value = finalConsumer.id; $('buyer_name').value = finalConsumer.name; }
+    else if ($('buyer_id').value === finalConsumer.id) { $('buyer_id').value = ''; $('buyer_name').value = ''; }
+    $('buyer_id').readOnly = isFinal;
+    $('buyer_name').readOnly = isFinal;
+    refresh();
+  }
+  $('buyer_id_type').addEventListener('change', applyBuyerType);
+  applyBuyerType();
+
+  // Enter no debe emitir una factura por accidente.
+  form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) e.preventDefault(); });
+
+  form.addEventListener('submit', async (e) => {
+    if (e.submitter?.value !== 'emitir' || form.dataset.confirmed) return;
+    e.preventDefault();
+    const isFinal = $('buyer_id_type').value === finalConsumer.type;
+    const ok = await window.appConfirm({
+      title: '¿Emitir la factura?',
+      message: `${$('buyer_name').value} · Total $${centsText(total)}. Se firma y se envía al SRI${environment === 1 ? ' (ambiente de pruebas)' : ''}; después ya no se puede modificar.${isFinal ? ' Al ser a consumidor final, tampoco se podrá anular.' : ''}`,
+      tone: 'warning', confirmText: 'Sí, emitir', cancelText: 'Revisar'
+    });
+    if (!ok) return;
+    form.elements.confirm_final.value = isFinal ? '1' : '';
+    form.dataset.confirmed = '1';
+    window.showSriWait();
+    form.requestSubmit(e.submitter);
+  });
+</script>
+
+<%- include('../partials/footer') %>

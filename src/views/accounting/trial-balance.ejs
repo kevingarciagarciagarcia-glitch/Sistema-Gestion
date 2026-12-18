@@ -1,0 +1,94 @@
+<%- include('../partials/accounting-header', { currentPage: 'balance' }) %>
+<%- include('../partials/accounting-styles') %>
+<% const qs = new URLSearchParams({ anio: filters.anio, mes: filters.mes, nivel: filters.nivel }).toString(); %>
+<% const T = result.total; %>
+
+<div class="acc-head">
+  <div>
+    <h1>Balance de comprobación · <%= title %></h1>
+    <p class="muted">
+      Del <%= result.from %> al <%= result.to %> · solo asientos contabilizados ·
+      <% if (result.balanced) { %><span class="acc-ok">✔ Cuadra</span><% } else { %><span class="acc-bad">✖ No cuadra</span><% } %>
+    </p>
+  </div>
+  <div class="acc-head-actions no-print">
+    <a class="btn secondary" href="/contabilidad/balance/exportar?<%= qs %>">⬇ Excel</a>
+    <button type="button" class="btn secondary" onclick="window.print()">🖨 Imprimir</button>
+  </div>
+</div>
+
+<div class="card no-print">
+  <form method="get" class="acc-filters">
+    <div class="field"><label for="anio">Año</label><input type="number" id="anio" name="anio" min="2000" max="2999" value="<%= filters.anio %>"></div>
+    <div class="field">
+      <label for="mes">Período</label>
+      <select id="mes" name="mes">
+        <option value="" <%= filters.mes === '' ? 'selected' : '' %>>Todo el año</option>
+        <% MONTH_NAMES.forEach((m, i) => { %><option value="<%= i + 1 %>" <%= filters.mes === i + 1 ? 'selected' : '' %>><%= m %></option><% }) %>
+      </select>
+    </div>
+    <div class="field">
+      <label for="nivel">Nivel de cuenta</label>
+      <select id="nivel" name="nivel">
+        <option value="">Todos (hasta las de movimiento)</option>
+        <% for (let n = 1; n <= result.maxLevel; n++) { %><option value="<%= n %>" <%= filters.nivel === n ? 'selected' : '' %>>Hasta nivel <%= n %></option><% } %>
+      </select>
+    </div>
+    <button class="btn" type="submit">Ver</button>
+  </form>
+</div>
+
+<div class="card" style="padding: 0; overflow-x: auto;">
+  <table class="acc-table tb-table">
+    <thead>
+      <tr>
+        <th rowspan="2" style="width: 120px;">Código</th>
+        <th rowspan="2">Cuenta</th>
+        <th colspan="2" class="tb-group">Saldo inicial</th>
+        <th colspan="2" class="tb-group">Movimientos</th>
+        <th colspan="2" class="tb-group">Saldo final</th>
+      </tr>
+      <tr>
+        <th class="acc-num">Deudor</th><th class="acc-num">Acreedor</th>
+        <th class="acc-num">Debe</th><th class="acc-num">Haber</th>
+        <th class="acc-num">Deudor</th><th class="acc-num">Acreedor</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% result.lines.forEach(a => { %>
+        <tr class="<%= a.is_movement ? '' : 'tb-parent' %>">
+          <td class="acc-code"><a href="/contabilidad/mayor?cuenta=<%= a.id %>&desde=<%= result.from %>&hasta=<%= result.to %>" title="Ver el mayor"><%= a.code %></a></td>
+          <td style="padding-left: <%= 0.55 + (a.level - 1) * 0.9 %>rem;"><%= a.name %></td>
+          <td class="acc-num"><%= a.open.debtor ? formatMoney(a.open.debtor) : '' %></td>
+          <td class="acc-num"><%= a.open.creditor ? formatMoney(a.open.creditor) : '' %></td>
+          <td class="acc-num"><%= a.debit ? formatMoney(a.debit) : '' %></td>
+          <td class="acc-num"><%= a.credit ? formatMoney(a.credit) : '' %></td>
+          <td class="acc-num"><%= a.close.debtor ? formatMoney(a.close.debtor) : '' %></td>
+          <td class="acc-num"><%= a.close.creditor ? formatMoney(a.close.creditor) : '' %></td>
+        </tr>
+      <% }) %>
+      <% if (!result.lines.length) { %>
+        <tr><td colspan="8" class="empty">No hay asientos contabilizados hasta el <%= result.to %>.</td></tr>
+      <% } %>
+    </tbody>
+    <tfoot>
+      <tr>
+        <td colspan="2" style="text-align: right;">Totales <% if (result.balanced) { %><span class="acc-ok">✔</span><% } else { %><span class="acc-bad">✖ no cuadra</span><% } %></td>
+        <td class="acc-num"><%= formatMoney(T.openDebtor) %></td>
+        <td class="acc-num"><%= formatMoney(T.openCreditor) %></td>
+        <td class="acc-num"><%= formatMoney(T.debit) %></td>
+        <td class="acc-num"><%= formatMoney(T.credit) %></td>
+        <td class="acc-num"><%= formatMoney(T.debtor) %></td>
+        <td class="acc-num"><%= formatMoney(T.creditor) %></td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+<p class="muted" style="font-size: 0.8rem;">Las cuentas de grupo (en negrita) suman a todas sus subcuentas. Los totales salen de las cuentas de nivel 1.</p>
+
+<style>
+  .tb-group { text-align: center; border-bottom: 1px solid var(--border, #e2e8f0); }
+  .tb-parent td { font-weight: 700; }
+</style>
+
+<%- include('../partials/footer') %>

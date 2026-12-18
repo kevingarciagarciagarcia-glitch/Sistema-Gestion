@@ -35,11 +35,18 @@ export const MODULES = [
     key: 'pedidos',
     label: 'Ventas',
     icon: '🛒',
-    description: 'Órdenes de pedido de clientes y catálogo de vendedores.',
+    description: 'Proformas, órdenes de pedido, factura electrónica (SRI) y catálogo de vendedores.',
     homeUrl: '/pedidos',
     windows: [
+      { key: 'proformas', label: 'Proformas', url: '/pedidos/proformas', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
+      // Asistente de ventas: pasa a orden de pedido las proformas que el vendedor aprobó.
+      { key: 'proformas_pasar_pedido', label: 'Proformas › Pasar aprobadas a orden de pedido', url: '/pedidos/proformas', actions: ['agregar'] },
       { key: 'ordenes', label: 'Órdenes de Pedido', url: '/pedidos', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
-      { key: 'vendedores', label: 'Vendedores', url: '/pedidos/vendedores', actions: ['consultar', 'agregar', 'eliminar'] }
+      // Agregar: crear borradores y emitir · Modificar: corregir devueltas, reintentar, enviar por correo · Eliminar: borrar borradores.
+      { key: 'facturas', label: 'Factura electrónica', url: '/pedidos/facturas', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
+      { key: 'facturas_anular', label: 'Factura electrónica › Registrar anulación', url: '/pedidos/facturas', actions: ['modificar'] },
+      { key: 'config_factura_electronica', label: 'Factura electrónica › Configuración (certificado, puntos de emisión, ambiente)', url: '/pedidos/facturas/configuracion', actions: ['consultar', 'modificar'] },
+      { key: 'vendedores', label: 'Vendedores', url: '/pedidos/vendedores', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] }
     ]
   },
   {
@@ -90,6 +97,22 @@ export const MODULES = [
     ]
   },
   {
+    key: 'contabilidad',
+    label: 'Contabilidad',
+    icon: '📒',
+    description: 'Plan de cuentas NIIF, libro diario con trazabilidad al documento, mayor, balance de comprobación y períodos.',
+    homeUrl: '/contabilidad/plan-cuentas',
+    windows: [
+      { key: 'plan_cuentas', label: 'Plan de cuentas', url: '/contabilidad/plan-cuentas', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
+      // Agregar: crear borradores · Modificar: editarlos y contabilizarlos · Eliminar: borrar borradores.
+      { key: 'libro_diario', label: 'Libro diario', url: '/contabilidad/diario', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
+      { key: 'reversar_asientos', label: 'Libro diario › Reversar asientos contabilizados', url: '/contabilidad/diario', actions: ['eliminar'] },
+      { key: 'mayor', label: 'Mayor por cuenta', url: '/contabilidad/mayor', actions: ['consultar'] },
+      { key: 'balance_comprobacion', label: 'Balance de comprobación', url: '/contabilidad/balance', actions: ['consultar'] },
+      { key: 'periodos_contables', label: 'Períodos contables', url: '/contabilidad/periodos', actions: ['consultar', 'modificar'] }
+    ]
+  },
+  {
     key: 'mensajeria',
     label: 'Mensajería',
     icon: '💬',
@@ -109,7 +132,8 @@ export const MODULES = [
       { key: 'perfiles', label: 'Perfiles', url: '/administracion/perfiles', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'usuarios', label: 'Usuarios', url: '/administracion/usuarios', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'actividad', label: 'Log de Actividades', url: '/administracion/actividad', actions: ['consultar'] },
-      { key: 'config_empresa', label: 'Config. Empresa', url: '/administracion/empresa', actions: ['consultar', 'modificar'] }
+      { key: 'config_empresa', label: 'Config. Empresa', url: '/administracion/empresa', actions: ['consultar', 'modificar'] },
+      { key: 'config_notificaciones', label: 'Conf. Notificaciones', url: '/administracion/notificaciones', actions: ['consultar', 'modificar'] }
     ]
   }
 ];

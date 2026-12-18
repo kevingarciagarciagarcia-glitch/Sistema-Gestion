@@ -4,7 +4,7 @@ Proyecto personal para practicar programación: una aplicación web modular cons
 
 ## Estado
 
-✅ Funcional — módulos implementados: **Inventario**, **Pedidos**, **Producción**, **Logística**, **Personas**, **Mensajería** y **Administración**.
+✅ Funcional — módulos implementados: **Inventario**, **Pedidos**, **Producción**, **Logística**, **Personas**, **Contabilidad**, **Mensajería** y **Administración**.
 
 ## Descripción
 
@@ -19,6 +19,7 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
   - **Perfiles**: crear/editar perfiles y, para cada uno, asignar permisos mediante una matriz por módulo (checkboxes de Consultar/Agregar/Modificar/Eliminar por cada ventana, con un "Seleccionar Todo" por módulo y secciones colapsables).
   - **Usuarios**: crear/editar usuarios, asignarles un perfil, activarlos/desactivarlos y cambiar su contraseña.
   - **Log de Actividades**: registro de quién creó, editó o eliminó cada registro.
+  - **Conf. Notificaciones** (`/administracion/notificaciones`): para cada usuario y cada aviso se elige **Ninguno**, **Solo los míos** (los documentos donde es el vendedor) o **Todos**. Se puede copiar la configuración de otro usuario y ver quién recibe cada aviso. Avisa de los vendedores sin usuario enlazado y de los avisos de módulos que el usuario no puede abrir.
   - **Config. Empresa**: datos tributarios y de contacto de la empresa, logo, firma de proforma, garantía, forma de pago y la **bodega de despacho** de la que salen los egresos de Logística.
 - Las pestañas de navegación y las tarjetas de módulos en el inicio se filtran automáticamente según los permisos del usuario conectado (lo que no se tiene acceso, ni se muestra). Un intento de entrar directamente por URL a algo sin permiso muestra una pantalla de "Acceso denegado".
 
@@ -49,7 +50,25 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 - Cada orden tiene una tabla de **líneas de producto** con filas dinámicas (botón "+ Agregar línea" y "✕" para quitar una): N°, Tipo (Rollo / Funda / Lámina), Producto, Color, A, L, E, Cantidad, Total Kg, Precio Unitario y Precio Total. El Precio Total de cada línea y el **Subtotal** de la orden se calculan automáticamente (Cantidad × Precio Unitario) y se muestran en vivo mientras se llena el formulario.
 - **Producto personalizado con impresión**: se puede adjuntar una **imagen de referencia de la impresión** (JPG, PNG, WEBP o GIF, máx. 5 MB). Se ve en la línea, en el detalle de la orden y en la sección Impresión del detalle de planificación de Producción. El tipo de archivo se comprueba por su contenido. Al hacer clic en la imagen se abre una ventana emergente con la vista previa (con botones para abrirla en otra pestaña o descargarla). Si se marca «Guardar este producto en mi inventario», la imagen queda también en la ficha del producto y viaja a las órdenes que lo elijan desde inventario.
 - Vista de **detalle** de cada orden (de solo lectura, con botón para imprimir) además del formulario de edición.
+- **Estado e historial del pedido**: el detalle muestra la etapa de **producción** (Sin producción, Procesos definidos, Planificado, En producción, Producción terminada) y la de **despacho** (Por despachar, Despacho parcial, Despachado), y un **Historial de estados** con cada proceso de cada ítem que se define, cambia de estado o se quita, cada despacho registrado o eliminado, la fecha y quién lo hizo. Lo registra la base de datos con triggers (`src/db/orderEventsSchema.js`), así que se guarda desde cualquier pantalla (planificar, turnos, registro de producción, reversar, retroceso total, Logística).
+- **Avisos** (🔔 en el menú lateral, `/notificaciones`): cada usuario recibe solo los avisos que le tocan, separados por módulo:
+  - **Proformas:** el cliente aceptó y firmó, aprobada o sin aprobación, pasada a pedido o reversada, **vencida** sin cerrarse y, si se activa, el cliente abrió el enlace. La revisión de proformas vencidas corre sola cada hora: avisa una vez por proforma en borrador, enviada o aceptada sin aprobar cuya validez pasó (si se amplía la validez y vuelve a vencer, avisa otra vez).
+  - **Órdenes de pedido:** registrada o eliminada.
+  - **Producción:** avance de etapa o retroceso.
+  - **Despachos al cliente:** parcial, completo o eliminado. Son solo para el vendedor del pedido.
+  - **Facturación:** autorizada, devuelta o no autorizada por el SRI, anulada o descartada, y correo al cliente que falló.
+
+  Por defecto, el vendedor recibe los avisos de sus documentos y el Administrador los de todos. Nadie recibe aviso de lo que hizo él mismo. La campana muestra los no leídos y se actualiza cada 30 segundos. La lista filtra por módulo y por «solo sin leer». Cada módulo tiene su color (Proformas morado, Pedidos azul, Producción naranja, Despachos verde azulado, Facturación verde) en la campana, la lista y la ventana flotante.
+- **Ventana flotante de avisos:** cada aviso nuevo aparece arriba a la derecha con una barra que muestra el tiempo que le queda. Al pasar el mouse se detiene, y al hacer clic abre el aviso. Se ven hasta 3 a la vez; si llegan más, una tarjeta indica cuántos faltan. El tiempo (0 a 120 segundos; 0 la apaga) se configura en **Conf. Notificaciones**, que tiene un botón «Probar».
 - **Vendedores**: catálogo simple (nombre) usado por el desplegable de Vendedor en las órdenes; no se puede eliminar un vendedor con órdenes registradas.
+- **Factura electrónica** (`/pedidos/facturas`, esquema offline del SRI de Ecuador):
+  - Se crea desde una orden de pedido, desde un despacho o en blanco. Toma cliente, productos, precios y descuentos, y no deja facturar más de lo pedido. Una orden o despacho con un borrador o una factura de producción ya no se edita ni se borra.
+  - **Guardar y emitir** asigna el número, arma la clave de acceso, firma el XML (XAdES-BES) y lo envía al SRI. Si el SRI no responde, la factura queda en cola y se reintenta sola con la misma clave.
+  - Al autorizarse en **producción** se envían el RIDE (PDF) y el XML por correo al cliente y se crea el asiento contable. En **pruebas** no se envía correo ni se contabiliza, y el RIDE sale marcado «SIN VALOR TRIBUTARIO».
+  - **Anulación**: primero se hace en SRI en Línea (hasta el día 7 del mes siguiente) y luego se registra aquí. El sistema consulta el estado en el SRI, reversa el asiento y libera el saldo de la orden. Las facturas a consumidor final no se anulan.
+  - Listado con filtros, exportación a Excel y descarga de los XML de un mes en ZIP.
+  - **Conf. de facturación** (`/pedidos/facturas/configuracion`): ambiente, certificado `.p12` (se guarda cifrado), puntos de emisión y numeración, datos tributarios y cuentas contables.
+  - Las notas de crédito todavía no están implementadas.
 
 ### Módulo: Producción (`/produccion`)
 
@@ -81,6 +100,24 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 - **Carga masiva de clientes**: se descarga una plantilla Excel (con ejemplos, listas desplegables e instrucciones) y se sube llena. Si alguna celda está vacía o tiene un formato no válido no se guarda nada y se indica la hoja, fila, celda y columna por corregir; al guardar se informa cuántos clientes y sucursales se cargaron.
 - **Transporte** (`/personas/transportes`): registro de transportistas con código automático (`TR-00001`…), RUC o cédula (opcional), nombre, contacto y teléfono, **enlace de la ubicación** (por ejemplo, Google Maps), horario de atención, frecuencia de salidas (días, horas de recepción y horas de salida), destinos (rutas), precios por tipo de cobro (unidad de medida y valor) y mercadería asegurada. La lista se filtra por transporte, destino y texto. Los transportes se eligen en la orden de pedido (forma de entrega). La dirección anterior `/logistica/transportes` redirige aquí.
 
+### Módulo: Contabilidad (`/contabilidad`)
+
+- **Plan de cuentas** (`/contabilidad/plan-cuentas`): viene precargado con el catálogo NIIF de la Superintendencia de Compañías (304 cuentas, códigos numéricos que crecen por dígitos: `1`, `101`, `10101`, `1010101`). No incluye las líneas que el formulario usa solo como totales (42, 60 a 64, grupos 7, 8 y 9). Se carga una sola vez, cuando la tabla está vacía.
+- Árbol plegable por niveles, buscador por código o nombre y exportación a Excel. Columnas: código, nombre, naturaleza (deudora o acreedora), tipo, movimiento y estado.
+- **Subcuentas propias** debajo de cualquier cuenta: el código se asigna solo (el de la madre más el número siguiente, por ejemplo `1010301` → `101030101`) y la madre pasa a ser de grupo. Las hijas heredan naturaleza y tipo, que se pueden cambiar en las cuentas de contrapartida.
+- Solo las cuentas de **movimiento** recibirán asientos. Una cuenta con movimientos no admite subcuentas ni cambios de naturaleza o tipo, y lo explica en una ventana emergente. El nombre se puede editar siempre; el código, nunca.
+- Las cuentas del catálogo no se borran, se **desactivan** (junto con su rama); las propias se pueden borrar si no tienen subcuentas ni movimientos. Altas, cambios, desactivaciones y borrados quedan en el Log de actividades.
+- **Libro diario** (`/contabilidad/diario`): asientos de partida doble que siempre saben de qué documento vienen (manual, hoja de movimiento, despacho, registro de producción o factura). Formulario con filas dinámicas, buscador de cuenta por código o nombre, tercero opcional por línea y total debe/haber en vivo. Filtros por fechas, estado, origen y cuenta (incluye sus subcuentas); exportación a Excel e impresión.
+  - **Borrador**: se edita y se borra; puede quedar descuadrado.
+  - **Contabilizado**: recibe número correlativo y exige debe = haber al centavo, al menos 2 líneas, cuentas de movimiento activas y período abierto. Ya no se edita ni se borra: solo se **reversa**.
+  - **Reverso**: asiento nuevo con el debe y el haber invertidos, enlazado al original (que queda «Reversado»). Si el período del original está cerrado, el reverso se fecha el primer día del primer período abierto.
+  - Comprobante imprimible con firmas *Elaborado por* y *Aprobado por*. Desde el asiento se abre el documento de origen.
+  - Los documentos generan su asiento llamando a `postFromSource` dentro de su propia transacción (y `reverseFromSource` al anularse); la conexión con inventario llega con el costeo.
+- **Mayor** (`/contabilidad/mayor`): por cuenta (una de grupo incluye sus subcuentas) y fechas: saldo inicial, saldo acumulado por línea según la naturaleza y saldo final; cada línea enlaza a su asiento y a su documento. Excel.
+- **Balance de comprobación** (`/contabilidad/balance`): por mes o año completo y hasta un nivel de cuenta; saldo inicial, movimientos y saldo final en columnas deudor/acreedor. Las cuentas de grupo suman a sus hijas y se indica si cuadra. Excel.
+- **Períodos** (`/contabilidad/periodos`): los 12 meses de un año con su estado y cantidad de asientos. Un período cerrado no recibe asientos nuevos ni reversos; no se cierra si tiene borradores. Se puede reabrir.
+- Contabilizar, reversar, cerrar y reabrir períodos quedan en el Log de actividades. Ventanas de permisos: Libro diario, Reversar asientos, Mayor, Balance de comprobación y Períodos contables.
+
 ### Módulo: Mensajería (`/mensajes`)
 
 > Documentación completa (funcionamiento, grupos, chat flotante, permisos y pasos para ejecutarlo): [docs/MENSAJERIA.md](docs/MENSAJERIA.md).
@@ -101,11 +138,13 @@ Futuros módulos (compras, etc.) se agregarán como tarjetas nuevas en la pantal
 - **PostgreSQL** (vía el paquete `pg`) como base de datos — pensado para desplegarse contra un proveedor administrado (Neon, Supabase, Railway, Render, etc.).
 - **`express-session`** para las sesiones de usuario; contraseñas con hash `scrypt` del módulo nativo `node:crypto` (sin dependencias extra de criptografía).
 - **`exceljs`** para generar y leer los archivos `.xlsx` de la carga masiva; **`multer`** para recibir archivos subidos (Excel, imágenes de la empresa y PDF de los diseños).
+- **`node-forge`** para leer el certificado `.p12`, **`@xmldom/xmldom`** para el XML del SRI, **`pdfkit`** para los PDF, **`nodemailer`** para el correo y **`jszip`** para la descarga de XML.
 
 ## Cómo empezar
 
 1. Crea una base de datos PostgreSQL (por ejemplo, un proyecto gratuito en [Neon](https://neon.tech) o [Supabase](https://supabase.com)) y copia su cadena de conexión.
 2. Copia `.env.example` a `.env` y completa `DATABASE_URL` con esa cadena de conexión (y opcionalmente `SESSION_SECRET` y `PORT`).
+   - Para la factura electrónica hace falta `EINVOICE_KEY` (32 bytes en base64; `.env.example` trae el comando que la genera). Guárdala aparte: si se pierde o cambia, hay que volver a subir el certificado. El envío por correo usa las variables `SMTP_*`.
 3. Instala dependencias y arranca:
 
 ```bash
@@ -123,6 +162,15 @@ npm run dev
 
 Las tablas y los datos iniciales (categorías fijas, unidades básicas, perfil Administrador y usuario `admin`/`admin123`) se crean automáticamente contra la base indicada en `DATABASE_URL` la primera vez que arranca el servidor. Como se usa la misma base Postgres tanto en desarrollo como en producción, no se necesita Docker ni una instalación local de PostgreSQL.
 
+### Terminal de prueba
+
+```bash
+npm run prueba           # abre http://127.0.0.1:3001 (admin / admin123, o ventas / ventas123)
+npm run prueba:limpiar   # borra la base de prueba y la crea de nuevo
+```
+
+Levanta la aplicación contra un PostgreSQL local con datos de ejemplo. No lee `.env`, así que no toca la base real; el SRI y el correo son simulados y no sale nada hacia afuera. Los datos se guardan en `.prueba/` (ignorada por git). En la misma terminal se pueden escribir comandos: `sri caido`, `sri devuelve`, `sri ok`…, `correos`, `sql SELECT …`, `ayuda` y `salir`.
+
 ## Estructura del proyecto
 
 ```
@@ -137,6 +185,25 @@ src/
   peopleImport.js        # Plantilla e importación Excel de clientes (todo o nada, errores por celda)
   personFields.js        # Validación del formulario de Personas
   transportFields.js     # Validación del formulario de Transporte
+  accounting/
+    superciasCatalog.js  # Catálogo de cuentas NIIF de la Supercias (código y nombre), transcrito del instructivo
+    accountRules.js      # Reglas del plan de cuentas: naturaleza, código siguiente, subcuentas, editar y borrar
+    accountStore.js      # Lecturas del plan de cuentas en la base (accountUsage cuenta las líneas de asiento)
+    journalRules.js      # Reglas del libro diario: importes en centavos, cuadre, estados, reverso, períodos, mayor y balance
+    journalStore.js      # Asientos en la base: crear, contabilizar, reversar, postFromSource y enlaces al documento
+  requestContext.js      # Usuario de la petición en curso, para que los triggers sepan quién hizo el cambio
+  orderEvents.js, orderStatus.js # Historial de estados de los pedidos: consultas y textos
+  notifications.js, notificationTypes.js # Avisos por usuario: emitir, listar, configuración; tipos por módulo y textos
+  einvoice/              # Factura electrónica del SRI
+    catalogs.js          # Tablas del SRI: tarifas de IVA, formas de pago, identificación y estados
+    accessKey.js, identification.js, totals.js, xmlBuilder.js # Funciones puras: clave de acceso, cédula/RUC, totales y XML
+    signer.js            # Lectura del .p12 y firma XAdES-BES
+    certificateStore.js  # Certificado cifrado en la base (AES-256-GCM)
+    sriClient.js         # Web services de recepción, autorización y consulta
+    invoiceForm.js       # Validación del formulario
+    invoiceStore.js      # Facturas en la base: borrador, emisión, saldo de la orden, asiento y anulación
+    ridePdf.js, delivery.js # RIDE en PDF y envío por correo
+    worker.js            # Cola de reintentos
   messaging.js           # Reglas de la Mensajería (texto del mensaje, nombre y miembros de grupo, hora local)
   messagingStore.js      # Mensajería en la base (chats, grupos, miembros, mensajes, no leídos)
   production/
@@ -166,6 +233,7 @@ src/
     movements.js                            # Módulo Inventario → Movimientos de stock, incl. traspasos ("/inventario/movimientos")
     colors.js, kardex.js, stock.js, toma-fisica.js # Inventario → Colores, Kardex, Stock y Toma Física
     orders.js                                 # Módulo Pedidos → Órdenes de pedido ("/pedidos")
+    invoices.js                                 # Módulo Pedidos → Factura electrónica y enlace público ("/pedidos/facturas")
     sellers.js                                  # Módulo Pedidos → Vendedores ("/pedidos/vendedores")
     production.js                               # Módulo Producción: planificación, órdenes, Artes de Impresión y Configuración ("/produccion")
     machines.js                                 # Producción › Conf. de Máquinas ("/produccion/maquinas")
@@ -177,13 +245,19 @@ src/
     logistics.js                                # Módulo Logística → Despachos con egreso automático ("/logistica")
     transports.js                               # Módulo Personas → Transporte ("/personas/transportes")
     people.js                                   # Módulo Personas, incluida la carga masiva de clientes ("/personas")
+    accounts.js                                 # Módulo Contabilidad → Plan de cuentas ("/contabilidad/plan-cuentas")
+    journal.js                                  # Contabilidad → Libro diario y comprobante ("/contabilidad/diario")
+    accounting-reports.js                       # Contabilidad → Mayor, Balance de comprobación y Períodos
+    notifications.js                            # Avisos: campana y listado ("/notificaciones")
     messages.js                                 # Módulo Mensajería ("/mensajes")
     admin-activity.js, admin-company.js         # Administración → Log de actividades y Config. Empresa
-  views/              # Plantillas EJS por módulo (login, home, 403, admin/, inventario, pedidos, producción, logística y personas)
+    admin-notifications.js                      # Administración → Conf. Notificaciones
+  views/              # Plantillas EJS por módulo (login, home, 403, admin/, inventario, pedidos, producción, logística, personas y contabilidad)
+tools/sandbox/        # Terminal de prueba: PostgreSQL local, SRI y correo simulados, datos de ejemplo
 test/                 # Pruebas unitarias (npm test, con node --test)
 public/
   css/style.css       # Estilos
-.env                  # DATABASE_URL, SESSION_SECRET, PORT (ignorado por git; ver .env.example)
+.env                  # DATABASE_URL, SESSION_SECRET, PORT, EINVOICE_KEY, SMTP_* (ignorado por git; ver .env.example)
 ```
 
 ## Notas

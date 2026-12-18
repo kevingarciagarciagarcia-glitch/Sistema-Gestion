@@ -37,6 +37,9 @@
         <% if (hasPermission('config_empresa', 'consultar')) { %>
           <a href="/administracion/empresa" class="<%= currentPage === 'config_empresa' ? 'active' : '' %>">Config. Empresa</a>
         <% } %>
+        <% if (hasPermission('config_notificaciones', 'consultar')) { %>
+          <a href="/administracion/notificaciones" class="<%= currentPage === 'config_notificaciones' ? 'active' : '' %>">Conf. Notificaciones</a>
+        <% } %>
       </nav>
       <%- include('userbox') %>
     </aside>

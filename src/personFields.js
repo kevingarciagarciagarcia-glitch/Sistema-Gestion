@@ -16,6 +16,7 @@ export const WEEKDAYS = [
 
 export const MAX_BRANCHES = 30;
 export const MAX_EMAILS = 10;
+export const MAX_PHONES = 10;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -46,6 +47,29 @@ export function validateEmails(value) {
   return { emails };
 }
 
+// Una persona puede tener varios teléfonos: llegan como lista (varios campos del
+// formulario) o como texto separado por coma, punto y coma o «/». Los espacios no
+// separan porque un número puede escribirse «099 123 4567». Se guardan juntos en la
+// columna phone, separados por «, »; el primero es el principal.
+export function splitPhones(value) {
+  const parts = (Array.isArray(value) ? value : [value])
+    .flatMap((v) => String(v ?? '').split(/[,;/]+/))
+    .map((v) => v.trim().replace(/\s+/g, ' '))
+    .filter(Boolean);
+  const seen = new Set();
+  return parts.filter((phone) => {
+    const key = phone.replace(/\D/g, '') || phone;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+// Primer teléfono de los guardados (para WhatsApp o el contacto de una orden).
+export function firstPhone(value) {
+  return splitPhones(value)[0] || '';
+}
+
 const text = (value) => String(value ?? '').trim();
 const list = (value) => (Array.isArray(value) ? value : (value ? [value] : []));
 const isTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
@@ -64,7 +88,7 @@ export function parsePersonForm(body, { isClient, sellerIds = [] }) {
     name,
     // Si no se escribe, el nombre comercial es el mismo nombre.
     commercial_name: text(body.commercial_name) || name,
-    phone: text(body.phone),
+    phone: splitPhones(body.phones ?? body.phone).join(', '),
     email: '',
     province: text(body.province),
     city: text(body.city),
@@ -81,6 +105,7 @@ export function parsePersonForm(body, { isClient, sellerIds = [] }) {
   if (type === 'extranjero' && !general.passport) return { error: 'El pasaporte o identificación es obligatorio para un extranjero' };
   if (!name) return { error: 'El nombre es obligatorio' };
   if (!general.phone) return { error: 'El teléfono es obligatorio' };
+  if (splitPhones(general.phone).length > MAX_PHONES) return { error: `Puedes registrar hasta ${MAX_PHONES} teléfonos` };
   const emailCheck = validateEmails(body.emails ?? body.email);
   if (emailCheck.error) return { error: emailCheck.error };
   general.email = emailCheck.emails.join(', ');

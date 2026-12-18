@@ -4,6 +4,7 @@ import db from '../db/index.js';
 import { requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
+import { buildTheme, colorsFromLogo, documentColors, isHexColor } from '../pdfTheme.js';
 
 const router = Router();
 
@@ -81,19 +82,44 @@ function cleanText(value) {
 }
 
 async function getSettings() {
-  return db.prepare(`
+  const settings = await db.prepare(`
     SELECT id, ruc, business_name, trade_name, establishments, keeps_accounting, special_taxpayer,
            large_taxpayer, exporter, exporter_type, rimpe, withholding_agent, city, phones, address,
            decimals, notification_email, default_warranty, default_payment_terms, updated_at, dispatch_warehouse_id,
+           proforma_prefix, proforma_validity_days, iva_rate, company_email, website, bank_accounts, proforma_terms,
+           pdf_color_primary, pdf_color_accent,
            logo_data IS NOT NULL AS has_logo, signature_data IS NOT NULL AS has_signature
     FROM company_settings WHERE id = 1
   `).get();
+  if (settings) settings.proforma_approver_ids = (await db.prepare('SELECT user_id FROM proforma_approvers').all()).map((r) => r.user_id);
+  return settings;
+}
+
+// Usuarios activos que se pueden elegir como aprobadores de proformas.
+async function activeUsers() {
+  return db.prepare('SELECT id, username, full_name FROM users WHERE is_active = 1 ORDER BY COALESCE(full_name, username)').all();
+}
+
+// Ids elegidos en el formulario (una casilla por usuario).
+function approverIdsFrom(body) {
+  const raw = body.proforma_approvers === undefined ? [] : [].concat(body.proforma_approvers);
+  return [...new Set(raw.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+}
+
+// Colores de los PDF: los del logo (automático) y los que se usan ahora, para mostrarlos en el formulario.
+async function pdfColorsInfo(settings) {
+  const logo = await db.prepare('SELECT logo_data, logo_mime FROM company_settings WHERE id = 1').get();
+  const fromLogo = logo?.logo_data ? colorsFromLogo(logo.logo_data, logo.logo_mime) : null;
+  const current = documentColors({ ...settings, logo_data: logo?.logo_data, logo_mime: logo?.logo_mime });
+  return { fromLogo, current, theme: buildTheme(current) };
 }
 
 async function renderForm(res, settings, { error = null, saved = false } = {}) {
   res.render('admin/company-settings', {
     settings,
+    pdfColors: await pdfColorsInfo(settings),
     warehouses: await db.prepare('SELECT id, name FROM warehouses ORDER BY name').all(),
+    users: await activeUsers(),
     error,
     saved,
     decimalOptions: DECIMAL_OPTIONS,
@@ -157,11 +183,23 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
     notification_email: cleanText(body.notification_email),
     default_warranty: cleanText(body.default_warranty),
     default_payment_terms: cleanText(body.default_payment_terms),
-    dispatch_warehouse_id: Number(body.dispatch_warehouse_id) || null
+    dispatch_warehouse_id: Number(body.dispatch_warehouse_id) || null,
+    proforma_prefix: String(body.proforma_prefix ?? '').trim().slice(0, 10),
+    proforma_validity_days: Number(body.proforma_validity_days),
+    iva_rate: Number(body.iva_rate),
+    company_email: cleanText(body.company_email),
+    website: cleanText(body.website),
+    bank_accounts: cleanText(body.bank_accounts)?.slice(0, 1000) ?? null,
+    proforma_terms: cleanText(body.proforma_terms)?.slice(0, 3000) ?? null,
+    // «Automático» guarda vacío: los PDF toman los colores del logo vigente.
+    pdf_color_primary: body.pdf_colors_mode === 'manual' ? String(body.pdf_color_primary || '').toLowerCase() : null,
+    pdf_color_accent: body.pdf_colors_mode === 'manual' ? String(body.pdf_color_accent || '').toLowerCase() : null
   };
 
+  const approverIds = approverIdsFrom(body);
+
   // Para volver a mostrar el formulario con lo que el usuario escribió si algo falla.
-  const formState = { ...current, ...values };
+  const formState = { ...current, ...values, proforma_approver_ids: approverIds };
   const fail = (message) => renderForm(res, formState, { error: message });
 
   if (values.ruc && !/^\d{13}$/.test(values.ruc)) {
@@ -176,8 +214,25 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
   if (values.notification_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.notification_email)) {
     return fail('El email de notificación no es válido.');
   }
+  if (!Number.isInteger(values.proforma_validity_days) || values.proforma_validity_days < 1 || values.proforma_validity_days > 365) {
+    return fail('La validez de la proforma debe estar entre 1 y 365 días.');
+  }
+  if (!Number.isFinite(values.iva_rate) || values.iva_rate < 0 || values.iva_rate > 100 || String(body.iva_rate ?? '').trim() === '') {
+    return fail('El IVA debe ser un porcentaje entre 0 y 100.');
+  }
+  if (values.company_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.company_email)) {
+    return fail('El email de ventas no es válido.');
+  }
+  if (body.pdf_colors_mode === 'manual' && !(isHexColor(values.pdf_color_primary) && isHexColor(values.pdf_color_accent))) {
+    return fail('Elige el color principal y el secundario de los documentos PDF.');
+  }
   if (values.dispatch_warehouse_id && !await db.prepare('SELECT id FROM warehouses WHERE id = ?').get(values.dispatch_warehouse_id)) {
     return fail('Selecciona una bodega de despacho válida.');
+  }
+
+  const activeIds = new Set((await activeUsers()).map((u) => u.id));
+  if (approverIds.some((id) => !activeIds.has(id))) {
+    return fail('Uno de los aprobadores de proformas no es un usuario activo.');
   }
 
   const logoFile = req.files?.logo?.[0];
@@ -196,13 +251,17 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
     SET ruc = ?, business_name = ?, trade_name = ?, establishments = ?, keeps_accounting = ?,
         special_taxpayer = ?, large_taxpayer = ?, exporter = ?, exporter_type = ?, rimpe = ?,
         withholding_agent = ?, city = ?, phones = ?, address = ?, decimals = ?, notification_email = ?,
-        default_warranty = ?, default_payment_terms = ?, dispatch_warehouse_id = ?, updated_at = ?
+        default_warranty = ?, default_payment_terms = ?, dispatch_warehouse_id = ?,
+        proforma_prefix = ?, proforma_validity_days = ?, iva_rate = ?, company_email = ?, website = ?,
+        bank_accounts = ?, proforma_terms = ?, pdf_color_primary = ?, pdf_color_accent = ?, updated_at = ?
     WHERE id = 1
   `).run(
     values.ruc, values.business_name, values.trade_name, values.establishments, values.keeps_accounting,
     values.special_taxpayer, values.large_taxpayer, values.exporter, values.exporter_type, values.rimpe,
     values.withholding_agent, values.city, values.phones, values.address, values.decimals, values.notification_email,
-    values.default_warranty, values.default_payment_terms, values.dispatch_warehouse_id, nowEcuador()
+    values.default_warranty, values.default_payment_terms, values.dispatch_warehouse_id,
+    values.proforma_prefix, values.proforma_validity_days, values.iva_rate, values.company_email, values.website,
+    values.bank_accounts, values.proforma_terms, values.pdf_color_primary, values.pdf_color_accent, nowEcuador()
   );
 
   if (logoFile) {
@@ -215,6 +274,25 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
     await db.prepare('UPDATE company_settings SET signature_data = ?, signature_mime = ? WHERE id = 1').run(signatureFile.buffer, signatureFile.mimetype);
   } else if (body.remove_signature) {
     await db.prepare('UPDATE company_settings SET signature_data = NULL, signature_mime = NULL WHERE id = 1').run();
+  }
+
+  // Aprobadores de proformas: se reemplaza la lista y se registra si cambió.
+  const before = [...(current?.proforma_approver_ids || [])].sort((a, b) => a - b).join(',');
+  const after = [...approverIds].sort((a, b) => a - b).join(',');
+  if (before !== after) {
+    const tx = await db.beginTransaction();
+    try {
+      await tx.prepare('DELETE FROM proforma_approvers').run();
+      for (const id of approverIds) await tx.prepare('INSERT INTO proforma_approvers (user_id) VALUES (?)').run(id);
+      await tx.commit();
+    } catch (err) {
+      await tx.rollback();
+      throw err;
+    }
+    const names = approverIds.length
+      ? (await db.prepare('SELECT COALESCE(full_name, username) AS n FROM users WHERE id = ANY(?::int[]) ORDER BY 1').all(approverIds)).map((r) => r.n).join(', ')
+      : 'ninguno';
+    await logActivity(req, `Cambió los aprobadores de proformas: ${names}`);
   }
 
   await logActivity(req, 'Actualizó la configuración de la empresa');

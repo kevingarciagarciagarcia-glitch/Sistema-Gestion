@@ -4,6 +4,7 @@
 // Cada opción: { value, label, attrs? } con el mismo texto que pinta la plantilla.
 
 import { hasPermission } from './auth.js';
+import { getTransports } from './transportsList.js';
 
 const ART_FIELDS = ['reference', 'measure', 'printed_area', 'sealing', 'barcode', 'sides_to_print', 'roller', 'clises', 'machine', 'plate', 'client_name'];
 const dataName = (field) => `data-${field.replace(/_/g, '-')}`;
@@ -35,6 +36,9 @@ export const CATALOGS = {
   subcategorias_terminado: async (db) => (await children(db, 'Producto Terminado')).map((c) => ({ value: c.id, label: c.name })),
   unidades: async (db) => (await db.prepare('SELECT id, name FROM units ORDER BY name').all()).map((u) => ({ value: u.id, label: u.name })),
   bodegas: async (db) => (await db.prepare('SELECT id, name FROM warehouses ORDER BY name').all()).map((w) => ({ value: w.id, label: w.name })),
+  // Transportes del buscador de la orden de pedido y la proforma: cada opción lleva
+  // en data el transporte completo (código, nombre, destinos y texto de búsqueda).
+  transportes: async (db) => (await getTransports(db)).map((t) => ({ value: t.id, label: `${t.code} · ${t.name}`, data: t })),
   vendedores: async (db) => (await db.prepare('SELECT id, name FROM sellers ORDER BY name').all()).map((s) => ({ value: s.id, label: s.name })),
   perfiles: {
     allowed: (user) => hasPermission(user, 'usuarios', 'consultar') || hasPermission(user, 'perfiles', 'consultar'),
@@ -46,7 +50,10 @@ export const CATALOGS = {
     label: `${a.code} · ${a.reference}`,
     attrs: Object.fromEntries(ART_FIELDS.map((f) => [dataName(f), a[f] ?? '']))
   })),
-  tipos_saco: async (db) => (await db.prepare('SELECT name FROM production_sack_types ORDER BY position, id').all()).map((s) => ({ value: s.name, label: s.name }))
+  tipos_saco: async (db) => (await db.prepare('SELECT name FROM production_sack_types ORDER BY position, id').all()).map((s) => ({ value: s.name, label: s.name })),
+  // Extrusión: aditivos y materiales de la receta (Configuración de Producción).
+  aditivos: async (db) => (await db.prepare('SELECT name FROM production_additives ORDER BY position, id').all()).map((a) => ({ value: a.name, label: a.name })),
+  materiales_receta: async (db) => (await db.prepare('SELECT key, name FROM production_materials WHERE active ORDER BY position, id').all()).map((m) => ({ value: m.key, label: m.name }))
 };
 
 export const CATALOG_NAMES = Object.keys(CATALOGS);
@@ -58,9 +65,10 @@ export const CATALOG_PAGES = {
   '/inventario/unidades': ['unidades'],
   '/inventario/bodegas': ['bodegas'],
   '/pedidos/vendedores': ['vendedores'],
+  '/personas/transportes': ['transportes'],
   '/administracion/perfiles': ['perfiles'],
   '/produccion/codigos-arte': ['artes'],
-  '/produccion/configuracion': ['tipos_saco']
+  '/produccion/configuracion': ['tipos_saco', 'aditivos', 'materiales_receta']
 };
 
 export async function loadCatalogs(db, names, user) {

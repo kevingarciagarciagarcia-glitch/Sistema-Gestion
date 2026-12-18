@@ -3,6 +3,8 @@ import db from '../db/index.js';
 import { requirePermission, hasPermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { getColorHexMap } from '../colorPalette.js';
+import { reservedByProduct } from '../production/extrusionOptions.js';
+import { smartFilter } from '../../public/js/smart-search.js';
 
 const router = Router();
 
@@ -20,6 +22,14 @@ function buildDimensions(p) {
   const parts = [p.width, p.length, p.thickness].filter((v) => v !== null && v !== undefined);
   if (parts.length === 0) return '—';
   return parts.join(' x ');
+}
+
+// Texto donde busca el filtro principal: código, nombre, medida, color y colores de impresión.
+function stockSearchText(p) {
+  const measure = (p.width != null || p.length != null) ? `${p.width ?? ''}x${p.length ?? ''}` : '';
+  return [p.sku, p.name, measure, p.thickness, p.color, p.has_printing ? p.printing_colors_text : '']
+    .filter((v) => v !== null && v !== undefined && v !== '')
+    .join(' ');
 }
 
 router.get('/', requirePermission('stock', 'consultar'), asyncHandler(async (req, res) => {
@@ -110,10 +120,6 @@ router.get('/', requirePermission('stock', 'consultar'), asyncHandler(async (req
     whereConditions.push(`p.category_id IN (${categoryIds.map(() => '?').join(', ')})`);
     whereParams.push(...categoryIds);
   }
-  if (search) {
-    whereConditions.push('(p.name ILIKE ? OR p.sku ILIKE ?)');
-    whereParams.push(`%${search}%`, `%${search}%`);
-  }
   if (measures) {
     whereConditions.push(`(COALESCE(p.width::text, '') || 'x' || COALESCE(p.length::text, '')) ILIKE ?`);
     whereParams.push(`%${measures.replace(/x/gi, 'x')}%`);
@@ -152,17 +158,26 @@ router.get('/', requirePermission('stock', 'consultar'), asyncHandler(async (req
     ORDER BY p.name
   `).all(...mvParams, ...whereParams);
 
+  // Lo solicitado incluye la materia prima reservada por recetas de Extrusión sin terminar.
+  const reserved = await reservedByProduct(db);
   items.forEach((it) => {
     it.dimensions = buildDimensions(it);
     it.stock_actual = round(Number(it.stock_actual));
-    it.stock_solicitado = round(Number(it.stock_solicitado));
+    it.stock_reservado = reserved[it.id] || 0;
+    it.stock_solicitado = round(Number(it.stock_solicitado) + it.stock_reservado);
     it.stock_disponible = round(it.stock_actual - it.stock_solicitado);
   });
 
-  const filteredItems = onlyAvailable ? items.filter((it) => it.stock_disponible > 0) : items;
+  const availableItems = onlyAvailable ? items.filter((it) => it.stock_disponible > 0) : items;
+  // Búsqueda por varias referencias separadas por "-": BOLITA-14X20-AZUL.
+  const searchResult = search
+    ? smartFilter(availableItems, search, stockSearchText)
+    : { items: availableItems, close: false };
+  const filteredItems = searchResult.items;
 
   res.render('stock/list', {
     items: filteredItems,
+    searchClose: searchResult.close,
     warehouses,
     topCategories,
     subcategories,

@@ -1,0 +1,160 @@
+<%- include('../partials/orders-header', { currentPage: 'invoice-settings' }) %>
+<%
+  const c = company;
+  const base = '/pedidos/facturas/configuracion';
+  const dmy = (iso) => iso.slice(0, 10).split('-').reverse().join('/');
+  const ro = canModify ? '' : 'disabled';
+  const accountSelect = (name, label, value, hint) => ({ name, label, value, hint });
+  const missing = [
+    !/^\d{13}$/.test(c.ruc || '') && 'RUC de la empresa (Administración › Config. Empresa)',
+    !c.business_name && 'Razón social (Administración › Config. Empresa)',
+    !c.address && 'Dirección matriz (Administración › Config. Empresa)',
+    !establishments.length && 'Establecimientos (Administración › Config. Empresa)',
+    !keyReady && 'Variable EINVOICE_KEY en el servidor',
+    !certificate && 'Certificado de firma electrónica',
+    !points.some((p) => p.active) && 'Punto de emisión activo',
+    c.special_taxpayer && !c.special_taxpayer_number && 'Número de contribuyente especial',
+    c.withholding_agent && !c.withholding_agent_number && 'Número de resolución de agente de retención',
+    c.large_taxpayer && !c.large_taxpayer_number && 'Resolución de gran contribuyente',
+    c.rimpe && !c.rimpe_type && 'Tipo de régimen RIMPE'
+  ].filter(Boolean);
+%>
+
+<div class="toolbar"><h1 style="margin: 0;">Configuración de factura electrónica</h1><a class="btn secondary" href="/pedidos/facturas">Volver a facturas</a></div>
+
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+
+<% if (missing.length) { %>
+  <div class="card" style="border-left: 4px solid var(--warning);">
+    <strong>Falta para poder emitir:</strong>
+    <ul style="margin: 0.4rem 0 0;"><% missing.forEach((m) => { %><li><%= m %></li><% }) %></ul>
+  </div>
+<% } %>
+<% if (!mailReady) { %><div class="alert">El correo del servidor no está configurado (variables SMTP_*): las facturas se autorizan, pero no se envían solas al cliente.</div><% } %>
+
+<div class="set-grid">
+  <div class="card">
+    <h2 style="margin-top: 0;">Ambiente del SRI</h2>
+    <p>Actual: <strong style="color: <%= c.sri_environment === 2 ? 'var(--success)' : 'var(--warning)' %>;"><%= ENVIRONMENTS[c.sri_environment] %></strong></p>
+    <% if (c.sri_environment === 1) { %>
+      <p class="muted">Las facturas de prueba no tienen validez tributaria, no se contabilizan y no se envían al cliente.</p>
+      <% if (canModify) { %>
+        <form method="post" action="<%= base %>/ambiente" data-confirm="¿Pasar a PRODUCCIÓN? Desde ahora cada factura emitida tendrá validez tributaria." data-confirm-ok="Sí, pasar a producción" data-confirm-tone="warning">
+          <input type="hidden" name="environment" value="2">
+          <label class="set-check"><input type="checkbox" name="confirm_production" value="1" required> El SRI ya aprobó el ambiente de producción para esta empresa y las pruebas salieron autorizadas.</label>
+          <button type="submit" class="btn">Pasar a producción</button>
+        </form>
+      <% } %>
+    <% } else { %>
+      <p class="muted">Cada factura emitida tiene validez tributaria.</p>
+      <% if (canModify) { %>
+        <form method="post" action="<%= base %>/ambiente" data-confirm="¿Volver al ambiente de PRUEBAS? Las facturas que se emitan dejarán de tener validez tributaria." data-confirm-ok="Sí, volver a pruebas" data-confirm-tone="warning">
+          <input type="hidden" name="environment" value="1"><button type="submit" class="btn secondary">Volver a pruebas</button>
+        </form>
+      <% } %>
+    <% } %>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top: 0;">Certificado de firma</h2>
+    <% if (certificate) { %>
+      <p style="margin-top: 0;">
+        <strong><%= certificate.subject %></strong><br>
+        <span class="muted">Emitido por <%= certificate.issuer %><%= certificate.rucs ? ` · RUC ${certificate.rucs}` : ' · el archivo no indica el RUC' %></span><br>
+        Vigente del <%= dmy(certificate.valid_from) %> al <strong style="<%= certificate.days_left <= 30 ? 'color: var(--danger);' : '' %>"><%= dmy(certificate.valid_to) %></strong>
+        (<%= certificate.days_left < 0 ? 'vencido' : `quedan ${certificate.days_left} días` %>)
+      </p>
+    <% } else { %><p class="muted">Sube el archivo .p12 que entregó la entidad de certificación.</p><% } %>
+    <% if (canModify && keyReady) { %>
+      <form method="post" action="<%= base %>/certificado" enctype="multipart/form-data">
+        <div class="field"><label for="certificate"><%= certificate ? 'Reemplazar por otro archivo' : 'Archivo' %> (.p12 o .pfx)</label><input type="file" id="certificate" name="certificate" accept=".p12,.pfx" required></div>
+        <div class="field"><label for="password">Contraseña del certificado</label><input type="password" id="password" name="password" autocomplete="new-password"></div>
+        <label class="set-check"><input type="checkbox" name="accept_ruc" value="1"> Usar aunque el RUC del certificado sea distinto al de la empresa</label>
+        <button type="submit" class="btn">Guardar certificado</button>
+        <p class="muted" style="font-size: 0.82rem; margin-bottom: 0;">El archivo y la contraseña se guardan cifrados y no se pueden volver a descargar.</p>
+      </form>
+    <% } else if (!keyReady) { %>
+      <p class="alert error">Define EINVOICE_KEY en el servidor (mira .env.example) y reinicia el sistema para poder subir el certificado.</p>
+    <% } %>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top: 0;">Puntos de emisión</h2>
+  <p class="muted">Cada establecimiento y punto lleva su propia numeración. Si ya facturabas con otro sistema, escribe el número que sigue.</p>
+  <div style="overflow-x: auto;">
+  <table class="set-points">
+    <thead><tr><th>Serie</th><th style="min-width: 240px;">Dirección del establecimiento</th><th style="min-width: 140px;">Descripción</th><th style="min-width: 120px;">Próximo N.º (producción)</th><th style="min-width: 120px;">Próximo N.º (pruebas)</th><th>Activo</th><th></th></tr></thead>
+    <tbody>
+      <% points.forEach((p) => { const f = `point-${p.id}`; %>
+        <tr>
+          <td><strong><%= p.establishment %>-<%= p.point %></strong><form method="post" action="<%= base %>/puntos/<%= p.id %>" id="<%= f %>"></form></td>
+          <td><input form="<%= f %>" type="text" name="establishment_address" value="<%= p.establishment_address %>" maxlength="300" aria-label="Dirección" required <%= ro %>></td>
+          <td><input form="<%= f %>" type="text" name="description" value="<%= p.description || '' %>" maxlength="100" aria-label="Descripción" <%= ro %>></td>
+          <td><input form="<%= f %>" type="number" name="next_invoice_seq" value="<%= p.next_invoice_seq %>" min="1" max="999999999" aria-label="Próximo número de producción" required <%= ro %>></td>
+          <td><input form="<%= f %>" type="number" name="next_invoice_seq_test" value="<%= p.next_invoice_seq_test %>" min="1" max="999999999" aria-label="Próximo número de pruebas" required <%= ro %>></td>
+          <td><input form="<%= f %>" type="checkbox" name="active" value="1" aria-label="Activo" <%= p.active ? 'checked' : '' %> <%= ro %>></td>
+          <td><% if (canModify) { %><button form="<%= f %>" type="submit" class="btn secondary">Guardar</button><% } %></td>
+        </tr>
+      <% }) %>
+      <% if (canModify && establishments.length) { %>
+        <tr>
+          <td style="white-space: nowrap;"><form method="post" action="<%= base %>/puntos" id="point-new"></form>
+            <select form="point-new" name="establishment" aria-label="Establecimiento" style="width: 5rem;"><% establishments.forEach((e) => { %><option><%= e %></option><% }) %></select>
+            <input form="point-new" type="text" name="point" value="001" pattern="\d{3}" maxlength="3" aria-label="Punto" style="width: 4rem;" required></td>
+          <td><input form="point-new" type="text" name="establishment_address" value="<%= c.address || '' %>" maxlength="300" aria-label="Dirección" required></td>
+          <td><input form="point-new" type="text" name="description" maxlength="100" placeholder="Ej.: Oficina" aria-label="Descripción"></td>
+          <td><input form="point-new" type="number" name="next_invoice_seq" value="1" min="1" max="999999999" aria-label="Próximo número de producción" required></td>
+          <td><input form="point-new" type="number" name="next_invoice_seq_test" value="1" min="1" max="999999999" aria-label="Próximo número de pruebas" required></td>
+          <td></td><td><button form="point-new" type="submit" class="btn">Agregar</button></td>
+        </tr>
+      <% } %>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<form method="post" action="<%= base %>">
+  <div class="card">
+    <h2 style="margin-top: 0;">Datos tributarios</h2>
+    <p class="muted">Las marcas «contribuyente especial», «agente de retención», «gran contribuyente» y «RIMPE» se activan en Administración › Config. Empresa.</p>
+    <div class="form-grid">
+      <div class="field"><label for="special_taxpayer_number">N.º de contribuyente especial <%= c.special_taxpayer ? '' : '(no aplica)' %></label><input type="text" id="special_taxpayer_number" name="special_taxpayer_number" maxlength="13" value="<%= c.special_taxpayer_number || '' %>" <%= ro %>></div>
+      <div class="field"><label for="withholding_agent_number">N.º de resolución de agente de retención <%= c.withholding_agent ? '' : '(no aplica)' %></label><input type="text" id="withholding_agent_number" name="withholding_agent_number" maxlength="12" value="<%= c.withholding_agent_number || '' %>" <%= ro %>></div>
+      <div class="field"><label for="large_taxpayer_number">Resolución de gran contribuyente <%= c.large_taxpayer ? '' : '(no aplica)' %></label><input type="text" id="large_taxpayer_number" name="large_taxpayer_number" maxlength="100" value="<%= c.large_taxpayer_number || '' %>" <%= ro %>></div>
+      <div class="field"><label for="rimpe_type">Régimen RIMPE <%= c.rimpe ? '' : '(no aplica)' %></label>
+        <select id="rimpe_type" name="rimpe_type" <%= ro %>><option value="">—</option><% Object.entries(RIMPE_LEGENDS).forEach(([key, label]) => { %><option value="<%= key %>" <%= c.rimpe_type === key ? 'selected' : '' %>><%= label %></option><% }) %></select></div>
+      <div class="field"><label for="provider_ruc">RUC del proveedor del sistema (si lo exige el SRI)</label><input type="text" id="provider_ruc" name="provider_ruc" maxlength="13" value="<%= c.provider_ruc || '' %>" <%= ro %>></div>
+      <div class="field"><label for="einvoice_email_bcc">Copia oculta de cada factura</label><input type="text" id="einvoice_email_bcc" name="einvoice_email_bcc" value="<%= c.einvoice_email_bcc || '' %>" placeholder="contabilidad@empresa.com" <%= ro %>></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2 style="margin-top: 0;">Cuentas contables</h2>
+    <p class="muted">Al autorizarse una factura de producción se crea su asiento. Si faltan las cuentas, la factura es válida y el asiento queda pendiente.</p>
+    <div class="form-grid">
+      <% [
+        accountSelect('receivable_account_id', 'Cuentas por cobrar clientes (debe)', c.einvoice_receivable_account_id, '1010205'),
+        accountSelect('sales_account_id', 'Ventas (haber)', c.einvoice_sales_account_id, '4101'),
+        accountSelect('iva_account_id', 'IVA por pagar (haber)', c.einvoice_iva_account_id, '2010701')
+      ].forEach((field) => { const suggested = accounts.filter((a) => a.code.startsWith(field.hint)); %>
+        <div class="field"><label for="<%= field.name %>"><%= field.label %></label>
+          <select id="<%= field.name %>" name="<%= field.name %>" <%= ro %>>
+            <option value="">Sin cuenta</option>
+            <% if (suggested.length) { %><optgroup label="Sugeridas"><% suggested.forEach((a) => { %><option value="<%= a.id %>" <%= field.value === a.id ? 'selected' : '' %>><%= a.code %> · <%= a.name %></option><% }) %></optgroup><% } %>
+            <optgroup label="Todas"><% accounts.filter((a) => !suggested.includes(a)).forEach((a) => { %><option value="<%= a.id %>" <%= field.value === a.id ? 'selected' : '' %>><%= a.code %> · <%= a.name %></option><% }) %></optgroup>
+          </select></div>
+      <% }) %>
+    </div>
+    <% if (canModify) { %><button type="submit" class="btn">Guardar configuración</button><% } %>
+  </div>
+</form>
+
+<style>
+  .set-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.25rem; align-items: start; }
+  .set-check { display: flex; gap: 0.5rem; align-items: flex-start; margin-bottom: 0.9rem; }
+  .set-check input { width: auto; margin: 0.15rem 0 0; }
+  .set-points input:not([type="checkbox"]) { width: 100%; margin: 0; }
+</style>
+
+<%- include('../partials/footer') %>
