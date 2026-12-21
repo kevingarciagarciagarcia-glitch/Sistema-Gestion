@@ -52,6 +52,8 @@ import notificationsRouter from './routes/notifications.js';
 import { requestContextMiddleware } from './requestContext.js';
 import messagesRouter from './routes/messages.js';
 import operatorRouter from './routes/operator.js';
+import ticketsRouter from './routes/tickets.js';
+import { startTicketReminders } from './ticketReminders.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -158,6 +160,7 @@ app.get('/contabilidad', requireAuth, (req, res) => res.redirect('/contabilidad/
 app.use('/notificaciones', requireAuth, notificationsRouter);
 app.use('/mensajes', requireAuth, messagesRouter);
 app.use('/operador', requireAuth, operatorRouter);
+app.use('/tickets', requireAuth, ticketsRouter);
 
 app.use((err, req, res, next) => {
   console.error(err);
@@ -170,6 +173,7 @@ ready
   .then(() => {
     startWorker();
     startProformaExpiryCheck();
+    startTicketReminders();
     app.listen(PORT, () => {
       console.log(`Sistema escuchando en http://localhost:${PORT}`);
     });

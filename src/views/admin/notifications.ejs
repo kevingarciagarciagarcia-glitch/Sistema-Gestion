@@ -120,8 +120,9 @@
                 <% if (blocked.includes(t.key)) { %><span class="nc-warn">⚠️ No tiene permiso para abrir este módulo: el aviso lo llevaría a «Acceso denegado».</span><% } %>
               </div>
               <div class="nc-seg" role="radiogroup" aria-label="<%= t.label %>">
-                <% scopeOptions.forEach((o) => { const off = o.value === 'all' && !t.allowAll; %>
-                  <label class="<%= off ? 'off' : '' %>" <%= off ? 'title="Este aviso es solo para el vendedor del pedido."' : '' %>>
+                <% const locked = t.defaultRule === 'locked'; %>
+                <% scopeOptions.forEach((o) => { const off = locked ? o.value !== 'mine' : (o.value === 'all' && !t.allowAll); %>
+                  <label class="<%= off ? 'off' : '' %>" <%- off ? `title="${locked ? 'Aviso fijo: siempre le llega a quien corresponde, no se puede apagar.' : (t.module === 'tickets' ? 'Este aviso es solo para la persona indicada.' : 'Este aviso es solo para el vendedor del pedido.')}"` : '' %>>
                     <input type="radio" name="scope_<%= t.key %>" value="<%= o.value %>" <%= s.scope === o.value ? 'checked' : '' %> <%= off || !canEdit ? 'disabled' : '' %>>
                     <span><%= o.label %></span>
                   </label>

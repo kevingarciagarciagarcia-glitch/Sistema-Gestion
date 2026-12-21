@@ -1,0 +1,114 @@
+<%- include('../partials/tickets-header', { currentPage: 'tickets', pageTitle: 'Tickets' }) %>
+<%
+  const qs = (over = {}) => {
+    const p = new URLSearchParams();
+    const f = { ...filters, ...over };
+    if (f.estado && f.estado !== 'abiertos') p.set('estado', f.estado);
+    if (f.tipo) p.set('tipo', f.tipo);
+    if (f.modulo) p.set('modulo', f.modulo);
+    if (f.responsable) p.set('responsable', f.responsable);
+    if (f.mios) p.set('mios', '1');
+    if (f.votados) p.set('votados', '1');
+    if (f.q) p.set('q', f.q);
+    if (f.orden && f.orden !== 'votos') p.set('orden', f.orden);
+    const s = p.toString();
+    return s ? `?${s}` : '';
+  };
+  const openCount = ['nuevo', 'revision', 'planificado', 'desarrollo', 'resuelto'].reduce((n, k) => n + (counts[k] || 0), 0);
+  const allCount = Object.values(counts).reduce((a, b) => a + b, 0);
+%>
+
+<div class="toolbar">
+  <h1 style="margin: 0;">🎫 Tickets</h1>
+  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+    <a class="btn secondary" href="/tickets/exportar<%= qs() %>">⬇ Exportar a Excel</a>
+    <% if (hasPermission('tickets', 'agregar')) { %><a class="btn" href="/tickets/nuevo">+ Nuevo ticket</a><% } %>
+  </div>
+</div>
+
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+
+<% if (toRate > 0) { %>
+  <a class="tk-banner" href="/tickets<%= qs({ estado: 'por_valorar', mios: true }) %>">
+    <span aria-hidden="true">⭐</span>
+    <span>Tienes <strong><%= toRate %> ticket<%= toRate === 1 ? '' : 's' %> resuelto<%= toRate === 1 ? '' : 's' %></strong> por valorar. Valóralo<%= toRate === 1 ? '' : 's' %> para cerrarlo<%= toRate === 1 ? '' : 's' %>.</span>
+    <span class="tk-banner-go">Valorar →</span>
+  </a>
+<% } %>
+
+<form class="card tk-filters" method="get" action="/tickets">
+  <input type="search" name="q" value="<%= filters.q %>" placeholder="Buscar por código o palabras…" aria-label="Buscar ticket">
+  <select name="tipo" aria-label="Tipo">
+    <option value="">Todos los tipos</option>
+    <% kinds.forEach((k) => { %><option value="<%= k.key %>" <%= filters.tipo === k.key ? 'selected' : '' %>><%= k.icon %> <%= k.label %></option><% }) %>
+  </select>
+  <select name="modulo" aria-label="Módulo">
+    <option value="">Todos los módulos</option>
+    <% modules.forEach((m) => { %><option value="<%= m.key %>" <%= filters.modulo === m.key ? 'selected' : '' %>><%= m.icon %> <%= m.label %></option><% }) %>
+  </select>
+  <select name="responsable" aria-label="Responsable">
+    <option value="">Cualquier responsable</option>
+    <option value="ninguno" <%= filters.responsable === 'ninguno' ? 'selected' : '' %>>Sin responsable</option>
+    <% managers.forEach((m) => { %><option value="<%= m.id %>" <%= filters.responsable === String(m.id) ? 'selected' : '' %>><%= m.name %></option><% }) %>
+  </select>
+  <select name="orden" aria-label="Orden">
+    <% orders.forEach((o) => { %><option value="<%= o.key %>" <%= filters.orden === o.key ? 'selected' : '' %>><%= o.label %></option><% }) %>
+  </select>
+  <label class="tk-check"><input type="checkbox" name="mios" value="1" <%= filters.mios ? 'checked' : '' %>> Creados por mí</label>
+  <label class="tk-check"><input type="checkbox" name="votados" value="1" <%= filters.votados ? 'checked' : '' %>> Votados por mí</label>
+  <% if (filters.estado !== 'abiertos') { %><input type="hidden" name="estado" value="<%= filters.estado %>"><% } %>
+  <button class="btn" type="submit">Filtrar</button>
+  <% if (qs()) { %><a class="btn secondary" href="/tickets">Limpiar</a><% } %>
+</form>
+
+<div class="tk-chips">
+  <a class="tk-chip <%= filters.estado === 'abiertos' ? 'active' : '' %>" href="/tickets<%= qs({ estado: 'abiertos' }) %>">Abiertos <b><%= openCount %></b></a>
+  <a class="tk-chip <%= filters.estado === 'por_valorar' ? 'active' : '' %>" href="/tickets<%= qs({ estado: 'por_valorar' }) %>" style="--c: #16a34a;"><span class="tk-dot"></span>Resueltos por valorar <b><%= counts.resuelto || 0 %></b></a>
+  <% statuses.forEach((s) => { %>
+    <a class="tk-chip <%= filters.estado === s.key ? 'active' : '' %>" href="/tickets<%= qs({ estado: s.key }) %>" style="--c: <%= s.color %>;"><span class="tk-dot"></span><%= s.label %> <b><%= counts[s.key] || 0 %></b></a>
+  <% }) %>
+  <a class="tk-chip <%= filters.estado === 'todos' ? 'active' : '' %>" href="/tickets<%= qs({ estado: 'todos' }) %>">Todos <b><%= allCount %></b></a>
+</div>
+
+<div class="card tk-list-card">
+  <% if (!tickets.length) { %>
+    <p class="empty"><%= allCount ? 'Ningún ticket coincide con los filtros.' : 'Todavía no hay tickets. Reporta el primero con «+ Nuevo ticket» o con el botón 🎫 de cualquier pantalla.' %></p>
+  <% } else { %>
+    <ul class="tk-list">
+      <% tickets.forEach((t) => { const st = statusOf(t.status); const k = kindOf(t.kind); const m = moduleOf(t.module_key); const w = windowOf(t.module_key, t.window_key); const closed = ['cerrado', 'rechazado', 'duplicado'].includes(t.status); %>
+        <li class="tk-row">
+          <form method="post" action="/tickets/<%= t.code %>/votar" class="tk-vote-form">
+            <input type="hidden" name="volver" value="lista">
+            <button type="submit" class="tk-vote<%= t.voted ? ' voted' : '' %>" data-vote="<%= t.code %>" <%= closed || !hasPermission('tickets', 'agregar') ? 'disabled' : '' %>
+              title="<%= closed ? 'Ya no admite votos' : (t.voted ? 'Quitar mi voto' : 'Votar: también lo necesito') %>">
+              <span class="tk-vote-arrow">▲</span><span class="tk-vote-count"><%= t.vote_count %></span>
+            </button>
+          </form>
+          <div class="tk-row-main">
+            <a class="tk-row-title" href="/tickets/<%= t.code %>">
+              <span class="tk-kind tk-kind-<%= t.kind %>" title="<%= k.label %>"><%= k.icon %> <%= k.label %></span>
+              <%= t.title %>
+            </a>
+            <div class="tk-row-meta">
+              <span class="tk-code"><%= t.code %></span>
+              <span><%= m ? `${m.icon} ${m.label}` : t.module_key %><%= w ? ` › ${w.label}` : '' %></span>
+              <span>por <%= t.author_name || '—' %> · <%= formatEventTime(t.created_at) %></span>
+              <% if (t.assignee_name) { %><span>👤 <%= t.assignee_name %></span><% } %>
+              <% if (t.due_date) { %><span class="<%= isOverdue(t, today) ? 'tk-overdue' : '' %>">🎯 <%= formatDate(t.due_date) %><%= isOverdue(t, today) ? ' · vencida' : '' %></span><% } %>
+              <span>💬 <%= t.comment_count %></span>
+            </div>
+          </div>
+          <div class="tk-row-side">
+            <span class="tk-priority" style="--c: <%= priorityOf(t.priority).color %>;"><%= priorityOf(t.priority).label %></span>
+            <span class="tk-status" style="--c: <%= st.color %>;"><%= st.label %></span>
+          </div>
+        </li>
+      <% }) %>
+    </ul>
+    <% if (tickets.length >= 300) { %><p class="muted" style="margin: 0.5rem 0 0;">Se muestran los primeros 300. Usa los filtros o la búsqueda para encontrar el resto.</p><% } %>
+  <% } %>
+</div>
+
+<script src="/js/tickets.js" defer></script>
+<%- include('../partials/footer') %>

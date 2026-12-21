@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= locals.pageTitle || 'Tickets' %></title>
+  <link rel="stylesheet" href="/css/style.css">
+  <script>
+    (function () {
+      try {
+        var stored = localStorage.getItem('sidebarHidden');
+        var hidden = stored === null ? window.matchMedia('(max-width: 860px)').matches : stored === '1';
+        if (hidden) document.documentElement.classList.add('sidebar-hidden');
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <button type="button" class="sidebar-open-btn" id="sidebarOpenBtn" aria-label="Mostrar menú">☰</button>
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <a class="brand" href="/">🎫 Tickets</a>
+        <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Ocultar menú">✕</button>
+      </div>
+      <nav class="main-nav">
+        <% if (hasPermission('tickets', 'consultar')) { %><a href="/tickets" class="<%= currentPage === 'tickets' ? 'active' : '' %>">Tickets</a><% } %>
+        <% if (hasPermission('tickets', 'agregar')) { %><a href="/tickets/nuevo" class="<%= currentPage === 'nuevo' ? 'active' : '' %>">+ Nuevo ticket</a><% } %>
+        <% if (hasPermission('valoracion', 'consultar')) { %><a href="/tickets/valoracion/valorar" class="<%= currentPage === 'valorar' ? 'active' : '' %>">Valorar módulos</a><% } %>
+        <% if (hasPermission('valoracion_reporte', 'consultar')) { %><a href="/tickets/valoracion" class="<%= currentPage === 'tabla' ? 'active' : '' %>">Tabla de valoración</a><% } %>
+        <% if (hasPermission('tickets_config', 'consultar')) { %><a href="/tickets/configuracion" class="<%= currentPage === 'configuracion' ? 'active' : '' %>">Configuración</a><% } %>
+      </nav>
+      <%- include('userbox') %>
+    </aside>
+    <div class="content-area">
+      <main>

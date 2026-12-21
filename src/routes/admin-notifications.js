@@ -11,7 +11,7 @@ const router = Router();
 const BASE = '/administracion/notificaciones';
 
 // Ventana que abre el aviso de cada módulo: sin ese permiso, el aviso lleva a «Acceso denegado».
-const MODULE_WINDOW = { proformas: 'proformas', pedidos: 'ordenes', produccion: 'ordenes', despachos: 'ordenes', facturacion: 'facturas' };
+const MODULE_WINDOW = { proformas: 'proformas', pedidos: 'ordenes', produccion: 'ordenes', despachos: 'ordenes', facturacion: 'facturas', tickets: 'tickets' };
 
 // Permisos de otro usuario (mismo cálculo que attachUser en auth.js).
 async function permissionsOf(userId) {

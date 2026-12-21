@@ -1,0 +1,229 @@
+<%- include('../partials/tickets-header', { currentPage: 'tickets', pageTitle: `${ticket.code} · ${ticket.title}` }) %>
+<%
+  const st = statusOf(ticket.status);
+  const k = kindOf(ticket.kind);
+  const m = moduleOf(ticket.module_key);
+  const w = windowOf(ticket.module_key, ticket.window_key);
+  const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
+  const closedStatus = ['cerrado', 'rechazado', 'duplicado'].includes(ticket.status);
+%>
+
+<div class="toolbar">
+  <div>
+    <a href="/tickets" class="muted" style="font-size: 0.85rem; text-decoration: none;">← Tickets</a>
+    <h1 class="tk-title">
+      <span class="tk-kind tk-kind-<%= ticket.kind %>"><%= k.icon %> <%= k.label %></span>
+      <%= ticket.title %>
+    </h1>
+    <div class="tk-row-meta">
+      <span class="tk-code"><%= ticket.code %></span>
+      <span class="tk-status" style="--c: <%= st.color %>;"><%= st.label %></span>
+      <% if (ticket.closed_without_rating) { %><span class="tk-mark">Cerrado sin valoración (usuario inactivo)</span><% } %>
+    </div>
+  </div>
+  <% if (canEdit || canDelete) { %>
+    <div style="display: flex; gap: 0.5rem;">
+      <% if (canEdit && !editing) { %><a class="btn secondary" href="/tickets/<%= ticket.code %>?editar=1">✏️ Editar</a><% } %>
+      <% if (canDelete) { %>
+        <form method="post" action="/tickets/<%= ticket.code %>/eliminar" class="inline" data-confirm="¿Eliminar el ticket <%= ticket.code %>? No se puede deshacer.">
+          <button class="btn danger" type="submit">🗑 Eliminar</button>
+        </form>
+      <% } %>
+    </div>
+  <% } %>
+</div>
+
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+
+<div class="tk-detail">
+  <div class="tk-main">
+    <% if (ticket.status === 'resuelto' && canRate) { %>
+      <section class="card tk-rate-box" id="valorar">
+        <h2>¿Quedó resuelto como esperabas?</h2>
+        <p class="muted">Valóralo de 1 a 5 estrellas. Con tu valoración el ticket se cierra; solo se puede valorar una vez.</p>
+        <form method="post" action="/tickets/<%= ticket.code %>/valorar">
+          <div class="tk-stars" role="radiogroup" aria-label="Valoración">
+            <% for (let n = 5; n >= 1; n--) { %>
+              <input type="radio" id="rate<%= n %>" name="score" value="<%= n %>" required>
+              <label for="rate<%= n %>" title="<%= n %> de 5">★</label>
+            <% } %>
+          </div>
+          <label for="rateComment">Observación <small class="muted">(obligatoria con 1 o 2 estrellas)</small></label>
+          <textarea id="rateComment" name="comment" rows="3" maxlength="<%= limits.RATING_COMMENT_MAX %>"></textarea>
+          <div style="display: flex; gap: 0.5rem; margin-top: 0.6rem; flex-wrap: wrap;">
+            <button class="btn" type="submit">Enviar valoración y cerrar</button>
+          </div>
+        </form>
+        <% if (canReopen) { %>
+          <details class="tk-reopen">
+            <summary>No quedó bien: reabrir el ticket</summary>
+            <form method="post" action="/tickets/<%= ticket.code %>/reabrir">
+              <label for="reopenBody">Cuenta qué falta o qué no funciona <span class="req">*</span></label>
+              <textarea id="reopenBody" name="body" rows="3" required></textarea>
+              <button class="btn secondary" type="submit" style="margin-top: 0.5rem;">Reabrir (vuelve a En revisión)</button>
+            </form>
+          </details>
+        <% } %>
+      </section>
+    <% } else if (ticket.status === 'resuelto') { %>
+      <div class="alert">✅ Resuelto el <%= formatEventTime(ticket.resolved_at) %>. Esperando la valoración de <%= ticket.author_name || 'quien lo creó' %> para cerrarse.</div>
+    <% } %>
+
+    <% if (ticket.rating_score) { %>
+      <div class="card tk-rating-done">
+        <span class="tk-stars-static" title="<%= ticket.rating_score %> de 5"><%= stars(ticket.rating_score) %></span>
+        <span><strong><%= ticket.author_name || 'El autor' %></strong> lo valoró con <%= ticket.rating_score %> de 5 · <%= formatEventTime(ticket.rated_at) %></span>
+        <% if (ticket.rating_comment) { %><p class="tk-text"><%= ticket.rating_comment %></p><% } %>
+      </div>
+    <% } %>
+    <% if (ticket.status === 'rechazado' && ticket.status_reason) { %>
+      <div class="alert error"><strong>Rechazado:</strong> <%= ticket.status_reason %></div>
+    <% } %>
+    <% if (ticket.status === 'duplicado' && ticket.duplicate_code) { %>
+      <div class="alert">Este ticket es duplicado de <a href="/tickets/<%= ticket.duplicate_code %>"><strong><%= ticket.duplicate_code %></strong></a>; sus votos pasaron a ese ticket.</div>
+    <% } %>
+    <% if (ticket.closed_without_rating && ticket.status_reason) { %>
+      <div class="alert"><strong>Cerrado sin valoración:</strong> <%= ticket.status_reason %></div>
+    <% } %>
+
+    <article class="card tk-original">
+      <header class="tk-msg-head">
+        <strong><%= ticket.author_name || 'Usuario eliminado' %></strong>
+        <span class="muted"><%= formatEventTime(ticket.created_at) %></span>
+      </header>
+      <% if (editing && canEdit) { %>
+        <form method="post" action="/tickets/<%= ticket.code %>/editar">
+          <label for="editTitle">Título</label>
+          <input id="editTitle" name="title" value="<%= ticket.title %>" maxlength="<%= limits.TITLE_MAX %>" required>
+          <label for="editDesc" style="margin-top: 0.6rem;">Descripción</label>
+          <textarea id="editDesc" name="description" rows="8" maxlength="<%= limits.DESCRIPTION_MAX %>" required><%= ticket.description %></textarea>
+          <div style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.6rem;">
+            <a class="btn secondary" href="/tickets/<%= ticket.code %>">Cancelar</a>
+            <button class="btn" type="submit">Guardar</button>
+          </div>
+        </form>
+      <% } else { %>
+        <p class="tk-text"><%= ticket.description %></p>
+      <% } %>
+      <% if (files.length) { %>
+        <div class="tk-files">
+          <% files.forEach((f) => { %>
+            <a href="/tickets/adjuntos/<%= f.id %>" target="_blank" rel="noopener" class="tk-thumb" title="<%= f.filename %>"><img src="/tickets/adjuntos/<%= f.id %>" alt="<%= f.filename %>" loading="lazy"></a>
+          <% }) %>
+        </div>
+      <% } %>
+      <% if (ticket.source_url) { %><p class="tk-source">📍 Página de origen: <a href="<%= ticket.source_url %>"><%= ticket.source_url %></a></p><% } %>
+    </article>
+
+    <h2 class="tk-section-title">Conversación</h2>
+    <div class="tk-timeline">
+      <% if (!timeline.length) { %><p class="muted">Todavía no hay comentarios ni cambios.</p><% } %>
+      <% timeline.forEach((item) => { %>
+        <% if (item.type === 'event') { %>
+          <div class="tk-event"><span class="tk-event-dot"></span><strong><%= item.user_name || 'El sistema' %></strong> <%= item.text %> · <span class="muted"><%= formatEventTime(item.at) %></span></div>
+        <% } else { %>
+          <article class="tk-comment<%= item.is_internal ? ' internal' : '' %>">
+            <header class="tk-msg-head">
+              <strong><%= item.author_name || 'Usuario eliminado' %></strong>
+              <% if (item.is_internal) { %><span class="tk-internal-tag">🔒 Nota interna</span><% } %>
+              <span class="muted"><%= formatEventTime(item.at) %></span>
+            </header>
+            <p class="tk-text"><%= item.body %></p>
+            <% if (item.files.length) { %>
+              <div class="tk-files">
+                <% item.files.forEach((f) => { %><a href="/tickets/adjuntos/<%= f.id %>" target="_blank" rel="noopener" class="tk-thumb" title="<%= f.filename %>"><img src="/tickets/adjuntos/<%= f.id %>" alt="<%= f.filename %>" loading="lazy"></a><% }) %>
+              </div>
+            <% } %>
+          </article>
+        <% } %>
+      <% }) %>
+      <span id="fin"></span>
+    </div>
+
+    <% if (canComment) { %>
+      <form class="card tk-comment-form" id="comentar" method="post" action="/tickets/<%= ticket.code %>/comentarios" enctype="multipart/form-data">
+        <label for="commentBody">Agregar un comentario</label>
+        <textarea id="commentBody" name="body" rows="3" maxlength="5000" required placeholder="Escribe tu comentario…"></textarea>
+        <div class="tk-comment-actions">
+          <input type="file" name="adjuntos" accept="image/jpeg,image/png,image/webp,image/gif" multiple data-max="<%= limits.MAX_ATTACHMENTS %>" data-max-mb="<%= limits.MAX_MB %>" aria-label="Adjuntar capturas">
+          <% if (isManager) { %><label class="tk-check"><input type="checkbox" name="interna" value="1"> 🔒 Nota interna (solo gestores)</label><% } %>
+          <button class="btn" type="submit">Comentar</button>
+        </div>
+        <p class="tk-error" hidden></p>
+      </form>
+    <% } %>
+  </div>
+
+  <aside class="tk-side">
+    <div class="card tk-side-card">
+      <form method="post" action="/tickets/<%= ticket.code %>/votar" class="tk-vote-big">
+        <button type="submit" class="tk-vote<%= voted ? ' voted' : '' %>" data-vote="<%= ticket.code %>" <%= canVote ? '' : 'disabled' %>
+          title="<%= canVote ? (voted ? 'Quitar mi voto' : 'Votar: también lo necesito') : 'Ya no admite votos' %>">
+          <span class="tk-vote-arrow">▲</span><span class="tk-vote-count"><%= ticket.vote_count %></span>
+        </button>
+        <span class="muted"><%= voted ? 'Votaste este ticket' : (canVote ? 'Vota si también lo necesitas' : 'Votos') %></span>
+      </form>
+      <dl class="tk-props">
+        <dt>Tipo</dt><dd><%= k.icon %> <%= k.label %></dd>
+        <dt>Módulo</dt><dd><%= m ? `${m.icon} ${m.label}` : ticket.module_key %></dd>
+        <dt>Ventana</dt><dd><%= w ? w.label : '—' %></dd>
+        <dt>Impacto</dt><dd><%= impactOf(ticket.impact).label %></dd>
+        <dt>Prioridad</dt><dd><span class="tk-priority" style="--c: <%= priorityOf(ticket.priority).color %>;"><%= priorityOf(ticket.priority).label %></span></dd>
+        <dt>Responsable</dt><dd><%= ticket.assignee_name || '—' %></dd>
+        <dt>Fecha objetivo</dt><dd class="<%= ticket.due_date && ['planificado', 'desarrollo'].includes(ticket.status) && ticket.due_date < today ? 'tk-overdue' : '' %>"><%= ticket.due_date ? formatDate(ticket.due_date) : '—' %></dd>
+        <dt>Creado</dt><dd><%= formatEventTime(ticket.created_at) %><br><small class="muted">por <%= ticket.author_name || '—' %><%= ticket.author_active === false ? ' (inactivo)' : '' %></small></dd>
+      </dl>
+      <% if (voters.length) { %>
+        <details class="tk-voters">
+          <summary>Votaron (<%= voters.length %>)</summary>
+          <ul><% voters.forEach((v) => { %><li><%= v.name %></li><% }) %></ul>
+        </details>
+      <% } %>
+    </div>
+
+    <% if (isManager) { %>
+      <form class="card tk-side-card tk-manage" method="post" action="/tickets/<%= ticket.code %>/gestion" id="tkManage">
+        <h3>Gestionar</h3>
+        <label for="mStatus">Estado</label>
+        <select id="mStatus" name="status">
+          <option value="<%= ticket.status %>" selected><%= st.label %> (actual)</option>
+          <% transitions.forEach((s) => { %><option value="<%= s %>"><%= statusOf(s).label %></option><% }) %>
+        </select>
+        <% if (ticket.status === 'cerrado' && !transitions.length) { %><p class="muted tk-small">Un ticket cerrado solo se reabre si su valoración fue de 1 o 2 estrellas.</p><% } %>
+        <div data-show-for="rechazado" hidden>
+          <label for="mReason">Motivo del rechazo <span class="req">*</span></label>
+          <textarea id="mReason" name="reason" rows="2" maxlength="1000"></textarea>
+        </div>
+        <div data-show-for="duplicado" hidden>
+          <label for="mDup">Ticket original <span class="req">*</span></label>
+          <input id="mDup" name="duplicate_of" placeholder="TK-0001">
+        </div>
+        <label for="mPriority">Prioridad</label>
+        <select id="mPriority" name="priority">
+          <% priorities.forEach((p) => { %><option value="<%= p.key %>" <%= ticket.priority === p.key ? 'selected' : '' %>><%= p.label %></option><% }) %>
+        </select>
+        <label for="mAssignee">Responsable</label>
+        <select id="mAssignee" name="assignee_id">
+          <option value="">Sin responsable</option>
+          <% managers.forEach((u) => { %><option value="<%= u.id %>" <%= Number(ticket.assignee_id) === u.id ? 'selected' : '' %>><%= u.name %></option><% }) %>
+        </select>
+        <label for="mDue">Fecha objetivo</label>
+        <input id="mDue" type="date" name="due_date" value="<%= ticket.due_date || '' %>">
+        <button class="btn" type="submit" style="margin-top: 0.75rem; width: 100%;">Guardar cambios</button>
+      </form>
+      <% if (canCloseWithoutRating) { %>
+        <form class="card tk-side-card" method="post" action="/tickets/<%= ticket.code %>/cerrar-sin-valoracion">
+          <h3>Cerrar sin valoración</h3>
+          <p class="muted tk-small">Quien creó el ticket está <strong>inactivo</strong> y no puede valorarlo. Queda como «Cerrado sin valoración» y no cuenta en la satisfacción.</p>
+          <label for="cwrReason">Motivo <span class="req">*</span></label>
+          <textarea id="cwrReason" name="reason" rows="2" maxlength="1000" required></textarea>
+          <button class="btn secondary" type="submit" style="margin-top: 0.5rem; width: 100%;">Cerrar sin valoración</button>
+        </form>
+      <% } %>
+    <% } %>
+  </aside>
+</div>
+
+<script src="/js/tickets.js" defer></script>
+<%- include('../partials/footer') %>

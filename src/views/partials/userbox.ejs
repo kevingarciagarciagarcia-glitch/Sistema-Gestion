@@ -22,6 +22,9 @@
     <script src="/js/chat-render.js" defer></script>
     <script src="/js/chat-widget.js" defer></script>
   <% } %>
+  <% if (hasPermission('tickets', 'agregar')) { %>
+    <script src="/js/ticket-widget.js" defer></script>
+  <% } %>
   <span style="font-size: 0.85rem; color: var(--muted); white-space: nowrap;"><%= currentUser?.full_name || currentUser?.username %></span>
   <form method="post" action="/logout" style="margin: 0;">
     <button class="btn secondary" type="submit" style="padding: 0.35rem 0.7rem; font-size: 0.82rem;">Salir</button>

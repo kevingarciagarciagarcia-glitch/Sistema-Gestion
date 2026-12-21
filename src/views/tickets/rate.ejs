@@ -1,0 +1,43 @@
+<%- include('../partials/tickets-header', { currentPage: 'valorar', pageTitle: 'Valorar módulos' }) %>
+
+<div class="toolbar">
+  <div>
+    <h1 style="margin: 0;">Valorar módulos</h1>
+    <p class="muted" style="margin: 0.25rem 0 0;">Periodo <strong><%= period.label %></strong> (<%= formatDate(period.start) %> al <%= formatDate(period.end) %>). Puedes corregir tu valoración hasta que termine el periodo.</p>
+  </div>
+</div>
+
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+<% if (errors._) { %><div class="alert error"><%= errors._ %></div><% } else if (Object.keys(errors).length) { %><div class="alert error">Revisa los módulos marcados.</div><% } %>
+
+<% if (!modules.length) { %>
+  <div class="card"><p class="empty">Tu perfil no tiene acceso a ningún módulo para valorar.</p></div>
+<% } else { %>
+  <form method="post" action="/tickets/valoracion/valorar" class="card tk-rate-form">
+    <p class="tk-question">¿Qué tan útil y cómodo te resulta este módulo?</p>
+    <% modules.forEach((m) => {
+      const mine = saved[m.key] || {};
+      const score = values ? String(values[`score_${m.key}`] || '') : String(mine.score || '');
+      const comment = values ? (values[`comment_${m.key}`] || '') : (mine.comment || '');
+    %>
+      <div class="tk-rate-row<%= errors[m.key] ? ' has-error' : '' %>">
+        <div class="tk-rate-mod"><span class="tk-rate-icon"><%= m.icon %></span><strong><%= m.label %></strong><% if (mine.score) { %><small class="muted">Ya valoraste: <%= mine.score %> de 5</small><% } %></div>
+        <div class="tk-stars" role="radiogroup" aria-label="<%= m.label %>">
+          <% for (let n = 5; n >= 1; n--) { %>
+            <input type="radio" id="s_<%= m.key %>_<%= n %>" name="score_<%= m.key %>" value="<%= n %>" <%= score === String(n) ? 'checked' : '' %> <%= canSave ? '' : 'disabled' %>>
+            <label for="s_<%= m.key %>_<%= n %>" title="<%= n %> de 5">★</label>
+          <% } %>
+        </div>
+        <textarea name="comment_<%= m.key %>" rows="2" maxlength="<%= maxComment %>" placeholder="Observación (obligatoria con 1 o 2 estrellas)" <%= canSave ? '' : 'disabled' %>><%= comment %></textarea>
+        <% if (errors[m.key]) { %><p class="tk-error"><%= errors[m.key] %></p><% } %>
+      </div>
+    <% }) %>
+    <% if (canSave) { %>
+      <div style="display: flex; justify-content: flex-end; margin-top: 0.75rem;"><button class="btn" type="submit">Guardar</button></div>
+    <% } else { %>
+      <p class="muted">Tu perfil puede ver esta pantalla pero no guardar valoraciones.</p>
+    <% } %>
+  </form>
+<% } %>
+
+<%- include('../partials/footer') %>

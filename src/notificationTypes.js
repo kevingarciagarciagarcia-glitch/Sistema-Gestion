@@ -5,6 +5,10 @@
 // Valores iniciales (si el usuario no cambió nada): el Administrador recibe «todos»; quien está
 // enlazado a un vendedor recibe «solo los míos» en los tipos marcados con forSeller; el resto, nada.
 // Los avisos de despacho al cliente son solo para el vendedor (allowAll = false).
+//
+// Avisos de Tickets: «solo los míos» = tickets que el usuario creó, votó o tiene asignados.
+// defaultRule cambia el valor inicial: 'gestor' = «todos» para quien gestiona tickets;
+// 'involved' = «solo los míos» para todos; 'locked' = siempre «solo los míos», no se puede apagar.
 import { DISPATCH_STAGE_LABELS, PRODUCTION_STAGE_LABELS, formatEventTime } from './orderStatus.js';
 
 // color: identifica el módulo en la ventana flotante, la campana y la lista de avisos.
@@ -13,7 +17,8 @@ export const NOTIFICATION_MODULES = [
   { key: 'pedidos', label: 'Órdenes de pedido', icon: '🧾', color: '#2563eb' },
   { key: 'produccion', label: 'Producción', icon: '🏭', color: '#ea580c' },
   { key: 'despachos', label: 'Despachos al cliente', icon: '🚚', color: '#0d9488', note: 'Solo para el vendedor del pedido.' },
-  { key: 'facturacion', label: 'Facturación', icon: '💵', color: '#16a34a' }
+  { key: 'facturacion', label: 'Facturación', icon: '💵', color: '#16a34a' },
+  { key: 'tickets', label: 'Tickets', icon: '🎫', color: '#0891b2', note: '«Solo los míos»: tickets que creó, votó o tiene asignados.' }
 ];
 
 // Ventana flotante: segundos que se muestra cada aviso nuevo (0 = no se muestra).
@@ -44,7 +49,14 @@ export const NOTIFICATION_TYPES = [
   { key: 'factura_autorizada', module: 'facturacion', label: 'Factura autorizada por el SRI', forSeller: true, allowAll: true },
   { key: 'factura_rechazada', module: 'facturacion', label: 'Factura devuelta o no autorizada por el SRI', forSeller: true, allowAll: true },
   { key: 'factura_anulada', module: 'facturacion', label: 'Factura anulada o descartada', forSeller: true, allowAll: true },
-  { key: 'factura_correo_fallido', module: 'facturacion', label: 'No se pudo enviar la factura por correo al cliente', forSeller: true, allowAll: true }
+  { key: 'factura_correo_fallido', module: 'facturacion', label: 'No se pudo enviar la factura por correo al cliente', forSeller: true, allowAll: true },
+  { key: 'ticket_creado', module: 'tickets', label: 'Se creó un ticket', forSeller: false, allowAll: true, defaultRule: 'gestor' },
+  { key: 'ticket_estado', module: 'tickets', label: 'Cambió el estado de un ticket', forSeller: false, allowAll: true, defaultRule: 'involved' },
+  { key: 'ticket_comentario', module: 'tickets', label: 'Comentaron en un ticket', forSeller: false, allowAll: true, defaultRule: 'involved' },
+  { key: 'ticket_asignado', module: 'tickets', label: 'Te asignaron un ticket', forSeller: false, allowAll: false, defaultRule: 'involved' },
+  { key: 'ticket_valoracion_baja', module: 'tickets', label: 'Un ticket resuelto recibió 1 o 2 estrellas', forSeller: false, allowAll: true, defaultRule: 'gestor' },
+  { key: 'ticket_valorar_pendiente', module: 'tickets', label: 'Tienes un ticket resuelto por valorar', forSeller: false, allowAll: false, defaultRule: 'locked' },
+  { key: 'ticket_valorar_modulos', module: 'tickets', label: 'Recordatorio: valora los módulos del periodo', forSeller: false, allowAll: false, defaultRule: 'locked' }
 ];
 
 export const SCOPES = [
@@ -60,17 +72,23 @@ export const notificationType = (key) => TYPE_BY_KEY.get(key) || null;
 export const notificationModule = (key) => MODULE_BY_KEY.get(key) || null;
 
 // Alcance válido para el tipo: «todos» no existe en los avisos solo para el vendedor.
+// Los avisos fijos (locked) son siempre «solo los míos».
 export function normalizeScope(typeKey, scope) {
   const type = notificationType(typeKey);
   if (!type || !SCOPES.some((s) => s.value === scope)) return null;
+  if (type.defaultRule === 'locked') return 'mine';
   if (scope === 'all' && !type.allowAll) return 'mine';
   return scope;
 }
 
+export const isLockedType = (typeKey) => notificationType(typeKey)?.defaultRule === 'locked';
+
 // Alcance inicial (el mismo cálculo que notification_default_scope en la base).
-export function defaultScope(typeKey, { isAdmin = false, isSeller = false } = {}) {
+export function defaultScope(typeKey, { isAdmin = false, isSeller = false, isTicketManager = false } = {}) {
   const type = notificationType(typeKey);
   if (!type) return 'none';
+  if (type.defaultRule === 'locked' || type.defaultRule === 'involved') return 'mine';
+  if (type.defaultRule === 'gestor') return isAdmin || isTicketManager ? 'all' : 'none';
   if (isAdmin && type.allowAll) return 'all';
   if (type.forSeller && isSeller) return 'mine';
   return 'none';
@@ -92,6 +110,7 @@ export function describeNotification(type, data = {}) {
   const proforma = withClient(`Proforma ${d.code || ''}`.trim(), d.client);
   const invoice = withClient(`Factura ${d.number || (d.invoice_id ? `borrador #${d.invoice_id}` : '')}`.trim(), d.buyer);
   const noSeller = d.no_seller ? ' La factura no tiene vendedor: asígnale uno.' : '';
+  const ticket = `${d.code || 'Ticket'}${d.title ? ` · ${d.title}` : ''}`;
   switch (type) {
     case 'pf_aceptada_cliente':
       return { title: proforma, text: `El cliente aceptó y firmó la proforma${d.signer ? ` (${d.signer})` : ''}.`, tone: 'success' };
@@ -138,6 +157,20 @@ export function describeNotification(type, data = {}) {
       return { title: invoice, text: `${d.discarded ? 'Factura descartada' : 'Factura anulada'}${d.reason ? `: ${d.reason}` : '.'}${noSeller}`, tone: 'warning' };
     case 'factura_correo_fallido':
       return { title: invoice, text: `No se pudo enviar la factura por correo al cliente${d.error ? `: ${d.error}` : '.'}${noSeller}`, tone: 'warning' };
+    case 'ticket_creado':
+      return { title: ticket, text: `Nuevo ${d.kind_label ? d.kind_label.toLowerCase() : 'ticket'}${d.module_label ? ` en ${d.module_label}` : ''}${d.impact_label ? ` · ${d.impact_label}` : ''}.`, tone: 'info' };
+    case 'ticket_estado':
+      return { title: ticket, text: `Pasó a «${d.status_label || d.status || ''}»${d.status === 'resuelto' && d.ask_rating ? '. Valóralo para cerrarlo.' : '.'}`, tone: ['resuelto', 'cerrado'].includes(d.status) ? 'success' : (['rechazado', 'duplicado'].includes(d.status) ? 'warning' : 'info') };
+    case 'ticket_comentario':
+      return { title: ticket, text: d.internal ? 'Nueva nota interna.' : 'Nuevo comentario.', tone: 'info' };
+    case 'ticket_asignado':
+      return { title: ticket, text: 'Te asignaron este ticket.', tone: 'info' };
+    case 'ticket_valoracion_baja':
+      return { title: ticket, text: `Recibió ${d.score} estrella${Number(d.score) === 1 ? '' : 's'}${d.comment ? `: «${String(d.comment).slice(0, 120)}»` : '.'}`, tone: 'warning' };
+    case 'ticket_valorar_pendiente':
+      return { title: ticket, text: `Tienes un ticket resuelto por valorar: ${d.code || ''}. Valóralo para cerrarlo.`, tone: 'warning' };
+    case 'ticket_valorar_modulos':
+      return { title: 'Valoración de módulos', text: `Valora los módulos de este periodo${d.period ? ` (${d.period})` : ''}.`, tone: 'info' };
     default:
       return { title: 'Aviso', text: type, tone: 'info' };
   }

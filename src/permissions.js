@@ -136,6 +136,24 @@ export const MODULES = [
     ]
   },
   {
+    key: 'tickets',
+    label: 'Tickets',
+    icon: '🎫',
+    description: 'Requerimientos, observaciones y errores del sistema, y valoración de los módulos.',
+    homeUrl: '/tickets',
+    windows: [
+      // Consultar: ver la lista y el detalle · Agregar: crear, comentar, votar y valorar sus tickets
+      // Modificar: editar sus tickets en estado Nuevo · Eliminar: borrar sus tickets en estado Nuevo
+      { key: 'tickets', label: 'Tickets', url: '/tickets', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
+      // Gestor: cambiar estado, prioridad, responsable y fecha objetivo; ver y escribir notas internas.
+      { key: 'tickets_gestionar', label: 'Tickets › Gestionar (estados, responsable, notas internas)', url: '/tickets', actions: ['modificar'] },
+      { key: 'valoracion', label: 'Valoración › Valorar módulos', url: '/tickets/valoracion/valorar', actions: ['consultar', 'agregar'] },
+      { key: 'valoracion_reporte', label: 'Valoración › Tabla de valoración', url: '/tickets/valoracion', actions: ['consultar'] },
+      // Frecuencia de la valoración, mostrar u ocultar el autor de las observaciones, recordatorio.
+      { key: 'tickets_config', label: 'Configuración', url: '/tickets/configuracion', actions: ['consultar', 'modificar'] }
+    ]
+  },
+  {
     key: 'administracion',
     label: 'Administración',
     icon: '🛡️',

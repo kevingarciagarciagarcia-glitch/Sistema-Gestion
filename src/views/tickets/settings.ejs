@@ -1,0 +1,40 @@
+<%- include('../partials/tickets-header', { currentPage: 'configuracion', pageTitle: 'Configuración de Tickets' }) %>
+
+<div class="toolbar"><h1 style="margin: 0;">Configuración</h1></div>
+
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+
+<form class="card tk-settings" method="post" action="/tickets/configuracion">
+  <section>
+    <h2>Frecuencia de la valoración por módulo</h2>
+    <p class="muted">Los periodos empiezan el 1 de enero y se dividen en partes iguales. Un cambio <strong>rige desde el próximo periodo</strong>; las valoraciones ya guardadas conservan su periodo.</p>
+    <p>Vigente: <strong><%= frequencyOf(settings.rating_frequency).label %></strong> · periodo actual <strong><%= period.label %></strong> (<%= formatDate(period.start) %> al <%= formatDate(period.end) %>).</p>
+    <% if (settings.pending_frequency) { %>
+      <p class="tk-pending">⏳ Cambio programado: <strong><%= frequencyOf(settings.pending_frequency).label %></strong> desde el <strong><%= formatDate(settings.pending_from) %></strong><% if (nextPeriod) { %> (primer periodo: <%= nextPeriod.label %>)<% } %>. Para anularlo, vuelve a elegir <%= frequencyOf(settings.rating_frequency).label %>.</p>
+    <% } %>
+    <div class="tk-freq">
+      <% const chosen = settings.pending_frequency || settings.rating_frequency; %>
+      <% frequencies.forEach((f) => { %>
+        <label class="tk-freq-opt"><input type="radio" name="frequency" value="<%= f.key %>" <%= chosen === f.key ? 'checked' : '' %> <%= canEdit ? '' : 'disabled' %>> <%= f.label %></label>
+      <% }) %>
+    </div>
+  </section>
+
+  <section>
+    <h2>Mostrar quién escribió cada observación</h2>
+    <p class="muted">Con «No», la tabla de valoración, el detalle de observaciones y el Excel dicen «Anónimo». El sistema siempre guarda el autor; esto solo cambia lo que se muestra.</p>
+    <label class="tk-switch"><input type="checkbox" name="show_author" value="1" <%= settings.show_rating_author ? 'checked' : '' %> <%= canEdit ? '' : 'disabled' %>><span></span> Mostrar el autor</label>
+  </section>
+
+  <section>
+    <h2>Recordatorio al inicio de cada periodo</h2>
+    <p class="muted">El primer día de cada periodo se avisa «Valora los módulos de este periodo» a quien todavía no valoró.</p>
+    <label class="tk-switch"><input type="checkbox" name="reminder" value="1" <%= settings.period_reminder ? 'checked' : '' %> <%= canEdit ? '' : 'disabled' %>><span></span> Enviar el recordatorio</label>
+  </section>
+
+  <% if (settings.updated_by_name) { %><p class="muted tk-small">Último cambio: <%= settings.updated_by_name %> · <%= formatEventTime(settings.updated_at) %></p><% } %>
+  <% if (canEdit) { %><div style="display: flex; justify-content: flex-end;"><button class="btn" type="submit">Guardar</button></div><% } %>
+</form>
+
+<%- include('../partials/footer') %>

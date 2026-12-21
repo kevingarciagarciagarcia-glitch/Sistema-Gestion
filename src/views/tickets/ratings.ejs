@@ -1,0 +1,91 @@
+<%- include('../partials/tickets-header', { currentPage: 'tabla', pageTitle: 'Tabla de valoración' }) %>
+<%
+  const stars = (avg) => {
+    if (avg === null) return '';
+    const full = Math.round(avg);
+    return '★'.repeat(full) + '☆'.repeat(5 - full);
+  };
+  const varText = (v) => (v === null ? '—' : v > 0 ? `▲ ${formatScore(v)}` : v < 0 ? `▼ ${formatScore(Math.abs(v))}` : '= 0,0');
+  const varClass = (v) => (v === null || v === 0 ? '' : v > 0 ? 'up' : 'down');
+  const exportUrl = `/tickets/valoracion/exportar?periodo=${period.start}`;
+%>
+
+<div class="toolbar">
+  <div>
+    <h1 style="margin: 0;">Tabla de valoración</h1>
+    <p class="muted" style="margin: 0.25rem 0 0;"><%= period.label %> · <%= formatDate(period.start) %> al <%= formatDate(period.end) %><% if (period.start === current.start) { %> · periodo actual<% } %></p>
+  </div>
+  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+    <form method="get" action="/tickets/valoracion" style="margin: 0;">
+      <select name="periodo" onchange="this.form.submit()" aria-label="Periodo">
+        <% periods.forEach((p) => { %><option value="<%= p.start %>" <%= p.start === period.start ? 'selected' : '' %>><%= p.label %></option><% }) %>
+      </select>
+    </form>
+    <a class="btn secondary" href="<%= exportUrl %>">⬇ Exportar a Excel</a>
+  </div>
+</div>
+
+<% if (!settings.show_rating_author) { %><p class="muted tk-small">🔒 Los autores de las observaciones se muestran como «Anónimo» (Tickets › Configuración).</p><% } %>
+
+<div class="card" style="overflow-x: auto;">
+  <table class="tk-ratings">
+    <thead>
+      <tr>
+        <th>Módulo</th><th>Promedio</th><th style="min-width: 110px;"></th><th>Opiniones</th><th>Variación</th>
+        <th>Distribución</th><th>Última observación</th><th>Tickets abiertos</th><th>Satisfacción de tickets</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% [...table.rows, table.total].forEach((r) => { const isTotal = r === table.total; %>
+        <tr class="<%= isTotal ? 'tk-total' : '' %>">
+          <td><span class="tk-rate-icon"><%= r.icon %></span> <%= r.label %></td>
+          <td class="tk-avg"><% if (r.average !== null) { %><strong><%= formatScore(r.average) %></strong> <span class="tk-stars-static"><%= stars(r.average) %></span><% } else { %><span class="muted">—</span><% } %></td>
+          <td><div class="tk-bar" title="<%= r.percent %> %"><span style="width: <%= r.percent %>%;"></span></div></td>
+          <td><%= r.count %><% if (r.count > 0 && r.count < 3) { %> <span class="muted tk-small" title="Con pocas opiniones el promedio no es representativo">(pocas)</span><% } %></td>
+          <td class="tk-var <%= varClass(r.variation) %>" title="<%= r.previous === null ? 'Sin datos del periodo anterior' : `Periodo anterior: ${formatScore(r.previous)}` %>"><%= varText(r.variation) %></td>
+          <td>
+            <div class="tk-dist" title="1★ <%= r.distribution[0] %> · 2★ <%= r.distribution[1] %> · 3★ <%= r.distribution[2] %> · 4★ <%= r.distribution[3] %> · 5★ <%= r.distribution[4] %>">
+              <% r.distribution.forEach((n, i) => { %><span><small><%= i + 1 %>★</small><b><%= n %></b></span><% }) %>
+            </div>
+          </td>
+          <td class="tk-last">
+            <% if (r.lastComment) { %>
+              <span class="tk-clip">«<%= r.lastComment.text %>»</span>
+              <small class="muted">— <%= r.lastComment.author %></small>
+              <% if (!isTotal) { %><a href="#obs-<%= r.key %>" class="tk-small">ver todas</a><% } %>
+            <% } else { %><span class="muted">—</span><% } %>
+          </td>
+          <td><% if (isTotal) { %><a href="/tickets"><%= r.openTickets %></a><% } else { %><a href="/tickets?modulo=<%= r.key %>"><%= r.openTickets %></a><% } %></td>
+          <td><% if (r.satisfaction !== null) { %><strong><%= formatScore(r.satisfaction) %></strong> <span class="muted tk-small">(<%= r.satisfactionCount %>)</span><% } else { %><span class="muted">—</span><% } %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+
+<h2 class="tk-section-title">Observaciones del periodo</h2>
+<% if (!table.observations.length && !table.ticketObservations.length) { %>
+  <div class="card"><p class="empty">No hay observaciones en este periodo.</p></div>
+<% } %>
+<% ratingModules.forEach((m) => { const list = table.observations.filter((o) => o.module_key === m.key); if (!list.length) return; %>
+  <details class="card tk-obs" id="obs-<%= m.key %>" open>
+    <summary><span class="tk-rate-icon"><%= m.icon %></span> <strong><%= m.label %></strong> <span class="muted">(<%= list.length %>)</span></summary>
+    <ul>
+      <% list.forEach((o) => { %>
+        <li><span class="tk-stars-static"><%= '★'.repeat(o.score) + '☆'.repeat(5 - o.score) %></span> <span class="tk-text"><%= o.comment %></span> <small class="muted">— <%= o.author %> · <%= formatEventTime(o.at) %></small></li>
+      <% }) %>
+    </ul>
+  </details>
+<% }) %>
+<% if (table.ticketObservations.length) { %>
+  <details class="card tk-obs" open>
+    <summary>🎫 <strong>Valoraciones de tickets cerrados</strong> <span class="muted">(<%= table.ticketObservations.length %>)</span></summary>
+    <ul>
+      <% table.ticketObservations.forEach((o) => { %>
+        <li><span class="tk-stars-static"><%= '★'.repeat(o.score) + '☆'.repeat(5 - o.score) %></span> <a href="/tickets/<%= o.code %>"><%= o.code %></a> <%= o.title %><% if (o.comment) { %>: <span class="tk-text">«<%= o.comment %>»</span><% } %> <small class="muted">— <%= o.author %> · <%= formatEventTime(o.rated_at) %></small></li>
+      <% }) %>
+    </ul>
+  </details>
+<% } %>
+
+<%- include('../partials/footer') %>

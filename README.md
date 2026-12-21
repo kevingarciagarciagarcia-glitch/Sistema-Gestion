@@ -4,7 +4,7 @@ Proyecto personal para practicar programación: una aplicación web modular cons
 
 ## Estado
 
-✅ Funcional — módulos implementados: **Inventario**, **Pedidos**, **Producción**, **Logística**, **Personas**, **Contabilidad**, **Mensajería**, **Administración** y el **Modo operador**.
+✅ Funcional — módulos implementados: **Inventario**, **Pedidos**, **Producción**, **Logística**, **Personas**, **Contabilidad**, **Mensajería**, **Tickets**, **Administración** y el **Modo operador**.
 
 ## Descripción
 
@@ -139,6 +139,20 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 - En el menú lateral aparece **💬 Mensajes** con el contador de no leídos.
 - Permisos: ventana **Mensajes** con **Consultar** (ver y leer) y **Agregar** (enviar, crear y administrar grupos). El Administrador tiene acceso siempre; para los demás perfiles hay que marcarla en Administración › Perfiles. Un chat 1 a 1 con un usuario desactivado o sin acceso queda en solo lectura.
 
+### Módulo: Tickets (`/tickets`)
+
+Registro de **requerimientos, observaciones y errores** del propio sistema, y **valoración de los módulos**.
+
+- **Reportar**: con **+ Nuevo ticket** o con el botón flotante **🎫 Reportar** de cualquier pantalla (junto al 💬), que guarda la página de origen y elige solos el módulo y la ventana. Campos: tipo (Requerimiento, Observación, Error), título (5 a 120), módulo y ventana, descripción (hasta 5000; para un error se guía «Qué hiciste · Qué esperabas · Qué pasó»), impacto (Me molesta / Me retrasa / Me impide trabajar) y hasta 3 capturas (JPG, PNG, WEBP o GIF, 5 MB; el tipo se comprueba por el contenido). Mientras se escribe el título se muestran **tickets parecidos** con «Es el mismo, votar». El código se genera solo: TK-0001.
+- **Lista**: una fila por ticket con su contador de **votos** (▲, uno por usuario, sin recargar), tipo, módulo › ventana, autor, responsable, fecha objetivo (en rojo si venció), comentarios, prioridad y estado. Orden por más votados, recientes, prioridad o fecha objetivo; filtros por estado (por defecto, abiertos), tipo, módulo, responsable, «Creados por mí», «Votados por mí» y «Resueltos por valorar»; búsqueda; **exportar a Excel** con los filtros.
+- **Estados**: Nuevo → En revisión → Planificado → En desarrollo → Resuelto → Cerrado, más Rechazado (motivo obligatorio) y Duplicado (ticket original obligatorio; sus votos pasan al original). Solo un **gestor** cambia estado, prioridad (se propone según el impacto), responsable y fecha objetivo; todo queda en el historial, intercalado con los comentarios. Los gestores escriben **notas internas** (fondo ámbar) que los demás no ven, ni en el detalle ni en la exportación. El autor edita o elimina su ticket solo mientras está en Nuevo, y puede **reabrirlo** desde Resuelto con un comentario.
+- **Valoración del ticket**: al pasar a Resuelto, su autor ve «¿Quedó resuelto como esperabas?» (1 a 5 estrellas; observación obligatoria con 1 o 2). **Solo se cierra con esa valoración**; no hay cierre automático. Desde el día siguiente el autor recibe cada día el aviso «Tienes un ticket resuelto por valorar» (no se puede apagar). Con 1 o 2 estrellas se avisa a los gestores y pueden reabrirlo. Si el autor está **inactivo**, un gestor puede cerrarlo sin valoración, con motivo.
+- **Valorar módulos** (`/tickets/valoracion/valorar`): cada usuario puntúa de 1 a 5 los módulos a los que tiene acceso, con una observación; una valoración por módulo y periodo, que se puede corregir dentro del periodo.
+- **Tabla de valoración** (`/tickets/valoracion`): por periodo, promedio con estrellas y barra, opiniones, variación contra el periodo anterior, distribución de 1 a 5, última observación (y todas debajo), tickets abiertos y satisfacción de los tickets cerrados del módulo; fila «Sistema completo»; exportar a Excel.
+- **Configuración** (`/tickets/configuracion`): frecuencia de la valoración (mensual, bimestral, trimestral, semestral o anual; un cambio rige desde el próximo periodo), mostrar u ocultar el autor de las observaciones («Anónimo») y recordatorio al inicio de cada periodo. Los cambios quedan en el Log de Actividades.
+- **Avisos** (módulo 🎫 Tickets en Conf. Notificaciones): ticket creado (gestores), cambio de estado y comentario (autor, votantes y responsable), asignación, valoración baja (gestores), ticket por valorar y recordatorio de periodo (fijos). Una tarea horaria envía los dos últimos, en hora de Ecuador.
+- Permisos: **Tickets** (Consultar, Agregar, Modificar, Eliminar), **Tickets › Gestionar** (Modificar), **Valoración › Valorar módulos**, **Valoración › Tabla de valoración** y **Configuración**. El Administrador tiene todo; para los demás perfiles hay que marcarlos en Administración › Perfiles (se recomienda dar Tickets › Consultar y Agregar y Valorar módulos a todos).
+
 Futuros módulos (compras, etc.) se agregarán como tarjetas nuevas en la pantalla de inicio, cada uno bajo su propio prefijo de URL. Si un perfil no tiene acceso a la página principal de un módulo, su tarjeta abre la primera ventana permitida.
 
 ### Tecnologías
@@ -216,6 +230,10 @@ src/
     worker.js            # Cola de reintentos
   messaging.js           # Reglas de la Mensajería (texto del mensaje, nombre y miembros de grupo, hora local)
   messagingStore.js      # Mensajería en la base (chats, grupos, miembros, mensajes, no leídos)
+  tickets.js             # Reglas de Tickets: catálogos, validaciones, estados, TK-0001, módulo desde la URL, periodos
+  ticketsStore.js        # Tickets en la base (lista, detalle, votos, comentarios, gestión, valoración, avisos)
+  ratingsStore.js        # Valoración por módulo (configuración, valoraciones, tabla del periodo)
+  ticketReminders.js     # Tarea horaria: «ticket por valorar» y recordatorio de inicio de periodo
   production/
     rules.js             # Reglas de producción: receta al 100 %, kg × 1.05, descripción «Rollo», medida del rollo
     settings.js          # Códigos automáticos (prefijo + número) y tipos de saco
@@ -260,6 +278,7 @@ src/
     accounting-reports.js                       # Contabilidad → Mayor, Balance de comprobación y Períodos
     notifications.js                            # Avisos: campana y listado ("/notificaciones")
     messages.js                                 # Módulo Mensajería ("/mensajes")
+    tickets.js                                  # Módulo Tickets y valoración de módulos ("/tickets")
     admin-activity.js, admin-company.js         # Administración → Log de actividades y Config. Empresa
     admin-notifications.js                      # Administración → Conf. Notificaciones
   views/              # Plantillas EJS por módulo (login, home, 403, admin/, inventario, pedidos, producción, logística, personas y contabilidad)

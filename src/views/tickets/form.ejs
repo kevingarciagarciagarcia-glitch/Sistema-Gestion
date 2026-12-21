@@ -1,0 +1,94 @@
+<%- include('../partials/tickets-header', { currentPage: 'nuevo', pageTitle: 'Nuevo ticket' }) %>
+
+<div class="toolbar">
+  <h1 style="margin: 0;">Nuevo ticket</h1>
+  <a class="btn secondary" href="/tickets">← Volver a la lista</a>
+</div>
+
+<% if (Object.keys(errors).length) { %>
+  <div class="alert error">Revisa los campos marcados.<% if (errors.adjuntos) { %> <%= errors.adjuntos %><% } %> Si elegiste imágenes, vuelve a adjuntarlas.</div>
+<% } %>
+
+<form class="card tk-form" method="post" action="/tickets" enctype="multipart/form-data" id="tkForm" novalidate>
+  <input type="hidden" name="source_url" value="<%= values.source_url || '' %>">
+  <% if (values.source_url) { %>
+    <p class="tk-source">📍 Reportado desde <a href="<%= values.source_url %>"><%= values.source_url %></a>. Revisa el módulo y la ventana que se eligieron solos.</p>
+  <% } %>
+
+  <fieldset class="tk-field">
+    <legend>Tipo <span class="req">*</span></legend>
+    <div class="tk-kind-pick">
+      <% kinds.forEach((k) => { %>
+        <label class="tk-kind-opt">
+          <input type="radio" name="kind" value="<%= k.key %>" <%= values.kind === k.key ? 'checked' : '' %> required>
+          <span><strong><%= k.icon %> <%= k.label %></strong><small><%= k.hint %></small></span>
+        </label>
+      <% }) %>
+    </div>
+    <% if (errors.kind) { %><p class="tk-error"><%= errors.kind %></p><% } %>
+  </fieldset>
+
+  <div class="field">
+    <label for="tkTitle">Título <span class="req">*</span> <small class="muted">(<%= limits.TITLE_MIN %> a <%= limits.TITLE_MAX %> caracteres)</small></label>
+    <input id="tkTitle" name="title" value="<%= values.title %>" maxlength="<%= limits.TITLE_MAX %>" required class="<%= errors.title ? 'input-error' : '' %>"
+      placeholder="Ej.: El Total Kg no se recalcula al quitar una línea del pedido" autocomplete="off">
+    <% if (errors.title) { %><p class="tk-error"><%= errors.title %></p><% } %>
+    <div class="tk-similar" id="tkSimilar" hidden>
+      <strong>¿Es alguno de estos? Si es el mismo, vótalo en lugar de crear otro:</strong>
+      <ul id="tkSimilarList"></ul>
+    </div>
+  </div>
+
+  <div class="form-grid">
+    <div class="field">
+      <label for="tkModule">Módulo <span class="req">*</span></label>
+      <select id="tkModule" name="module_key" required class="<%= errors.module_key ? 'input-error' : '' %>">
+        <option value="">Elige el módulo…</option>
+        <% modules.forEach((m) => { %><option value="<%= m.key %>" <%= values.module_key === m.key ? 'selected' : '' %>><%= m.icon %> <%= m.label %></option><% }) %>
+      </select>
+      <% if (errors.module_key) { %><p class="tk-error"><%= errors.module_key %></p><% } %>
+    </div>
+    <div class="field">
+      <label for="tkWindow">Ventana <small class="muted">(opcional)</small></label>
+      <select id="tkWindow" name="window_key" data-selected="<%= values.window_key || '' %>" class="<%= errors.window_key ? 'input-error' : '' %>">
+        <option value="">—</option>
+      </select>
+      <% if (errors.window_key) { %><p class="tk-error"><%= errors.window_key %></p><% } %>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="tkDescription">Descripción <span class="req">*</span> <small class="muted">(hasta <%= limits.DESCRIPTION_MAX %> caracteres)</small></label>
+    <p class="tk-guide" id="tkErrorGuide" <%= values.kind === 'error' ? '' : 'hidden' %>>🐞 Para un error cuéntanos: <strong>Qué hiciste</strong> · <strong>Qué esperabas</strong> · <strong>Qué pasó</strong>.</p>
+    <textarea id="tkDescription" name="description" rows="7" maxlength="<%= limits.DESCRIPTION_MAX %>" required class="<%= errors.description ? 'input-error' : '' %>"><%= values.description %></textarea>
+    <% if (errors.description) { %><p class="tk-error"><%= errors.description %></p><% } %>
+  </div>
+
+  <fieldset class="tk-field">
+    <legend>Impacto <span class="req">*</span> <small class="muted">¿Cuánto te afecta?</small></legend>
+    <div class="tk-impact-pick">
+      <% impacts.forEach((i) => { %>
+        <label class="tk-impact-opt tk-impact-<%= i.key %>">
+          <input type="radio" name="impact" value="<%= i.key %>" <%= values.impact === i.key ? 'checked' : '' %> required>
+          <span><%= i.label %></span>
+        </label>
+      <% }) %>
+    </div>
+    <% if (errors.impact) { %><p class="tk-error"><%= errors.impact %></p><% } %>
+  </fieldset>
+
+  <div class="field">
+    <label for="tkFiles">Capturas <small class="muted">(opcional: hasta <%= limits.MAX_ATTACHMENTS %> imágenes <%= limits.IMAGE_TYPES_LABEL %>, máx. <%= limits.MAX_MB %> MB cada una)</small></label>
+    <input id="tkFiles" type="file" name="adjuntos" accept="image/jpeg,image/png,image/webp,image/gif" multiple data-max="<%= limits.MAX_ATTACHMENTS %>" data-max-mb="<%= limits.MAX_MB %>">
+    <p class="tk-error" id="tkFilesError" hidden></p>
+  </div>
+
+  <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
+    <a class="btn secondary" href="/tickets">Cancelar</a>
+    <button class="btn" type="submit">Crear ticket</button>
+  </div>
+</form>
+
+<script type="application/json" id="tkModules"><%- JSON.stringify(modules.map((m) => ({ key: m.key, windows: m.windows }))).replace(/</g, '\\u003c') %></script>
+<script src="/js/tickets.js" defer></script>
+<%- include('../partials/footer') %>
