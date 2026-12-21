@@ -1,19 +1,54 @@
 # Módulo de Tickets y Valoración
 
-Registro de **requerimientos, observaciones y errores** sobre el propio Sistema de Gestión, para decidir qué ajustar, mejorar o cambiar, y una **tabla de valoración** donde cada usuario puntúa los módulos (1 a 5) con una observación.
+Especificación para implementar en el Sistema de Gestión un registro de **requerimientos, observaciones y errores** del propio sistema, y una **tabla de valoración** con puntuación y observación.
 
-- **Dirección:** `/tickets` (tickets) y `/tickets/valoracion` (tabla de valoración)
+- **Dirección:** `/tickets` (tickets), `/tickets/valoracion` (tabla de valoración) y `/tickets/configuracion`
 - **Tarjeta en el inicio:** 🎫 Tickets
-- **Dependencias nuevas:** ninguna (Express, EJS, PostgreSQL y `multer`, que ya están en el proyecto)
-- **Estado:** especificación. Aún no está implementado.
+- **Dependencias nuevas:** ninguna
+- **Estado:** especificación aprobada, pendiente de implementar.
 
-> Referencias revisadas: Fider y Astuto (tablero con votos y estados), Frappe Helpdesk (detalle de ticket con notas internas), Canny y Featurebase (avisar a quienes votaron), Jira Service Management y Zendesk (encuesta de satisfacción 1 a 5 al resolver). La reseña con capturas está en el artefacto «Reseña: módulo de tickets y valoración».
+## Índice
+
+1. [Objetivo](#1-objetivo)
+2. [Especificaciones](#2-especificaciones)
+3. [Restricciones](#3-restricciones)
+4. [Pasos para la implementación](#4-pasos-para-la-implementación)
+5. [Conclusiones](#5-conclusiones)
+6. [Observaciones](#6-observaciones)
 
 ---
 
-## 1. Cómo funciona
+## 1. Objetivo
 
-### 1.1 Tipos de ticket
+### Objetivo general
+
+Tener dentro del sistema un lugar único donde los usuarios **registren lo que hay que ajustar, mejorar o cambiar**, y donde se pueda **medir qué tan conformes están** con cada módulo, para decidir con datos qué trabajar primero.
+
+### Objetivos específicos
+
+1. Registrar cada requerimiento, observación o error con su módulo, pantalla de origen, impacto y evidencia (capturas).
+2. Evitar duplicados y saber qué es lo más pedido, mediante **votos**.
+3. Dar seguimiento a cada ticket con **estados, prioridad, responsable e historial**, y avisar a los interesados de cada cambio.
+4. Confirmar con quien lo pidió que lo resuelto quedó bien, con una **valoración obligatoria de 1 a 5** antes de cerrar.
+5. Llevar una **tabla de valoración por módulo** (puntuación y observación) con la frecuencia que se configure, para ver la evolución en el tiempo.
+
+### Alcance
+
+| Incluye | No incluye |
+|---|---|
+| Tickets internos de los usuarios del sistema. | Tickets de clientes externos, por correo o desde un portal público. |
+| Votos, comentarios, notas internas, adjuntos de imagen. | Chat en vivo (para eso está Mensajería). |
+| Valoración del ticket resuelto y valoración periódica por módulo. | Encuestas de otro tipo (NPS, formularios libres). |
+| Avisos dentro del sistema (campana). | Avisos por correo o WhatsApp. |
+| Exportar a Excel. | Integración con GitHub u otras herramientas de desarrollo. |
+
+---
+
+## 2. Especificaciones
+
+### Funcionamiento de los tickets
+
+### 2.1 Tipos de ticket
 
 | Tipo | Para qué | Ejemplo |
 |---|---|---|
@@ -21,7 +56,7 @@ Registro de **requerimientos, observaciones y errores** sobre el propio Sistema 
 | **Observación** | Algo que funciona pero se puede ajustar o mejorar (uso, textos, orden, velocidad). | «Los botones de imprimir quedan muy abajo en pantallas pequeñas». |
 | **Error** | Algo que no funciona como debería. | «El Total Kg no se recalcula al quitar una línea del pedido». |
 
-### 1.2 Crear un ticket
+### 2.2 Crear un ticket
 
 Se puede crear desde dos lugares:
 
@@ -44,7 +79,7 @@ Antes de guardar se muestran **tickets parecidos** (búsqueda por palabras del t
 
 El código se genera solo: **TK-0001**, TK-0002…
 
-### 1.3 Estados
+### 2.3 Estados
 
 ```
 Nuevo → En revisión → Planificado → En desarrollo → Resuelto → Cerrado
@@ -57,32 +92,32 @@ Nuevo → En revisión → Planificado → En desarrollo → Resuelto → Cerrad
 | En revisión | ámbar | Un gestor lo está analizando o pidió más información. |
 | Planificado | azul | Se aceptó y se hará. Opcionalmente con **fecha objetivo**. |
 | En desarrollo | morado | Se está trabajando. |
-| Resuelto | verde | Se hizo. Se pide la valoración a quien lo creó (ver 2.1). |
+| Resuelto | verde | Se hizo. Se pide la valoración a quien lo creó (ver 2.8). |
 | Cerrado | verde oscuro | Quien lo creó lo valoró. Un ticket **solo se cierra con la valoración**: no hay cierre automático. |
 | Rechazado | rojo | No se hará. **Motivo obligatorio.** |
 | Duplicado | gris | Igual a otro ticket. **Ticket original obligatorio**; sus votos pasan al original. |
 
-- Solo un **gestor** (permiso de 1.6) cambia el estado, la prioridad o el responsable.
+- Solo un **gestor** (permiso de 2.11) cambia el estado, la prioridad o el responsable.
 - Quien creó el ticket puede **reabrirlo** desde Resuelto (vuelve a En revisión) si no quedó bien, con un comentario obligatorio.
 - Cada cambio queda en el **historial** del ticket (quién, cuándo, de qué estado a cuál).
 
-### 1.4 Prioridad y responsable
+### 2.4 Prioridad y responsable
 
 - **Prioridad** (la define el gestor): Baja, Media, Alta, Crítica. Al crear, se propone según el impacto: «Me impide trabajar» → Alta, «Me retrasa» → Media, «Me molesta» → Baja.
 - **Responsable:** un usuario activo con permiso de gestor.
 - **Fecha objetivo** (opcional): para Planificado y En desarrollo. La lista marca en rojo los vencidos.
 
-### 1.5 Lista de tickets (`/tickets`)
+### 2.5 Lista de tickets (`/tickets`)
 
 Inspirada en Fider/Astuto: una fila por ticket con **contador de votos**, tipo, título, código, módulo › ventana, autor, número de comentarios y estado con color.
 
 - **Orden:** Más votados (por defecto), Recientes, Prioridad, Fecha objetivo.
-- **Filtros:** estado (por defecto «abiertos» = todos menos Cerrado, Rechazado y Duplicado), tipo, módulo, responsable, «Creados por mí», «Votados por mí».
+- **Filtros:** estado (por defecto «abiertos» = todos menos Cerrado, Rechazado y Duplicado), tipo, módulo, responsable, «Creados por mí», «Votados por mí», «Resueltos por valorar».
 - **Búsqueda** por código o palabras del título y la descripción.
 - **Votar** (▲): un voto por usuario y ticket; se puede quitar. El autor vota su propio ticket al crearlo.
 - **Exportar a Excel** con los filtros aplicados (usa `exceljs`, igual que la carga masiva).
 
-### 1.6 Detalle del ticket (`/tickets/:codigo`)
+### 2.6 Detalle del ticket (`/tickets/:codigo`)
 
 Inspirado en Frappe Helpdesk:
 
@@ -93,7 +128,7 @@ Inspirado en Frappe Helpdesk:
 - **Panel lateral:** tipo, módulo, ventana, impacto, prioridad, responsable, fecha objetivo, creado, votos y la lista de quienes votaron.
 - Quien creó el ticket puede **editar título y descripción** mientras esté en **Nuevo**.
 
-### 1.7 Avisos
+### 2.7 Avisos
 
 Se agrega el módulo de avisos **Tickets** (🎫, color `#0891b2`) en `src/notificationTypes.js`:
 
@@ -110,11 +145,11 @@ Los alcances (Ninguno / Solo los míos / Todos) se configuran en **Administraci�
 
 ---
 
-## 2. Valoración
+### Valoración
 
 Dos valoraciones con la **misma escala de 1 a 5 estrellas** y una observación:
 
-### 2.1 Valoración del ticket resuelto (tipo CSAT)
+### 2.8 Valoración del ticket resuelto (tipo CSAT)
 
 - Cuando un ticket pasa a **Resuelto**, su autor ve un aviso y, en el detalle, un recuadro: **«¿Quedó resuelto como esperabas?»** con 1 a 5 estrellas y una observación.
 - La observación es **opcional con 3 a 5 estrellas** y **obligatoria con 1 o 2** (como el motivo de Zendesk en notas bajas).
@@ -126,11 +161,11 @@ Dos valoraciones con la **misma escala de 1 a 5 estrellas** y una observación:
   - Este aviso **no se puede desactivar** en Conf. Notificaciones: es la única forma de cerrar el ticket.
 - Con 1 o 2 estrellas se envía el aviso `ticket_valoracion_baja` y el gestor puede **reabrirlo**.
 
-### 2.2 Tabla de valoración por módulo (`/tickets/valoracion`)
+### 2.9 Tabla de valoración por módulo (`/tickets/valoracion`)
 
 Cada usuario puntúa **los módulos a los que tiene acceso** con 1 a 5 estrellas y una observación (hasta 1000 caracteres). Responde a: «¿Qué tan útil y cómodo te resulta este módulo?».
 
-- **Periodo:** lo define la **frecuencia** elegida en **Configuración** (ver 2.3): mensual, bimestral, trimestral, semestral o anual. Un usuario tiene **una valoración por módulo y periodo**; si vuelve a valorar dentro del mismo periodo, se **actualiza**.
+- **Periodo:** lo define la **frecuencia** elegida en **Configuración** (ver 2.10): mensual, bimestral, trimestral, semestral o anual. Un usuario tiene **una valoración por módulo y periodo**; si vuelve a valorar dentro del mismo periodo, se **actualiza**.
 - Pantalla **«Valorar módulos»**: una fila por módulo con las estrellas y el cuadro de observación, y un solo botón **Guardar**.
 - Pantalla **«Tabla de valoración»** (solo con permiso de reporte), para el periodo elegido:
 
@@ -144,13 +179,13 @@ Cada usuario puntúa **los módulos a los que tiene acceso** con 1 a 5 estrellas
 | Distribución | Cantidad de 1, 2, 3, 4 y 5 estrellas. |
 | Última observación | La más reciente (al hacer clic se ven todas, con fecha y, si la configuración lo permite, con su autor). |
 | Tickets abiertos | Tickets abiertos de ese módulo, con enlace a la lista filtrada. |
-| Satisfacción de tickets | Promedio de las valoraciones 2.1 de los tickets cerrados del módulo en el periodo. |
+| Satisfacción de tickets | Promedio de las valoraciones 2.8 de los tickets cerrados del módulo en el periodo. |
 
 - Una fila **«Sistema completo»** al final con el promedio general.
 - **Exportar a Excel** la tabla y las observaciones.
 - Un **recordatorio** opcional el primer día de cada periodo («Valora los módulos de este periodo») a quien todavía no valoró.
 
-### 2.3 Configuración (`/tickets/configuracion`)
+### 2.10 Configuración (`/tickets/configuracion`)
 
 Pantalla con los ajustes del módulo, para quien tenga **Tickets › Configuración**:
 
@@ -161,12 +196,12 @@ Pantalla con los ajustes del módulo, para quien tenga **Tickets › Configuraci
 | **Recordatorio al inicio de cada periodo** | Interruptor Sí / No | Sí |
 
 - **Frecuencia:** los periodos empiezan siempre el 1 de enero y se dividen en partes iguales (por ejemplo, trimestral = ene-mar, abr-jun, jul-sep, oct-dic). Un cambio de frecuencia **rige desde el próximo periodo**; las valoraciones ya guardadas no se tocan y la tabla las sigue mostrando con su periodo original.
-- **Mostrar autor:** con **No**, la tabla de valoración, el detalle de observaciones y el Excel muestran «Anónimo» en lugar del usuario. La base **siempre guarda** el autor (hace falta para que cada usuario tenga una sola valoración por periodo); el interruptor solo cambia lo que se muestra. Se aplica también a las valoraciones de tickets (2.1) que aparecen en la tabla.
+- **Mostrar autor:** con **No**, la tabla de valoración, el detalle de observaciones y el Excel muestran «Anónimo» en lugar del usuario. La base **siempre guarda** el autor (hace falta para que cada usuario tenga una sola valoración por periodo); el interruptor solo cambia lo que se muestra. Se aplica también a las valoraciones de tickets (2.8) que aparecen en la tabla.
 - Cada cambio de configuración queda en el **Log de Actividades**.
 
 ---
 
-## 3. Permisos
+### 2.11 Permisos
 
 Nuevo módulo `tickets` en `src/permissions.js`:
 
@@ -198,14 +233,14 @@ Nuevo módulo `tickets` en `src/permissions.js`:
 
 ---
 
-## 4. Detalles técnicos
+### Detalles técnicos
 
-### 4.1 Archivos nuevos
+### 2.12 Archivos nuevos
 
 | Archivo | Qué hace |
 |---|---|
 | `src/tickets.js` | Reglas sin base de datos: catálogos (tipos, estados, impacto, prioridad, colores), validar ticket, comentario y valoración, transiciones de estado permitidas, prioridad sugerida por impacto, código `TK-0001`, módulo y ventana a partir de una URL, periodo según la frecuencia (inicio, fin y nombre: «Diciembre 2026», «4.º trimestre 2026»…). |
-| `src/ticketsStore.js` | Consultas: listar con filtros y orden, detalle, crear, editar, votar, comentar, cambiar estado, adjuntos, tickets parecidos, valorar ticket, cierre automático. |
+| `src/ticketsStore.js` | Consultas: listar con filtros y orden, detalle, crear, editar, votar, comentar, cambiar estado, adjuntos, tickets parecidos, valorar ticket. |
 | `src/ratingsStore.js` | Consultas de la valoración por módulo: guardar las del usuario, tabla del periodo, variación, distribución y observaciones. |
 | `src/ticketReminders.js` | Tarea horaria: avisa una vez al día al autor de cada ticket Resuelto sin valorar (desde el día siguiente) y envía el recordatorio de inicio de periodo. |
 | `src/views/tickets/settings.ejs` | Configuración del módulo. |
@@ -219,7 +254,7 @@ Nuevo módulo `tickets` en `src/permissions.js`:
 
 Cambios en archivos existentes: `src/permissions.js` (módulo nuevo), `src/app.js` (montar el router), `src/db/index.js` (tablas), `src/notificationTypes.js` (módulo y tipos de aviso), `src/views/partials/userbox.ejs` (cargar el botón flotante), `public/css/style.css` (sección «Tickets»), `README.md` (resumen del módulo).
 
-### 4.2 Tablas
+### 2.13 Tablas
 
 ```sql
 CREATE TABLE IF NOT EXISTS tickets (
@@ -320,7 +355,7 @@ CREATE TABLE IF NOT EXISTS ticket_settings (          -- una sola fila
 - `vote_count` se actualiza en la misma transacción que inserta o borra en `ticket_votes`.
 - Las tablas se crean solas al arrancar, en `src/db/index.js`, como el resto.
 
-### 4.3 Rutas
+### 2.14 Rutas
 
 | Método | Ruta | Permiso | Uso |
 |---|---|---|---|
@@ -345,7 +380,96 @@ CREATE TABLE IF NOT EXISTS ticket_settings (          -- una sola fila
 | GET | `/tickets/configuracion` | tickets_config · Consultar | Pantalla de configuración. |
 | POST | `/tickets/configuracion` | tickets_config · Modificar | Guardar frecuencia, mostrar autor y recordatorio. |
 
-### 4.4 Reglas a cubrir con pruebas (`test/tickets.test.js`)
+---
+
+## 3. Restricciones
+
+### 3.1 Técnicas
+
+- **Sin dependencias nuevas.** Solo Express, EJS, PostgreSQL, `multer` y `exceljs`, que ya están en el proyecto.
+- **Node.js 20.6 o superior** y la misma base PostgreSQL del sistema. Las tablas se crean solas al arrancar; no hay scripts de migración aparte.
+- **Sin WebSockets.** Como en Mensajería, la lista y los contadores se actualizan al recargar o con consultas periódicas.
+- **Zona horaria de Ecuador** (America/Guayaquil) para fechas, periodos y el aviso diario.
+- Todo el texto de pantallas, avisos y Excel en **español**.
+- Las reglas sin base de datos van en `src/tickets.js`, separadas de las consultas, para poder probarlas con `npm test` igual que el resto de módulos.
+
+### 3.2 De negocio
+
+| Regla | Valor |
+|---|---|
+| Título | 5 a 120 caracteres. |
+| Descripción | Hasta 5000 caracteres. |
+| Adjuntos | Hasta 3 imágenes por ticket o comentario, JPG, PNG, WEBP o GIF, máx. 5 MB cada una. El tipo se comprueba por el contenido. |
+| Observación de valoración por módulo | Hasta 1000 caracteres. |
+| Escala de valoración | Entero de 1 a 5. Observación obligatoria con 1 o 2. |
+| Votos | Uno por usuario y ticket. |
+| Valoración del ticket | Una sola vez, solo quien creó el ticket. |
+| Cierre | **Solo con valoración.** No hay cierre automático ni cierre sin valorar. |
+| Aviso «por valorar» | Desde el día siguiente al Resuelto, una vez al día, hasta que se valore. No se puede desactivar. |
+| Valoración por módulo | Una por usuario, módulo y periodo; se puede corregir dentro del periodo. Solo los módulos a los que el usuario tiene acceso. |
+| Cambio de frecuencia | Rige desde el próximo periodo. |
+| Editar o eliminar un ticket | Solo su autor y solo en estado Nuevo. |
+| Rechazado / Duplicado | Exigen motivo / ticket original. |
+
+### 3.3 Seguridad
+
+- Todo texto se muestra escapado (`<%= %>` en EJS), nunca como HTML.
+- Las notas internas se filtran **en la consulta** (no solo en la vista) para quien no es gestor, también en la API JSON y en la exportación.
+- Los adjuntos se sirven con su `Content-Type` guardado, `Content-Disposition: inline` y `X-Content-Type-Options: nosniff`.
+- Crear, cambiar de estado, eliminar y valorar quedan en **Administración › Log de Actividades** (`logActivity`). El texto de los comentarios no.
+- Cada ruta comprueba el permiso en el servidor; ocultar un botón no basta.
+- El autor de una valoración se guarda siempre; el interruptor «Mostrar autor» solo cambia lo que se ve.
+
+---
+
+## 4. Pasos para la implementación
+
+Cada fase termina con `npm test` en verde y una prueba manual con dos usuarios (un gestor y uno normal) en `npm run prueba`. Cada fase es un PR aparte.
+
+### Fase 1. Base: reportar, votar y dar seguimiento
+
+1. Agregar el módulo `tickets` y sus ventanas en `src/permissions.js` (2.11).
+2. Crear las tablas `tickets`, `ticket_votes`, `ticket_comments` y `ticket_events` en `src/db/index.js` (2.13).
+3. Escribir `src/tickets.js` con los catálogos, validaciones, transiciones de estado y código `TK-0001`, y sus pruebas en `test/tickets.test.js`.
+4. Escribir `src/ticketsStore.js`: crear, listar con filtros y orden, detalle, votar, comentar y cambiar estado con historial.
+5. Crear `src/routes/tickets.js` y montarlo en `src/app.js`.
+6. Crear las vistas `list.ejs`, `form.ejs`, `view.ejs` y `partials/tickets-header.ejs`, y la sección «Tickets» en `public/css/style.css`.
+7. `public/js/tickets.js`: votar sin recargar.
+8. Registrar en el Log de Actividades crear, cambiar estado y eliminar.
+9. Probar: crear un ticket, votarlo con otro usuario, pasarlo por todos los estados, rechazar sin motivo (debe fallar).
+
+### Fase 2. Gestión
+
+1. Notas internas (`is_internal`) filtradas en la consulta para quien no es gestor.
+2. Prioridad sugerida por impacto, responsable y fecha objetivo, con historial.
+3. Tabla `ticket_attachments` y subida de imágenes con `parseImageUpload()`; ruta para mostrarlas.
+4. Botón flotante `public/js/ticket-widget.js`, cargado desde `partials/userbox.ejs`, que abre `/tickets/nuevo?desde=<pantalla>` y deduce módulo y ventana.
+5. API de tickets parecidos y aviso «Es el mismo, votar» en el formulario.
+6. Módulo de avisos «Tickets» y sus tipos en `src/notificationTypes.js`; emitirlos al crear, cambiar estado, comentar y asignar.
+7. Exportar la lista a Excel.
+8. Probar: un usuario normal no ve notas internas ni en el detalle ni en el Excel.
+
+### Fase 3. Valoración
+
+1. Tablas `module_ratings` y `ticket_settings`, y la pantalla **Configuración** (frecuencia, mostrar autor, recordatorio).
+2. Cálculo de periodos según la frecuencia en `src/tickets.js`, con pruebas para cada frecuencia y para el cambio que rige desde el próximo periodo.
+3. Valoración del ticket resuelto: recuadro en el detalle, cierre al valorar, aviso `ticket_valoracion_baja` con 1 o 2.
+4. `src/ticketReminders.js`: tarea horaria que envía `ticket_valorar_pendiente` desde el día siguiente, una vez al día, y el recordatorio de inicio de periodo. Arrancarla como la de proformas vencidas.
+5. Pantalla **Valorar módulos** y `src/ratingsStore.js`.
+6. **Tabla de valoración** con promedio, variación, distribución, observaciones, tickets abiertos y satisfacción de tickets; fila «Sistema completo»; exportar a Excel.
+7. Probar: resolver un ticket y comprobar que el aviso no sale el mismo día y sí al siguiente; valorar y ver que se cierra; apagar «Mostrar autor» y ver «Anónimo».
+
+### Fase 4. Extras (opcional)
+
+1. Página «Novedades» con los tickets resueltos del periodo.
+2. Gráfico de evolución del promedio por módulo.
+
+### Al terminar cada fase
+
+1. Actualizar este archivo y el `README.md` con lo que quedó implementado.
+2. En **Administración › Perfiles**, marcar los permisos nuevos en los perfiles que correspondan.
+
+### Pruebas automáticas (`test/tickets.test.js`)
 
 - Título de 5 a 120 caracteres, descripción hasta 5000, tipo, impacto y módulo válidos.
 - Prioridad sugerida según impacto.
@@ -358,33 +482,36 @@ CREATE TABLE IF NOT EXISTS ticket_settings (          -- una sola fila
 - Con «Mostrar autor» en No, la tabla y el Excel dicen «Anónimo».
 - Promedio con un decimal y variación contra el periodo anterior.
 
-### 4.5 Seguridad
+---
 
-- Todo texto se muestra escapado (`<%= %>` en EJS), nunca como HTML.
-- Las notas internas se filtran **en la consulta** (no solo en la vista) para quien no es gestor, también en la API JSON y en la exportación.
-- Los adjuntos se sirven con su `Content-Type` guardado, `Content-Disposition: inline` y `X-Content-Type-Options: nosniff`.
-- Crear, cambiar de estado, eliminar y valorar quedan en **Administración › Log de Actividades** (`logActivity`). El texto de los comentarios no.
+## 5. Conclusiones
+
+1. **Conviene construirlo dentro del sistema** y no contratar una herramienta externa. Las herramientas revisadas (Fider, Astuto, Frappe Helpdesk, Canny, Featurebase, Jira Service Management y Zendesk) resuelven partes del problema, pero ninguna sabe qué usuario, módulo y pantalla del sistema originó el pedido, y las comerciales cobran por usuario o agente.
+2. **De los tableros de sugerencias (Fider, Astuto, Canny)** se toma el voto, el orden «más pedidos» y los estados con color: es lo que evita duplicados y muestra qué importa más.
+3. **De los helpdesk (Frappe, Jira, Zendesk)** se toma el detalle del ticket con notas internas, responsable, prioridad e historial, y la encuesta de satisfacción de 1 a 5 al resolver.
+4. **La valoración tiene dos usos distintos:** la del ticket confirma que lo resuelto quedó bien; la tabla por módulo mide la conformidad general y su evolución. Por eso son dos pantallas, con la misma escala.
+5. El sistema ya tiene casi todas las piezas que el módulo necesita (permisos por ventana, avisos con alcance por usuario, Log de Actividades, validación de imágenes, Excel, tarea horaria), así que el trabajo es principalmente nuevo código sobre patrones existentes, sin dependencias nuevas.
 
 ---
 
-## 5. Plan de implementación por fases
+## 6. Observaciones
 
-| Fase | Incluye | Resultado |
-|---|---|---|
-| **1. Base** | Tablas, permisos, lista, formulario, detalle con comentarios, estados con historial, votos. | Ya se puede reportar, votar y dar seguimiento. |
-| **2. Gestión** | Notas internas, prioridad, responsable, fecha objetivo, adjuntos, botón flotante, tickets parecidos, avisos. | Flujo completo de trabajo para el gestor. |
-| **3. Valoración** | Valoración del ticket resuelto con aviso diario hasta valorar, valoración por módulo y tabla, configuración (frecuencia, mostrar autor), exportar a Excel. | Tabla de valoración con puntuación y observación. |
-| **4. Extras (opcional)** | Página «Novedades» con lo resuelto del mes, gráfico de evolución del promedio por módulo. | Comunicar los cambios a los usuarios. |
-
-Para cada fase: `npm test` y probar con dos usuarios (uno gestor y uno normal) en `npm run prueba`.
-
----
-
-## 6. Decisiones confirmadas
-
-Respuestas de Kenny (21/12/2026):
+### 6.1 Decisiones confirmadas (Kenny, 21/12/2026)
 
 1. **Visibilidad:** todos ven todos los tickets.
-2. **Frecuencia de la valoración por módulo:** configurable desde **Tickets › Configuración** (2.3).
-3. **Sin cierre automático:** el ticket resuelto queda abierto hasta que quien lo ingresó lo valore. Esa persona es quien lo cierra. El aviso para valorar sale desde el día siguiente y se repite hasta que valore (2.1).
-4. **Mostrar el autor de las observaciones:** interruptor en **Tickets › Configuración** para habilitarlo o no (2.3).
+2. **Frecuencia de la valoración por módulo:** configurable desde **Tickets › Configuración** (2.10).
+3. **Sin cierre automático:** un ticket resuelto debe tener al menos una valoración para cerrarse. Solo quien lo ingresó lo valora y así lo cierra. El aviso para valorar sale desde el día siguiente y se repite hasta que valore (2.8).
+4. **Mostrar el autor de las observaciones:** interruptor en **Tickets › Configuración** para habilitarlo o no (2.10).
+
+### 6.2 Puntos a vigilar
+
+- **Tickets resueltos acumulados.** Como no hay cierre automático, si un autor no valora, su ticket queda en Resuelto indefinidamente. La lista tendrá el filtro «Resueltos por valorar» para que el gestor los vea y le recuerde a la persona.
+- **Autor desactivado.** Si el usuario que creó un ticket se desactiva antes de valorar, nadie podría cerrarlo. Propuesta: en ese caso el gestor puede cerrarlo con un motivo, y queda marcado «Cerrado sin valoración (usuario inactivo)». Confirmar antes de la fase 3.
+- **Aviso diario.** Un usuario con varios tickets por valorar recibirá un aviso por ticket cada día. Si resulta molesto, se puede agrupar en uno solo («Tienes 3 tickets por valorar»).
+- **Tamaño de la base.** Los adjuntos se guardan en PostgreSQL (`BYTEA`), como las imágenes de pedidos. Con el límite de 3 × 5 MB por ticket no debería ser un problema, pero conviene revisarlo si el uso crece.
+- **Valoraciones con pocas opiniones.** Un promedio con 1 o 2 opiniones no es representativo; la tabla mostrará siempre el número de opiniones junto al promedio.
+- **Permisos después de instalar.** Como en Mensajería, los perfiles que no son Administrador no tendrán acceso hasta marcar los permisos nuevos.
+
+### 6.3 Referencias
+
+La reseña con capturas de las herramientas revisadas está en el artefacto «Reseña: módulo de tickets y valoración».
