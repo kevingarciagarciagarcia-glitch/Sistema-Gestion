@@ -58,7 +58,7 @@ Nuevo → En revisión → Planificado → En desarrollo → Resuelto → Cerrad
 | Planificado | azul | Se aceptó y se hará. Opcionalmente con **fecha objetivo**. |
 | En desarrollo | morado | Se está trabajando. |
 | Resuelto | verde | Se hizo. Se pide la valoración a quien lo creó (ver 2.1). |
-| Cerrado | verde oscuro | Valorado, o pasaron 15 días desde Resuelto sin respuesta. |
+| Cerrado | verde oscuro | Quien lo creó lo valoró. Un ticket **solo se cierra con la valoración**: no hay cierre automático. |
 | Rechazado | rojo | No se hará. **Motivo obligatorio.** |
 | Duplicado | gris | Igual a otro ticket. **Ticket original obligatorio**; sus votos pasan al original. |
 
@@ -104,6 +104,7 @@ Se agrega el módulo de avisos **Tickets** (🎫, color `#0891b2`) en `src/notif
 | `ticket_comentario` | Comentaron en un ticket que creaste, votaste o tienes asignado | Autor, votantes y responsable |
 | `ticket_asignado` | Te asignaron un ticket | Responsable |
 | `ticket_valoracion_baja` | Un ticket resuelto recibió 1 o 2 estrellas | Gestores |
+| `ticket_valorar_pendiente` | Tienes un ticket resuelto por valorar (desde el día siguiente, una vez al día) | Solo el autor; no se puede desactivar |
 
 Los alcances (Ninguno / Solo los míos / Todos) se configuran en **Administración › Conf. Notificaciones**, como el resto. Aquí «Solo los míos» significa «tickets que creé, voté o tengo asignados».
 
@@ -117,15 +118,19 @@ Dos valoraciones con la **misma escala de 1 a 5 estrellas** y una observación:
 
 - Cuando un ticket pasa a **Resuelto**, su autor ve un aviso y, en el detalle, un recuadro: **«¿Quedó resuelto como esperabas?»** con 1 a 5 estrellas y una observación.
 - La observación es **opcional con 3 a 5 estrellas** y **obligatoria con 1 o 2** (como el motivo de Zendesk en notas bajas).
-- Se puede valorar **una sola vez**. Al valorar, el ticket pasa a **Cerrado**.
-- Si en **15 días** no hay valoración, una tarea horaria (igual que `src/proformaExpiry.js`) lo pasa a Cerrado sin valoración.
+- Se puede valorar **una sola vez**. Al valorar, el ticket pasa a **Cerrado**. Solo **quien creó el ticket** puede valorarlo y, con eso, cerrarlo.
+- **No hay cierre automático.** Mientras no haya valoración, el ticket queda en Resuelto y su autor recibe el aviso `ticket_valorar_pendiente` («Tienes un ticket resuelto por valorar: TK-0015»):
+  - El **primer aviso sale al día siguiente** de pasar a Resuelto (no el mismo día).
+  - Se **repite una vez al día** hasta que lo valore.
+  - Lo envía una tarea horaria (igual que `src/proformaExpiry.js`), que guarda en `tickets.rating_reminded_on` la fecha del último aviso para no repetirlo el mismo día. Las fechas se cuentan en la zona horaria de Ecuador.
+  - Este aviso **no se puede desactivar** en Conf. Notificaciones: es la única forma de cerrar el ticket.
 - Con 1 o 2 estrellas se envía el aviso `ticket_valoracion_baja` y el gestor puede **reabrirlo**.
 
 ### 2.2 Tabla de valoración por módulo (`/tickets/valoracion`)
 
 Cada usuario puntúa **los módulos a los que tiene acceso** con 1 a 5 estrellas y una observación (hasta 1000 caracteres). Responde a: «¿Qué tan útil y cómodo te resulta este módulo?».
 
-- **Periodo:** mensual (`AAAA-MM`). Un usuario tiene **una valoración por módulo y periodo**; si vuelve a valorar en el mismo mes, se **actualiza**.
+- **Periodo:** lo define la **frecuencia** elegida en **Configuración** (ver 2.3): mensual, bimestral, trimestral, semestral o anual. Un usuario tiene **una valoración por módulo y periodo**; si vuelve a valorar dentro del mismo periodo, se **actualiza**.
 - Pantalla **«Valorar módulos»**: una fila por módulo con las estrellas y el cuadro de observación, y un solo botón **Guardar**.
 - Pantalla **«Tabla de valoración»** (solo con permiso de reporte), para el periodo elegido:
 
@@ -137,13 +142,27 @@ Cada usuario puntúa **los módulos a los que tiene acceso** con 1 a 5 estrellas
 | Opiniones | Cuántos usuarios valoraron. |
 | Variación | Diferencia con el promedio del periodo anterior (▲ / ▼). |
 | Distribución | Cantidad de 1, 2, 3, 4 y 5 estrellas. |
-| Última observación | La más reciente (al hacer clic se ven todas, con autor y fecha). |
+| Última observación | La más reciente (al hacer clic se ven todas, con fecha y, si la configuración lo permite, con su autor). |
 | Tickets abiertos | Tickets abiertos de ese módulo, con enlace a la lista filtrada. |
 | Satisfacción de tickets | Promedio de las valoraciones 2.1 de los tickets cerrados del módulo en el periodo. |
 
 - Una fila **«Sistema completo»** al final con el promedio general.
 - **Exportar a Excel** la tabla y las observaciones.
-- Un **recordatorio** opcional el día 1 de cada mes («Valora los módulos de este mes») a quien no valoró el periodo anterior.
+- Un **recordatorio** opcional el primer día de cada periodo («Valora los módulos de este periodo») a quien todavía no valoró.
+
+### 2.3 Configuración (`/tickets/configuracion`)
+
+Pantalla con los ajustes del módulo, para quien tenga **Tickets › Configuración**:
+
+| Ajuste | Opciones | Valor inicial |
+|---|---|---|
+| **Frecuencia de la valoración por módulo** | Mensual · Bimestral · Trimestral · Semestral · Anual | Mensual |
+| **Mostrar quién escribió cada observación** | Interruptor Sí / No | Sí |
+| **Recordatorio al inicio de cada periodo** | Interruptor Sí / No | Sí |
+
+- **Frecuencia:** los periodos empiezan siempre el 1 de enero y se dividen en partes iguales (por ejemplo, trimestral = ene-mar, abr-jun, jul-sep, oct-dic). Un cambio de frecuencia **rige desde el próximo periodo**; las valoraciones ya guardadas no se tocan y la tabla las sigue mostrando con su periodo original.
+- **Mostrar autor:** con **No**, la tabla de valoración, el detalle de observaciones y el Excel muestran «Anónimo» en lugar del usuario. La base **siempre guarda** el autor (hace falta para que cada usuario tenga una sola valoración por periodo); el interruptor solo cambia lo que se muestra. Se aplica también a las valoraciones de tickets (2.1) que aparecen en la tabla.
+- Cada cambio de configuración queda en el **Log de Actividades**.
 
 ---
 
@@ -165,14 +184,16 @@ Nuevo módulo `tickets` en `src/permissions.js`:
     // Gestor: cambiar estado, prioridad, responsable y fecha objetivo; ver y escribir notas internas.
     { key: 'tickets_gestionar', label: 'Tickets › Gestionar (estados, responsable, notas internas)', url: '/tickets', actions: ['modificar'] },
     { key: 'valoracion', label: 'Valoración › Valorar módulos', url: '/tickets/valoracion/valorar', actions: ['consultar', 'agregar'] },
-    { key: 'valoracion_reporte', label: 'Valoración › Tabla de valoración', url: '/tickets/valoracion', actions: ['consultar'] }
+    { key: 'valoracion_reporte', label: 'Valoración › Tabla de valoración', url: '/tickets/valoracion', actions: ['consultar'] },
+    // Frecuencia de la valoración, mostrar u ocultar el autor de las observaciones, recordatorio.
+    { key: 'tickets_config', label: 'Configuración', url: '/tickets/configuracion', actions: ['consultar', 'modificar'] }
   ]
 }
 ```
 
 - El perfil **Administrador** tiene todo siempre.
 - **Recomendado:** dar **Tickets › Consultar y Agregar** y **Valorar módulos** a **todos los perfiles**, para que cualquiera pueda reportar.
-- **Visibilidad:** todos los que tienen Consultar ven todos los tickets (para poder votar y evitar duplicados). Las **notas internas** solo las ven los gestores.
+- **Visibilidad (confirmado):** todos los que tienen Consultar ven **todos** los tickets (para poder votar y evitar duplicados). Las **notas internas** solo las ven los gestores.
 - El botón flotante 🎫 solo aparece a quien tiene **Tickets › Agregar**.
 
 ---
@@ -183,14 +204,15 @@ Nuevo módulo `tickets` en `src/permissions.js`:
 
 | Archivo | Qué hace |
 |---|---|
-| `src/tickets.js` | Reglas sin base de datos: catálogos (tipos, estados, impacto, prioridad, colores), validar ticket, comentario y valoración, transiciones de estado permitidas, prioridad sugerida por impacto, código `TK-0001`, módulo y ventana a partir de una URL, periodo `AAAA-MM`. |
+| `src/tickets.js` | Reglas sin base de datos: catálogos (tipos, estados, impacto, prioridad, colores), validar ticket, comentario y valoración, transiciones de estado permitidas, prioridad sugerida por impacto, código `TK-0001`, módulo y ventana a partir de una URL, periodo según la frecuencia (inicio, fin y nombre: «Diciembre 2026», «4.º trimestre 2026»…). |
 | `src/ticketsStore.js` | Consultas: listar con filtros y orden, detalle, crear, editar, votar, comentar, cambiar estado, adjuntos, tickets parecidos, valorar ticket, cierre automático. |
 | `src/ratingsStore.js` | Consultas de la valoración por módulo: guardar las del usuario, tabla del periodo, variación, distribución y observaciones. |
-| `src/ticketAutoClose.js` | Tarea horaria: pasa a Cerrado los Resueltos sin valoración tras 15 días. |
+| `src/ticketReminders.js` | Tarea horaria: avisa una vez al día al autor de cada ticket Resuelto sin valorar (desde el día siguiente) y envía el recordatorio de inicio de periodo. |
+| `src/views/tickets/settings.ejs` | Configuración del módulo. |
 | `src/routes/tickets.js` | Rutas de `/tickets` y `/tickets/valoracion`. |
 | `src/views/tickets/list.ejs`, `form.ejs`, `view.ejs` | Lista, formulario y detalle. |
 | `src/views/tickets/rate.ejs`, `ratings.ejs` | Valorar módulos y tabla de valoración. |
-| `src/views/partials/tickets-header.ejs` | Menú lateral del módulo: Tickets, Nuevo ticket, Valorar módulos, Tabla de valoración. |
+| `src/views/partials/tickets-header.ejs` | Menú lateral del módulo: Tickets, Nuevo ticket, Valorar módulos, Tabla de valoración, Configuración. |
 | `public/js/ticket-widget.js` | Botón flotante 🎫 Reportar (toma `location.pathname`). |
 | `public/js/tickets.js` | Votar sin recargar, tickets parecidos al escribir el título, estrellas. |
 | `test/tickets.test.js` | Pruebas de `src/tickets.js`. |
@@ -225,7 +247,8 @@ CREATE TABLE IF NOT EXISTS tickets (
   vote_count INTEGER NOT NULL DEFAULT 0,             -- copia para ordenar rápido
   rating_score SMALLINT CHECK (rating_score BETWEEN 1 AND 5),
   rating_comment TEXT,
-  rated_at TIMESTAMPTZ
+  rated_at TIMESTAMPTZ,
+  rating_reminded_on DATE                            -- último aviso «por valorar»
 );
 CREATE INDEX IF NOT EXISTS tickets_status_idx ON tickets (status, module_key);
 
@@ -271,12 +294,25 @@ CREATE TABLE IF NOT EXISTS module_ratings (
   id SERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   module_key TEXT NOT NULL,
-  period TEXT NOT NULL,                              -- 'AAAA-MM'
+  period_start DATE NOT NULL,                        -- primer día del periodo
+  period_end DATE NOT NULL,                          -- último día del periodo
   score SMALLINT NOT NULL CHECK (score BETWEEN 1 AND 5),
   comment TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (user_id, module_key, period)
+  UNIQUE (user_id, module_key, period_start)
+);
+
+CREATE TABLE IF NOT EXISTS ticket_settings (          -- una sola fila
+  id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  rating_frequency TEXT NOT NULL DEFAULT 'mensual'
+    CHECK (rating_frequency IN ('mensual','bimestral','trimestral','semestral','anual')),
+  pending_frequency TEXT,                            -- cambio que rige desde el próximo periodo
+  pending_from DATE,
+  show_rating_author BOOLEAN NOT NULL DEFAULT true,
+  period_reminder BOOLEAN NOT NULL DEFAULT true,
+  updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ```
 
@@ -304,8 +340,10 @@ CREATE TABLE IF NOT EXISTS module_ratings (
 | GET | `/tickets/exportar` | tickets · Consultar | Excel con los filtros aplicados. |
 | GET | `/tickets/valoracion/valorar` | valoracion · Consultar | Formulario de valoración del periodo actual. |
 | POST | `/tickets/valoracion/valorar` | valoracion · Agregar | Guardar las valoraciones del usuario. |
-| GET | `/tickets/valoracion` | valoracion_reporte · Consultar | Tabla de valoración (`?periodo=AAAA-MM`). |
+| GET | `/tickets/valoracion` | valoracion_reporte · Consultar | Tabla de valoración (`?periodo=AAAA-MM-DD`, inicio del periodo). |
 | GET | `/tickets/valoracion/exportar` | valoracion_reporte · Consultar | Excel de la tabla y observaciones. |
+| GET | `/tickets/configuracion` | tickets_config · Consultar | Pantalla de configuración. |
+| POST | `/tickets/configuracion` | tickets_config · Modificar | Guardar frecuencia, mostrar autor y recordatorio. |
 
 ### 4.4 Reglas a cubrir con pruebas (`test/tickets.test.js`)
 
@@ -314,7 +352,10 @@ CREATE TABLE IF NOT EXISTS module_ratings (
 - Transiciones permitidas: no se puede pasar de Nuevo a Cerrado, Rechazado exige motivo, Duplicado exige ticket original distinto del propio.
 - Módulo y ventana a partir de una URL (`/pedidos/31/editar` → Ventas › Órdenes de Pedido).
 - Valoración: entero de 1 a 5; observación obligatoria con 1 o 2; una sola vez por ticket.
-- Periodo `AAAA-MM` en zona horaria de Ecuador (America/Guayaquil).
+- Periodo según la frecuencia (mensual, bimestral, trimestral, semestral, anual) para una fecha dada, en zona horaria de Ecuador (America/Guayaquil), y el periodo anterior.
+- Cambio de frecuencia: rige desde el inicio del próximo periodo.
+- Aviso «por valorar»: no sale el mismo día del Resuelto, sale al día siguiente y luego una vez al día hasta valorar.
+- Con «Mostrar autor» en No, la tabla y el Excel dicen «Anónimo».
 - Promedio con un decimal y variación contra el periodo anterior.
 
 ### 4.5 Seguridad
@@ -332,18 +373,18 @@ CREATE TABLE IF NOT EXISTS module_ratings (
 |---|---|---|
 | **1. Base** | Tablas, permisos, lista, formulario, detalle con comentarios, estados con historial, votos. | Ya se puede reportar, votar y dar seguimiento. |
 | **2. Gestión** | Notas internas, prioridad, responsable, fecha objetivo, adjuntos, botón flotante, tickets parecidos, avisos. | Flujo completo de trabajo para el gestor. |
-| **3. Valoración** | Valoración del ticket resuelto, cierre automático, valoración por módulo y tabla, exportar a Excel. | Tabla de valoración con puntuación y observación. |
-| **4. Extras (opcional)** | Página «Novedades» con lo resuelto del mes, recordatorio mensual de valoración, gráfico de evolución del promedio por módulo. | Comunicar los cambios a los usuarios. |
+| **3. Valoración** | Valoración del ticket resuelto con aviso diario hasta valorar, valoración por módulo y tabla, configuración (frecuencia, mostrar autor), exportar a Excel. | Tabla de valoración con puntuación y observación. |
+| **4. Extras (opcional)** | Página «Novedades» con lo resuelto del mes, gráfico de evolución del promedio por módulo. | Comunicar los cambios a los usuarios. |
 
 Para cada fase: `npm test` y probar con dos usuarios (uno gestor y uno normal) en `npm run prueba`.
 
 ---
 
-## 6. Decisiones por confirmar
+## 6. Decisiones confirmadas
 
-Valores propuestos que se pueden cambiar antes de implementar:
+Respuestas de Kenny (21/12/2026):
 
-1. **Visibilidad:** todos ven todos los tickets (propuesto) o cada uno solo los suyos.
-2. **Periodo de la valoración por módulo:** mensual (propuesto) o trimestral.
-3. **Días para el cierre automático** de un ticket resuelto sin valorar: 15 (propuesto).
-4. **Valoración anónima:** la tabla muestra el autor de cada observación (propuesto) o no.
+1. **Visibilidad:** todos ven todos los tickets.
+2. **Frecuencia de la valoración por módulo:** configurable desde **Tickets › Configuración** (2.3).
+3. **Sin cierre automático:** el ticket resuelto queda abierto hasta que quien lo ingresó lo valore. Esa persona es quien lo cierra. El aviso para valorar sale desde el día siguiente y se repite hasta que valore (2.1).
+4. **Mostrar el autor de las observaciones:** interruptor en **Tickets › Configuración** para habilitarlo o no (2.3).
