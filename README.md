@@ -23,6 +23,19 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
   - **Config. Empresa**: datos tributarios y de contacto de la empresa, logo, firma de proforma, garantía, forma de pago y la **bodega de despacho** de la que salen los egresos de Logística.
 - Las pestañas de navegación y las tarjetas de módulos en el inicio se filtran automáticamente según los permisos del usuario conectado (lo que no se tiene acceso, ni se muestra). Un intento de entrar directamente por URL a algo sin permiso muestra una pantalla de "Acceso denegado".
 
+### Módulo: Dashboard (`/dashboard`)
+
+Tableros de **indicadores y gráficos por área**, calculados con los datos que ya registra el sistema (diseño en `.claude/DASHBOARD.md`).
+
+- **Submenú**: Resumen general, Ventas, Producción, Modo operador, Inventario, Logística, Contabilidad, Personas, Tickets, Mensajería, Administración y Metas. Cada uno tiene su permiso (`dashboard_<tablero>`); además hay que poder consultar alguna ventana del módulo (salvo el Resumen) y cada cifra de dinero pide su propia ventana (por ejemplo, ventas con **Facturas**).
+- **Rango y comparación**: Hoy, Ayer, 7 días, Este mes (por defecto), Mes anterior, Trimestre, Año o Personalizado; comparado con el período anterior (este mes contra los mismos días del mes anterior), el mismo período del año pasado (29 de febrero → 28), un rango elegido o sin comparación. Los gráficos se agrupan solos por día (hasta 62 días), semana (hasta un año) o mes. Todo va en la dirección (`?periodo=&desde=&hasta=&comparar=&c_desde=&c_hasta=&agrupar=`) y se conserva al cambiar de tablero.
+- **Componentes**: tarjetas con variación (los porcentajes en **puntos**, «Nuevo» si antes era 0; verde o rojo según si el indicador mejora al subir o al bajar), minigráfico y barra de meta; líneas (actual continuo, comparación punteada en el color de acento), barras agrupadas, donas, tablas Top N con «Var.» y listas de alertas. Los indicadores «Ahora» (stock bajo mínimo, pedidos listos sin despachar, borradores…) no dependen del rango. Menú «⋯»: Ver detalle, Exportar a Excel, Ocultar.
+- **Personalizar**: cada usuario elige qué ver, el orden (arrastrar ⠿) y el rango y la comparación por defecto de cada tablero; **Restablecer** vuelve a la configuración estándar.
+- **Metas** (`/dashboard/metas`): valor, período (día, semana, mes o año) y vigencia; se prorratean al rango (los porcentajes y promedios no). Semáforo: verde ≥ 100 %, ámbar 90–99 %, rojo debajo (al revés si menos es mejor). La meta es del indicador: la misma en el Resumen y en su tablero.
+- **Exportar e imprimir**: Excel con una hoja de indicadores y una por gráfico o tabla; impresión A4 horizontal con el logo.
+- **Reglas**: ventas **sin IVA** (facturas autorizadas); un usuario enlazado a un **vendedor** ve solo sus ventas (el perfil Administrador ve todo); la **merma de sellado** es estimada y está oculta por defecto. Colores del logo de la empresa; Chart.js se sirve desde `node_modules` (`/vendor/chart.umd.js`), sin CDN. Caché de 60 segundos por usuario y rango.
+- El Dashboard de Inventario anterior sigue en `/inventario`.
+
 ### Módulo: Inventario (`/inventario`)
 
 - Gestionar **productos** (SKU, nombre, categoría, unidad de medida, cantidad, stock mínimo, descripción, dimensiones, especificaciones y datos de impresión) con hasta **4 conversiones de unidad propias por producto** (ej: 1 Millar equivale a 1000 Unidad).
@@ -230,6 +243,11 @@ src/
     worker.js            # Cola de reintentos
   messaging.js           # Reglas de la Mensajería (texto del mensaje, nombre y miembros de grupo, hora local)
   messagingStore.js      # Mensajería en la base (chats, grupos, miembros, mensajes, no leídos)
+  dashboard/
+    dateRanges.js        # Rangos, comparación, agrupación, variación y metas del Dashboard (sin base)
+    engine.js            # Motor: calcula cada componente para el rango y la comparación, permisos y caché
+    modules.js           # Lista de tableros y de indicadores con meta
+    metrics/*.js         # Indicadores de cada tablero (una consulta SQL agregada por indicador)
   tickets.js             # Reglas de Tickets: catálogos, validaciones, estados, TK-0001, módulo desde la URL, periodos
   ticketsStore.js        # Tickets en la base (lista, detalle, votos, comentarios, gestión, valoración, avisos)
   ratingsStore.js        # Valoración por módulo (configuración, valoraciones, tabla del periodo)
@@ -278,6 +296,7 @@ src/
     accounting-reports.js                       # Contabilidad → Mayor, Balance de comprobación y Períodos
     notifications.js                            # Avisos: campana y listado ("/notificaciones")
     messages.js                                 # Módulo Mensajería ("/mensajes")
+    dashboard-module.js                         # Módulo Dashboard: tableros, datos JSON, preferencias, metas y Excel ("/dashboard")
     tickets.js                                  # Módulo Tickets y valoración de módulos ("/tickets")
     admin-activity.js, admin-company.js         # Administración → Log de actividades y Config. Empresa
     admin-notifications.js                      # Administración → Conf. Notificaciones

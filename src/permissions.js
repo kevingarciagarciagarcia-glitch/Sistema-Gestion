@@ -7,6 +7,29 @@ export const ACTION_LABELS = {
 
 export const MODULES = [
   {
+    key: 'dashboard',
+    label: 'Dashboard',
+    icon: '📊',
+    description: 'Indicadores y gráficos de cada área, con comparación de períodos y metas.',
+    homeUrl: '/dashboard',
+    windows: [
+      // Para ver un tablero también hace falta consultar alguna ventana de su módulo (salvo el Resumen general).
+      { key: 'dashboard_resumen', label: 'Resumen general', url: '/dashboard', actions: ['consultar'] },
+      { key: 'dashboard_ventas', label: 'Ventas', url: '/dashboard/ventas', actions: ['consultar'] },
+      { key: 'dashboard_produccion', label: 'Producción', url: '/dashboard/produccion', actions: ['consultar'] },
+      { key: 'dashboard_operador', label: 'Modo operador', url: '/dashboard/operador', actions: ['consultar'] },
+      { key: 'dashboard_inventario', label: 'Inventario', url: '/dashboard/inventario', actions: ['consultar'] },
+      { key: 'dashboard_logistica', label: 'Logística', url: '/dashboard/logistica', actions: ['consultar'] },
+      { key: 'dashboard_contabilidad', label: 'Contabilidad', url: '/dashboard/contabilidad', actions: ['consultar'] },
+      { key: 'dashboard_personas', label: 'Personas', url: '/dashboard/personas', actions: ['consultar'] },
+      { key: 'dashboard_tickets', label: 'Tickets', url: '/dashboard/tickets', actions: ['consultar'] },
+      { key: 'dashboard_mensajeria', label: 'Mensajería', url: '/dashboard/mensajeria', actions: ['consultar'] },
+      { key: 'dashboard_administracion', label: 'Administración', url: '/dashboard/administracion', actions: ['consultar'] },
+      // Consultar: ver las metas · Modificar: crearlas y borrarlas.
+      { key: 'dashboard_metas', label: 'Metas', url: '/dashboard/metas', actions: ['consultar', 'modificar'] }
+    ]
+  },
+  {
     key: 'inventario',
     label: 'Inventario',
     icon: '📦',

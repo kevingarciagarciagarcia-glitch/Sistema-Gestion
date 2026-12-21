@@ -1,0 +1,96 @@
+<%- include('../partials/dashboard-header') %>
+<div class="db-page" style="--pc-primary: <%= theme.primary %>; --pc-accent: <%= theme.accent %>; --pc-soft: <%= theme.soft %>; --pc-line: <%= theme.line %>;">
+  <div class="db-top">
+    <div class="db-title">
+      <h1><span aria-hidden="true">🎯</span> Metas de los indicadores</h1>
+      <small>La tarjeta del indicador muestra la barra de avance. Verde ≥ 100 %, ámbar 90–99 %, rojo debajo (al revés si menos es mejor).</small>
+    </div>
+  </div>
+
+  <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+  <% if (query.ok) { %><div class="alert">Meta guardada.</div><% } %>
+  <% if (query.deleted) { %><div class="alert">Meta eliminada.</div><% } %>
+
+  <% if (canEdit) { %>
+    <section class="db-card" style="margin-bottom: 0.9rem;">
+      <div class="db-card-head"><h3 style="color: var(--pc-primary);">Nueva meta</h3></div>
+      <form method="post" action="/dashboard/metas" class="db-goals-form" style="margin-top: 0.5rem;">
+        <label>Indicador
+          <select name="metric" id="goalMetric" required>
+            <option value="">Elige un indicador…</option>
+            <% [...new Set(options.map((o) => o.group))].forEach((group) => { %>
+              <optgroup label="<%= group %>">
+                <% options.filter((o) => o.group === group).forEach((o) => { %>
+                  <option value="<%= o.value %>" data-unit="<%= o.unit %>" data-ratio="<%= o.ratio ? 1 : 0 %>"><%= o.label %><%= o.unit ? ' (' + o.unit + ')' : '' %></option>
+                <% }) %>
+              </optgroup>
+            <% }) %>
+          </select>
+        </label>
+        <label>Meta <span id="goalUnit" style="font-weight: 500; color: var(--muted);"></span>
+          <input type="text" name="target" inputmode="decimal" required placeholder="0">
+        </label>
+        <label>Período
+          <select name="period" required>
+            <% periods.forEach((p) => { %><option value="<%= p.key %>" <%= p.key === 'mes' ? 'selected' : '' %>><%= p.label %></option><% }) %>
+          </select>
+        </label>
+        <label>Rige desde
+          <input type="date" name="valid_from" value="<%= today.slice(0, 8) %>01" required>
+        </label>
+        <button type="submit" class="db-btn">Guardar meta</button>
+      </form>
+      <p id="goalHint" style="margin: 0.5rem 0 0; font-size: 0.78rem; color: var(--muted);">
+        En los rangos se prorratea: una meta mensual en 21 días cuenta 21 ÷ días del mes. Los porcentajes y promedios no se prorratean.
+      </p>
+    </section>
+  <% } %>
+
+  <section class="db-card">
+    <div class="db-card-head"><h3 style="color: var(--pc-primary);">Metas definidas</h3></div>
+    <% if (!goals.length) { %>
+      <p class="db-nodata">Todavía no hay metas.</p>
+    <% } else { %>
+      <div class="db-table-wrap">
+        <table class="db-table">
+          <thead><tr>
+            <th>Tablero</th><th>Indicador</th><th class="n">Meta</th><th>Período</th><th>Rige desde</th><th>Definida por</th><th></th>
+            <% if (canEdit) { %><th></th><% } %>
+          </tr></thead>
+          <tbody>
+            <% goals.forEach((g) => { %>
+              <tr>
+                <td><%= g.dashboardLabel %></td>
+                <td><%= g.metricLabel %></td>
+                <td class="n"><%= g.unit === '$' ? '$ ' + formatNumber(g.target, 2) : formatNumber(g.target, Number(g.target) % 1 ? 2 : 0) + (g.unit ? (g.unit === '%' ? ' %' : ' ' + g.unit) : '') %></td>
+                <td><%= (periods.find((p) => p.key === g.period) || {}).label %></td>
+                <td><%= formatDate(g.valid_from_text) %></td>
+                <td><%= g.created_by_name || '—' %></td>
+                <td><% if (g.current) { %><span class="db-goal-current">● Vigente</span><% } else if (g.valid_from_text > today) { %><span style="color: var(--muted); font-size: 0.75rem;">Futura</span><% } %></td>
+                <% if (canEdit) { %>
+                  <td class="n">
+                    <form method="post" action="/dashboard/metas/<%= g.id %>/delete" data-confirm="¿Eliminar esta meta?" data-confirm-tone="danger" data-confirm-ok="Sí, eliminar" style="display: inline;">
+                      <button type="submit" class="db-btn db-btn-ghost db-btn-sm">Eliminar</button>
+                    </form>
+                  </td>
+                <% } %>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </section>
+</div>
+<script>
+  (function () {
+    var sel = document.getElementById('goalMetric');
+    if (!sel) return;
+    sel.addEventListener('change', function () {
+      var o = sel.selectedOptions[0];
+      var unit = o ? o.dataset.unit : '';
+      document.getElementById('goalUnit').textContent = unit ? '(' + unit + ')' : '';
+    });
+  })();
+</script>
+<%- include('../partials/footer') %>

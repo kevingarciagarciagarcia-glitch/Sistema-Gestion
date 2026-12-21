@@ -53,6 +53,7 @@ import { requestContextMiddleware } from './requestContext.js';
 import messagesRouter from './routes/messages.js';
 import operatorRouter from './routes/operator.js';
 import ticketsRouter from './routes/tickets.js';
+import dashboardModuleRouter from './routes/dashboard-module.js';
 import { startTicketReminders } from './ticketReminders.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -63,6 +64,10 @@ app.set('views', path.join(__dirname, 'views'));
 
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
+// Chart.js (MIT) para los gráficos del Dashboard, servido desde node_modules: sin CDN.
+app.get('/vendor/chart.umd.js', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'node_modules', 'chart.js', 'dist', 'chart.umd.min.js'), { maxAge: '7d' });
+});
 
 const PgSessionStore = createPgSessionStore(session);
 
@@ -161,6 +166,7 @@ app.use('/notificaciones', requireAuth, notificationsRouter);
 app.use('/mensajes', requireAuth, messagesRouter);
 app.use('/operador', requireAuth, operatorRouter);
 app.use('/tickets', requireAuth, ticketsRouter);
+app.use('/dashboard', requireAuth, dashboardModuleRouter);
 
 app.use((err, req, res, next) => {
   console.error(err);

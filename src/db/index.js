@@ -6,6 +6,7 @@ import { currentRequestUser } from '../requestContext.js';
 import { ORDER_EVENTS_SQL } from './orderEventsSchema.js';
 import { NOTIFICATIONS_CLEANUP_SQL, NOTIFICATIONS_SQL } from './notificationsSchema.js';
 import { TICKETS_SQL } from './ticketsSchema.js';
+import { DASHBOARD_SQL } from './dashboardSchema.js';
 import { NOTIFICATION_TYPES } from '../notificationTypes.js';
 
 const { Pool } = pg;
@@ -1505,6 +1506,8 @@ async function initSchema() {
   await exec(NOTIFICATIONS_CLEANUP_SQL);
   // Tickets (requerimientos, observaciones y errores) y valoración de los módulos.
   await exec(TICKETS_SQL);
+  // Dashboard: preferencias por usuario y metas de los indicadores.
+  await exec(DASHBOARD_SQL);
 
   const FIXED_CATEGORIES = ['Materia Prima', 'Producto Terminado', 'Producto en Producción', 'Suministros Varios'];
   const existingCategoryNames = (await prepare('SELECT name FROM categories').all()).map((c) => c.name);

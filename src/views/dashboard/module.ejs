@@ -1,0 +1,134 @@
+<%- include('../partials/dashboard-header') %>
+<%
+  const q = params.query || {};
+  const preset = params.range.preset;
+  const typeLabels = { kpi: 'Indicador', line: 'Tendencia', bar: 'Barras', donut: 'Dona', table: 'Tabla', alert: 'Alertas' };
+  const catalogByKey = Object.fromEntries(catalog.map((m) => [m.key, m]));
+%>
+<div class="db-page" id="dbPage"
+  style="--pc-primary: <%= theme.primary %>; --pc-accent: <%= theme.accent %>; --pc-soft: <%= theme.soft %>; --pc-line: <%= theme.line %>; --db-mod: <%= mod.color %>;">
+
+  <div class="db-top">
+    <div class="db-title">
+      <% if (hasLogo) { %><img class="db-print-logo" src="/dashboard/logo" alt=""><% } %>
+      <h1><span class="db-title-icon" aria-hidden="true"><%= mod.icon %></span> <%= mod.label %></h1>
+      <small>
+        <span id="dbRangeText"><%= params.range.from === params.range.to ? formatDate(params.range.from) : formatDate(params.range.from) + ' – ' + formatDate(params.range.to) %></span>
+        <% if (params.compare) { %> · comparado con <span class="db-cmp-text"><%= formatDate(params.compare.from) %> – <%= formatDate(params.compare.to) %></span><% } %>
+        <% if (sellerName) { %> · <span class="db-seller">Solo tus ventas (<%= sellerName %>)</span><% } %>
+      </small>
+    </div>
+    <div class="db-actions">
+      <button type="button" class="db-btn db-btn-ghost" id="dbPrint" title="Imprimir">🖨 Imprimir</button>
+      <a class="db-btn db-btn-ghost" id="dbExport" href="<%= mod.url === '/dashboard' ? '/dashboard/resumen' : mod.url %>/exportar">⬇ Excel</a>
+      <button type="button" class="db-btn" id="dbCustomize">⚙ Personalizar</button>
+    </div>
+  </div>
+
+  <form class="db-range" id="dbRange" method="get" action="<%= mod.url %>">
+    <input type="hidden" name="periodo" id="dbPreset" value="<%= preset %>">
+    <div class="db-presets" role="group" aria-label="Período">
+      <% presets.forEach((p) => { %>
+        <button type="button" class="<%= p.key === preset ? 'on' : '' %>" data-preset="<%= p.key %>"><%= p.label %></button>
+      <% }) %>
+    </div>
+    <div class="db-custom <%= preset === 'personalizado' ? '' : 'is-hidden' %>" id="dbCustom">
+      <input type="date" name="desde" value="<%= params.range.from %>" aria-label="Desde">
+      <span>a</span>
+      <input type="date" name="hasta" value="<%= params.range.to %>" aria-label="Hasta">
+      <button type="submit" class="db-btn db-btn-sm">Aplicar</button>
+    </div>
+    <label class="db-compare">
+      <span>Comparar con</span>
+      <select name="comparar" id="dbCompare">
+        <% compareModes.forEach((c) => { %>
+          <option value="<%= c.key %>" <%= c.key === params.compareMode ? 'selected' : '' %>><%= c.label %></option>
+        <% }) %>
+      </select>
+    </label>
+    <div class="db-custom <%= params.compareMode === 'personalizado' ? '' : 'is-hidden' %>" id="dbCompareCustom">
+      <input type="date" name="c_desde" value="<%= params.compare ? params.compare.from : '' %>" aria-label="Comparar desde">
+      <span>a</span>
+      <input type="date" name="c_hasta" value="<%= params.compare ? params.compare.to : '' %>" aria-label="Comparar hasta">
+      <button type="submit" class="db-btn db-btn-sm db-btn-accent">Aplicar</button>
+    </div>
+    <label class="db-bucket">
+      <span>Agrupar</span>
+      <select name="agrupar" id="dbBucket">
+        <option value="">Automático</option>
+        <option value="dia" <%= q.agrupar === 'dia' ? 'selected' : '' %>>Por día</option>
+        <option value="semana" <%= q.agrupar === 'semana' ? 'selected' : '' %>>Por semana</option>
+        <option value="mes" <%= q.agrupar === 'mes' ? 'selected' : '' %>>Por mes</option>
+      </select>
+    </label>
+  </form>
+
+  <div class="db-kpis" id="dbKpis"></div>
+  <div class="db-grid" id="dbGrid"></div>
+  <p class="db-empty is-hidden" id="dbEmpty">No hay componentes visibles. Usa <b>⚙ Personalizar</b> para elegir qué ver.</p>
+</div>
+
+<!-- Panel Personalizar -->
+<div class="db-shade is-hidden" id="dbShade"></div>
+<aside class="db-panel is-hidden" id="dbPanel" aria-label="Personalizar tablero" style="--pc-primary: <%= theme.primary %>; --pc-accent: <%= theme.accent %>; --pc-soft: <%= theme.soft %>; --pc-line: <%= theme.line %>;">
+  <div class="db-panel-head">
+    <h2>Personalizar · <%= mod.label %></h2>
+    <button type="button" class="db-panel-close" id="dbPanelClose" aria-label="Cerrar">✕</button>
+  </div>
+  <p>Marca lo que quieres ver y arrastra <b>⠿</b> para ordenar. Se guarda solo para ti.</p>
+  <div class="db-sec">Indicadores</div>
+  <ul class="db-opts" id="dbOptsKpi">
+    <% layout.filter((w) => catalogByKey[w.key] && catalogByKey[w.key].type === 'kpi').forEach((w) => { const m = catalogByKey[w.key]; %>
+      <li class="db-opt <%= w.visible ? '' : 'off' %>" draggable="true" data-key="<%= m.key %>">
+        <span class="db-handle" aria-hidden="true">⠿</span>
+        <label><input type="checkbox" <%= w.visible ? 'checked' : '' %>> <%= m.label %></label>
+        <small><%= m.snapshot ? 'Ahora' : (m.star ? '★' : '') %></small>
+      </li>
+    <% }) %>
+  </ul>
+  <div class="db-sec">Gráficos, tablas y alertas</div>
+  <ul class="db-opts" id="dbOptsOther">
+    <% layout.filter((w) => catalogByKey[w.key] && catalogByKey[w.key].type !== 'kpi').forEach((w) => { const m = catalogByKey[w.key]; %>
+      <li class="db-opt <%= w.visible ? '' : 'off' %>" draggable="true" data-key="<%= m.key %>">
+        <span class="db-handle" aria-hidden="true">⠿</span>
+        <label><input type="checkbox" <%= w.visible ? 'checked' : '' %>> <%= m.label %></label>
+        <small><%= typeLabels[m.type] %></small>
+      </li>
+    <% }) %>
+  </ul>
+  <div class="db-sec">Por defecto al abrir este tablero</div>
+  <div class="db-panel-defaults">
+    <label>Rango
+      <select id="dbPrefPreset">
+        <% presets.filter((p) => p.key !== 'personalizado').forEach((p) => { %>
+          <option value="<%= p.key %>" <%= (prefs.preset || 'mes') === p.key ? 'selected' : '' %>><%= p.label %></option>
+        <% }) %>
+      </select>
+    </label>
+    <label>Comparar con
+      <select id="dbPrefCompare">
+        <% compareModes.filter((c) => c.key !== 'personalizado').forEach((c) => { %>
+          <option value="<%= c.key %>" <%= (prefs.compare || 'anterior') === c.key ? 'selected' : '' %>><%= c.label %></option>
+        <% }) %>
+      </select>
+    </label>
+  </div>
+  <div class="db-panel-foot">
+    <button type="button" class="db-btn db-btn-ghost" id="dbReset">Restablecer</button>
+    <button type="button" class="db-btn" id="dbSave">Guardar</button>
+  </div>
+</aside>
+
+<script type="application/json" id="dbConfig"><%- JSON.stringify({
+  module: mod.key,
+  apiUrl: '/dashboard/api/' + mod.key,
+  prefsUrl: '/dashboard/' + mod.key + '/preferencias',
+  exportUrl: '/dashboard/' + mod.key + '/exportar',
+  catalog,
+  layout,
+  compare: Boolean(params.compare),
+  theme: { primary: theme.primary, accent: theme.accent, soft: theme.soft, line: theme.line }
+}).replace(/</g, '\\u003c') %></script>
+<script src="/vendor/chart.umd.js"></script>
+<script src="/js/dashboard.js"></script>
+<%- include('../partials/footer') %>
