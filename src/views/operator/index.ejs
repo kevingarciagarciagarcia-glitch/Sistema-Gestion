@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Modo operador</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    body.op { background: #eef2f6; min-height: 100vh; }
+    .op-top { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; background: #0f172a; color: #fff; padding: 0.7rem 1.2rem; position: sticky; top: 0; z-index: 50; }
+    .op-brand { font-weight: 900; font-size: 1.2rem; letter-spacing: 0.01em; }
+    .op-who { display: flex; flex-direction: column; line-height: 1.15; }
+    .op-who small { color: #94a3b8; font-size: 0.78rem; }
+    .op-who b { font-size: 1rem; }
+    .op-shift { display: inline-flex; align-items: center; gap: 0.45rem; background: #1e293b; border: 1px solid #334155; border-radius: 999px; padding: 0.35rem 0.85rem; font-weight: 700; font-size: 0.92rem; }
+    .op-shift i { width: 10px; height: 10px; border-radius: 50%; background: var(--sc, #f59e0b); display: inline-block; }
+    .op-shift.off { color: #fca5a5; }
+    .op-clock { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 1.1rem; color: #e2e8f0; }
+    .op-spacer { flex: 1; }
+    .op-top a, .op-top .op-btn { color: #e2e8f0; text-decoration: none; font-size: 0.88rem; }
+    .op-btn { border: 1px solid #475569; background: transparent; border-radius: 9px; padding: 0.4rem 0.8rem; cursor: pointer; font: inherit; color: #e2e8f0; }
+    .op-btn:hover { background: #1e293b; }
+    .op-view { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: #cbd5e1; }
+    .op-view select { width: auto; padding: 0.3rem 0.5rem; border-radius: 8px; background: #1e293b; color: #fff; border: 1px solid #475569; }
+
+    .op-main { max-width: 1400px; margin: 0 auto; padding: 1rem 1.2rem 3rem; }
+    .op-empty { background: #fff; border-radius: 16px; padding: 2rem; text-align: center; color: #334155; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06); }
+    .op-empty h2 { margin: 0 0 0.4rem; }
+    .op-tabs { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
+    .op-tab { border: 2px solid transparent; background: #fff; border-left: 6px solid var(--mc); border-radius: 12px; padding: 0.55rem 0.9rem; cursor: pointer; font: inherit; text-align: left; min-width: 170px; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08); }
+    .op-tab b { display: block; font-size: 1.1rem; color: var(--mc); font-weight: 900; }
+    .op-tab span { font-size: 0.8rem; color: #475569; }
+    .op-tab.active { border-color: var(--mc); background: var(--ms); }
+
+    .op-machine { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: 1rem; align-items: start; }
+    @media (max-width: 980px) { .op-machine { grid-template-columns: 1fr; } }
+    .op-card { background: #fff; border-radius: 16px; padding: 1rem 1.1rem; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06); }
+    .op-card h2 { margin: 0 0 0.6rem; font-size: 1.05rem; color: #334155; text-transform: uppercase; letter-spacing: 0.04em; }
+    .op-mhead { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: flex-start; border-bottom: 1px solid var(--border); padding-bottom: 0.7rem; margin-bottom: 0.8rem; }
+    .op-mcode { font-size: 2rem; font-weight: 900; color: var(--mc); line-height: 1; }
+    .op-mname { color: #475569; font-size: 0.9rem; margin-top: 0.2rem; }
+    .op-chips { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.4rem; }
+    .op-chip { font-size: 0.75rem; font-weight: 800; padding: 0.15rem 0.55rem; border-radius: 999px; background: #e2e8f0; color: #334155; }
+    .op-chip.run { background: #dcfce7; color: #166534; }
+    .op-chip.prep { background: #fef3c7; color: #92400e; }
+    .op-chip.stop { background: #fee2e2; color: #991b1b; }
+    .op-chip.role { background: #e0e7ff; color: #3730a3; }
+    .op-crew { text-align: right; font-size: 0.88rem; color: #334155; }
+
+    .op-order-code { font-size: 1.5rem; font-weight: 900; }
+    .op-order-meta { color: #475569; font-size: 0.92rem; margin: 0.15rem 0 0.6rem; }
+    .op-bar { height: 14px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin: 0.4rem 0; }
+    .op-bar span { display: block; height: 100%; background: linear-gradient(90deg, #22c55e, #16a34a); }
+    .op-bar.thin { height: 7px; }
+    .op-progress-text { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.4rem; font-size: 0.95rem; }
+    .op-note { margin: 0.7rem 0; padding: 0.7rem 0.9rem; border-radius: 12px; background: #f1f5f9; border: 1px dashed #94a3b8; color: #334155; font-weight: 600; }
+    .op-note.warn { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
+
+    .op-start { display: block; width: 100%; margin-top: 0.6rem; font-size: 1.25rem; font-weight: 900; padding: 0.9rem; background: #16a34a; border-color: #16a34a; }
+    .op-weigh { margin-top: 0.9rem; border: 2px solid var(--mc); border-radius: 16px; padding: 0.9rem; background: linear-gradient(180deg, var(--ms), #fff 70%); }
+    .op-weigh-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.7rem; align-items: end; }
+    .op-weigh .field { margin: 0; }
+    .op-gross { font-size: 2rem !important; font-weight: 900; text-align: right; padding: 0.45rem 0.7rem !important; }
+    .op-net { font-size: 1rem; margin-top: 0.35rem; }
+    .op-net b { font-size: 1.4rem; }
+    .op-check { display: inline-flex; gap: 0.4rem; align-items: center; font-weight: 700; }
+    .op-check input { width: auto; transform: scale(1.3); }
+    .op-register { width: 100%; margin-top: 0.8rem; font-size: 1.3rem; font-weight: 900; padding: 0.85rem; background: #16a34a; border-color: #16a34a; }
+    .op-register:disabled { opacity: 0.6; }
+    .op-roll { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; border: 1px dashed #94a3b8; border-radius: 12px; padding: 0.6rem 0.8rem; margin-bottom: 0.7rem; background: #fff; }
+    .op-roll .field { margin: 0; flex: 1; min-width: 180px; }
+    .op-roll-now { font-size: 0.95rem; flex-basis: 100%; }
+    .op-roll-now b { font-family: ui-monospace, monospace; font-size: 1.1rem; }
+
+    .op-pieces { width: 100%; margin-top: 0.9rem; }
+    .op-pieces td, .op-pieces th { padding: 0.35rem 0.5rem; font-size: 0.9rem; }
+    .op-pieces tr.void td { color: #94a3b8; text-decoration: line-through; }
+    .op-print { border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 0.2rem 0.5rem; cursor: pointer; }
+
+    .op-plan { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.55rem; }
+    .op-plan li { border: 1px solid var(--border); border-radius: 12px; padding: 0.6rem 0.75rem; background: #fff; }
+    .op-plan li.active { border: 2px solid var(--mc); background: var(--ms); }
+    .op-plan li.done { opacity: 0.7; }
+    .op-plan-top { display: flex; justify-content: space-between; gap: 0.5rem; align-items: baseline; }
+    .op-seq { display: inline-flex; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: #0f172a; color: #fff; font-weight: 800; align-items: center; justify-content: center; font-size: 0.85rem; margin-right: 0.4rem; }
+    .op-plan-code { font-weight: 900; font-size: 1.05rem; }
+    .op-plan-sub { color: #475569; font-size: 0.85rem; margin-top: 0.15rem; }
+    .op-plan-qty { display: flex; justify-content: space-between; font-size: 0.85rem; margin-top: 0.3rem; }
+
+    .op-upcoming { margin-top: 1rem; }
+    .op-upcoming table td, .op-upcoming table th { padding: 0.4rem 0.55rem; font-size: 0.9rem; }
+
+    .op-toast { position: fixed; right: 1.2rem; bottom: 1.2rem; z-index: 900; background: #0f172a; color: #fff; padding: 0.85rem 1.1rem; border-radius: 12px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.3); max-width: 480px; font-size: 1rem; font-weight: 600; }
+    .op-toast.error { background: #b91c1c; }
+    .op-toast.success { background: #15803d; }
+    .op-toast[hidden] { display: none; }
+    .op-print-frame { position: fixed; right: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
+  </style>
+</head>
+<body class="op">
+  <header class="op-top">
+    <div class="op-brand">👷 Modo operador</div>
+    <div class="op-who">
+      <small><%= admin ? 'Administrador' : 'Operador' %></small>
+      <b><%= person ? person.name : (currentUser.full_name || currentUser.username) %></b>
+    </div>
+    <span class="op-shift" data-shift>…</span>
+    <span class="op-clock" data-clock></span>
+    <div class="op-spacer"></div>
+    <% if (admin && !notLinked) { %>
+      <label class="op-view">Ver pantalla de
+        <select data-person>
+          <option value="0">Todas las máquinas</option>
+          <% employees.forEach((e) => { %><option value="<%= e.id %>" <%= person && person.id === e.id ? 'selected' : '' %>><%= e.name %></option><% }) %>
+        </select>
+      </label>
+    <% } %>
+    <% if (!notLinked) { %><button type="button" class="op-btn" data-refresh title="Actualizar">↻ Actualizar</button><% } %>
+    <% if (!operatorOnly) { %><a href="/">Ir al sistema</a><% } %>
+    <form method="post" action="/logout" style="margin: 0;"><button class="op-btn" type="submit">Salir</button></form>
+  </header>
+
+  <main class="op-main">
+    <% if (notLinked) { %>
+      <div class="op-empty">
+        <h2>Tu usuario no está enlazado a un empleado</h2>
+        <p>Pide al administrador que, en Administración › Usuarios, elija tu ficha de empleado en «Empleado (Modo operador)».</p>
+      </div>
+    <% } else { %>
+      <div data-root><div class="op-empty">Cargando…</div></div>
+    <% } %>
+  </main>
+
+  <div class="op-toast" data-toast role="status" hidden></div>
+  <iframe class="op-print-frame" data-print-frame title="Etiqueta" tabindex="-1" aria-hidden="true"></iframe>
+
+  <%- include('../partials/app-dialog') %>
+
+  <% if (!notLinked) { %>
+  <script>
+    (() => {
+      const TARES = <%- JSON.stringify(tares) %>;
+      const PIECE = <%- JSON.stringify(pieceLabels) %>;
+      const CAN_ADD = <%- JSON.stringify(Boolean(can.add)) %>;
+      const ADMIN = <%- JSON.stringify(admin) %>;
+      const root = document.querySelector('[data-root]');
+      const toastEl = document.querySelector('[data-toast]');
+      const printFrame = document.querySelector('[data-print-frame]');
+      const personSel = document.querySelector('[data-person]');
+      let data = null;
+      let selected = Number(sessionStorage.getItem('opMachine')) || null;
+      let busy = false;
+      let toastTimer = null;
+
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const num = (v, d = 2) => Number(v || 0).toLocaleString('es-EC', { minimumFractionDigits: 0, maximumFractionDigits: d });
+      const time = (iso) => new Date(iso).toLocaleTimeString('es-EC', { timeZone: 'America/Guayaquil', hour: '2-digit', minute: '2-digit' });
+
+      function toast(text, kind = '') {
+        toastEl.textContent = text;
+        toastEl.className = `op-toast ${kind}`;
+        toastEl.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toastEl.hidden = true; }, kind === 'error' ? 7000 : 4500);
+      }
+
+      function tick() {
+        document.querySelector('[data-clock]').textContent = new Date().toLocaleTimeString('es-EC', { timeZone: 'America/Guayaquil', hour: '2-digit', minute: '2-digit' });
+      }
+      tick();
+      setInterval(tick, 15000);
+
+      const personParam = () => (personSel ? `?persona=${encodeURIComponent(personSel.value)}` : '');
+
+      async function load({ keep = true } = {}) {
+        const res = await fetch(`/operador/datos${personParam()}`, { headers: { Accept: 'application/json' } });
+        if (res.status === 401 || res.redirected) { location.href = '/login?redirect=/operador'; return; }
+        const json = await res.json();
+        if (!res.ok) { root.innerHTML = `<div class="op-empty">${esc(json.error || 'No se pudo cargar.')}</div>`; return; }
+        data = json;
+        if (!keep || !data.machines.some((c) => c.machine.id === selected)) selected = data.machines[0]?.machine.id || null;
+        render();
+      }
+
+      function shiftChip() {
+        const el = document.querySelector('[data-shift]');
+        if (!data.shift) { el.className = 'op-shift off'; el.innerHTML = 'Sin turno en curso'; return; }
+        el.className = 'op-shift';
+        el.style.setProperty('--sc', data.shift.color || '#f59e0b');
+        el.innerHTML = `<i></i> Turno ${esc(data.shift.name)} · ${esc(data.shift.label)} · ${esc(data.shift.start_time)}–${esc(data.shift.end_time)}`;
+      }
+
+      function statusChip(m) {
+        const cls = m.operational_status === 'en_marcha' ? 'run' : m.operational_status === 'en_preparacion' ? 'prep' : 'stop';
+        return `<span class="op-chip ${cls}">${esc(m.status_badge)}</span>`;
+      }
+
+      function render() {
+        shiftChip();
+        const cards = data.machines;
+        let html = '';
+        if (!cards.length) {
+          html += `<div class="op-empty"><h2>${data.shift ? 'No tienes máquinas asignadas en este turno' : 'No hay un turno en curso'}</h2>
+            <p>${data.shift ? 'Cuando el supervisor te asigne como operador o ayudante de una máquina en Planificar producción › Por turno, aparecerá aquí.' : 'Tus máquinas aparecerán cuando empiece tu turno.'}</p></div>`;
+        } else {
+          if (cards.length > 1) {
+            html += '<div class="op-tabs">' + cards.map((c) => `
+              <button type="button" class="op-tab ${c.machine.id === selected ? 'active' : ''}" data-tab="${c.machine.id}" style="--mc:${c.machine.color};--ms:${c.machine.soft}">
+                <b>${esc(c.machine.code)}</b><span>${esc(c.order ? c.order.code + ' · ' + c.order.progressLabel : 'Sin orden en marcha')}</span>
+              </button>`).join('') + '</div>';
+          }
+          const card = cards.find((c) => c.machine.id === selected) || cards[0];
+          html += machineView(card);
+        }
+        if (data.upcoming?.length) html += upcomingView(data.upcoming);
+        root.innerHTML = html;
+        bind(cards.find((c) => c.machine.id === selected) || cards[0]);
+      }
+
+      function machineView(c) {
+        const m = c.machine;
+        const style = `--mc:${m.color};--ms:${m.soft}`;
+        const crew = c.slot ? `<div class="op-crew">Operador: <b>${esc(c.slot.operator || '—')}</b>${c.slot.helper ? `<br>Ayudante: <b>${esc(c.slot.helper)}</b>` : ''}</div>` : '<div class="op-crew">Sin turno asignado</div>';
+        return `
+          <div class="op-machine" style="${style}">
+            <section class="op-card">
+              <div class="op-mhead">
+                <div>
+                  <div class="op-mcode">${esc(m.code)}</div>
+                  <div class="op-mname">${esc(m.typeLabel)}${m.name ? ' · ' + esc(m.name) : ''}</div>
+                  <div class="op-chips">${statusChip(m)}${c.slot?.role ? `<span class="op-chip role">Eres ${esc(c.slot.role)}</span>` : ''}</div>
+                </div>
+                ${crew}
+              </div>
+              ${orderView(c)}
+            </section>
+            <section class="op-card">
+              <h2>Programación del turno</h2>
+              ${planView(c)}
+            </section>
+          </div>`;
+      }
+
+      function orderView(c) {
+        const m = c.machine;
+        const o = c.order;
+        if (!o) return '<div class="op-note">La máquina no tiene una orden en marcha. Revisa la programación del turno o avisa a tu supervisor.</div>';
+        const pct = Math.min(100, o.progress.pct || 0);
+        let html = `
+          <div class="op-order-code">${esc(o.code)}</div>
+          <div class="op-order-meta">${esc(o.product || '—')}${o.client ? ' · ' + esc(o.client) : ''}${o.measure ? ' · ' + esc(o.measure) : ''}${o.color ? ' · ' + esc(o.color) : ''}${o.order ? '<br>' + esc(o.order) : ''}</div>
+          <div class="op-progress-text"><b>${esc(o.progressLabel)}</b><span>${o.progress.pct != null ? num(o.progress.pct, 0) + ' %' : ''}</span></div>
+          <div class="op-bar"><span style="width:${pct}%"></span></div>
+          ${o.kgPerStop ? `<div class="op-order-meta">Kg por parada: <b>${num(o.kgPerStop)}</b></div>` : ''}
+          ${o.perBundle ? `<div class="op-order-meta">Fundas por bulto: <b>${num(o.perBundle, 0)}</b></div>` : ''}`;
+        if (m.operational_status === 'en_preparacion') {
+          html += `<div class="op-note warn">La máquina está en preparación. Cuando esté lista, inicia la producción para poder registrar.</div>`;
+          if (CAN_ADD) html += `<button type="button" class="btn op-start" data-start>▶ Iniciar producción</button>`;
+        } else if (m.operational_status !== 'en_marcha') {
+          html += `<div class="op-note warn">La máquina está ${esc(m.status_badge.toLowerCase())}: no se puede registrar producción.</div>`;
+        } else if (CAN_ADD) {
+          html += weighView(c);
+        }
+        html += piecesView(o);
+        return html;
+      }
+
+      function weighView(c) {
+        const m = c.machine;
+        const o = c.order;
+        const tares = TARES.filter((t) => t.area === m.area);
+        const tareOn = c.tare.apply && tares.length;
+        const piece = PIECE[m.piece] || 'Pieza';
+        let extra = '';
+        if (m.area === 'impresion') {
+          extra = `
+            <div class="op-roll">
+              <div class="field"><label for="op-src">Rollo de extrusión que imprimes</label>
+                <select id="op-src"><option value="">— Elige —</option>${o.pendingRolls.map((r) => `<option value="${r.id}">${esc(r.code)} · ${num(r.net_kg)} kg</option>`).join('')}</select></div>
+              <div class="field"><label for="op-src-scan">o escanea su etiqueta</label><input id="op-src-scan" placeholder="R-00000-000" autocomplete="off"></div>
+            </div>`;
+        } else if (m.area === 'sellado' && o.sealSourceProcess) {
+          const mine = c.mounted && c.mounted.production_order_id === o.id;
+          extra = `
+            <div class="op-roll">
+              <div class="op-roll-now">Rollo montado: ${mine ? `<b>${esc(c.mounted.code)}</b> · ${num(c.mounted.net_kg)} kg` : '<b>ninguno</b> — escanea el rollo que entra a la selladora'}</div>
+              <div class="field"><label for="op-mount">Escanear rollo</label><input id="op-mount" placeholder="I-00000-000" autocomplete="off"></div>
+              <button type="button" class="btn secondary" data-mount>Montar rollo</button>
+            </div>`;
+        }
+        return `
+          <div class="op-weigh">
+            ${extra}
+            <div class="op-weigh-grid">
+              <div class="field"><label for="op-gross">Peso bruto (kg) · ${esc(piece)} ${o.next || ''}</label>
+                <input id="op-gross" class="op-gross" inputmode="decimal" autocomplete="off" placeholder="0.00"></div>
+              ${m.area === 'sellado' ? `<div class="field"><label for="op-units">Fundas del bulto</label><input id="op-units" inputmode="numeric" value="${o.perBundle || ''}"></div>` : ''}
+              <div class="field">
+                ${tares.length ? `<label class="op-check"><input type="checkbox" id="op-tare-on" ${tareOn ? 'checked' : ''}> Descontar tara</label>
+                <select id="op-tare" style="margin-top:0.35rem">${tares.map((t) => `<option value="${t.id}" ${(c.tare.tare_id ? c.tare.tare_id === t.id : t.is_default) ? 'selected' : ''}>${esc(t.name)} · ${num(t.kg)} kg</option>`).join('')}</select>` : '<span class="muted">Sin taras configuradas</span>'}
+              </div>
+            </div>
+            <div class="op-net" data-net>Neto: <b>—</b></div>
+            <label class="op-check" style="margin-top:0.5rem"><input type="checkbox" id="op-print-on" ${localStorage.getItem('opPrint') === '0' ? '' : 'checked'}> Imprimir etiqueta al registrar</label>
+            <button type="button" class="btn op-register" data-register>⚖ Registrar ${esc(piece.toLowerCase())}</button>
+          </div>`;
+      }
+
+      function piecesView(o) {
+        if (!o.records.length) return '<p class="muted" style="margin-top:0.9rem">Todavía no hay piezas registradas en esta orden.</p>';
+        return `
+          <table class="op-pieces">
+            <thead><tr><th>Pieza</th><th>Hora</th><th style="text-align:right">Neto (kg)</th><th>Fundas</th><th>Operador</th><th></th></tr></thead>
+            <tbody>${o.records.map((r) => `
+              <tr class="${r.status === 'anulado' ? 'void' : ''}">
+                <td><b>${esc(r.code)}</b></td><td>${time(r.created_at)}</td><td style="text-align:right">${num(r.net_kg)}</td>
+                <td>${r.units ?? ''}</td><td>${esc(r.operator || '')}</td>
+                <td>${r.status === 'anulado' ? '<span class="op-chip stop">Anulado</span>' : `<button type="button" class="op-print" data-print="${r.id}" title="Imprimir etiqueta">🏷</button>`}</td>
+              </tr>`).join('')}</tbody>
+          </table>`;
+      }
+
+      function planView(c) {
+        if (!c.slot) return '<p class="muted">Esta máquina no tiene un turno asignado ahora.</p>';
+        if (!c.plan.length) return '<p class="muted">No hay órdenes programadas para este turno.</p>';
+        return '<ol class="op-plan">' + c.plan.map((a) => `
+          <li class="${a.active ? 'active' : ''} ${a.status === 'terminada' ? 'done' : ''}">
+            <div class="op-plan-top">
+              <div><span class="op-seq">${a.sequence}</span><span class="op-plan-code">${esc(a.code)}</span></div>
+              <span class="op-chip ${a.active ? 'run' : ''}">${a.active ? 'En máquina' : esc(a.status_label)}</span>
+            </div>
+            <div class="op-plan-sub">${esc(a.product || '—')}${a.client ? ' · ' + esc(a.client) : ''}${a.measure ? ' · ' + esc(a.measure) : ''}</div>
+            <div class="op-plan-qty"><span>Programado: <b>${num(a.planned_qty)} ${esc(a.unit_label)}</b>${a.planned_minutes ? ` · ${Math.floor(a.planned_minutes / 60)} h ${a.planned_minutes % 60} min` : ''}</span><span>Hecho: <b>${num(a.done_qty)} ${esc(a.unit_label)}</b> (${a.pct} %)</span></div>
+            <div class="op-bar thin"><span style="width:${Math.min(100, a.pct)}%"></span></div>
+          </li>`).join('') + '</ol>';
+      }
+
+      function upcomingView(list) {
+        return `
+          <section class="op-card op-upcoming">
+            <h2>Mis próximos turnos</h2>
+            <table>
+              <thead><tr><th>Turno</th><th>Horario</th><th>Máquina</th><th>Papel</th><th>Órdenes programadas</th></tr></thead>
+              <tbody>${list.map((u) => `
+                <tr><td><b>${esc(u.label)}</b> · ${esc(u.shift_name)}</td><td>${esc(u.start_time)}–${esc(u.end_time)}</td><td><b>${esc(u.machine)}</b></td>
+                  <td>${esc(u.role || '')}</td><td>${u.orders ? esc(u.codes) : '<span class="muted">Sin órdenes todavía</span>'}</td></tr>`).join('')}</tbody>
+            </table>
+          </section>`;
+      }
+
+      function netText(c) {
+        const g = Number(String(document.getElementById('op-gross')?.value || '').replace(',', '.'));
+        const on = document.getElementById('op-tare-on')?.checked;
+        const tare = on ? TARES.find((t) => t.id === Number(document.getElementById('op-tare')?.value)) : null;
+        const el = root.querySelector('[data-net]');
+        if (!el) return;
+        if (!(g > 0)) { el.innerHTML = 'Neto: <b>—</b>'; return; }
+        const net = Math.round((g - (tare ? tare.kg : 0)) * 100) / 100;
+        el.innerHTML = `Neto: <b>${num(net)} kg</b>${tare ? ` <span class="muted">(tara ${num(tare.kg)} kg)</span>` : ''}`;
+      }
+
+      function printLabel(id) {
+        printFrame.src = `/produccion/registro/etiqueta/${id}?auto=1&t=${Date.now()}`;
+      }
+
+      async function post(url, body) {
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body || {}) });
+        const json = await res.json().catch(() => ({ error: 'Respuesta no válida del servidor.' }));
+        return { res, json };
+      }
+
+      async function register(c, confirmHeavy = false) {
+        if (busy) return;
+        const body = {
+          gross: document.getElementById('op-gross')?.value,
+          tare_apply: Boolean(document.getElementById('op-tare-on')?.checked),
+          tare_id: document.getElementById('op-tare')?.value || null,
+          units: document.getElementById('op-units')?.value,
+          source_record_id: document.getElementById('op-src')?.value || null,
+          source_code: document.getElementById('op-src-scan')?.value || null,
+          confirm_heavy: confirmHeavy
+        };
+        if (ADMIN && personSel) body.persona = personSel.value;
+        busy = true;
+        const btn = root.querySelector('[data-register]');
+        if (btn) btn.disabled = true;
+        try {
+          const { res, json } = await post(`/operador/maquina/${c.machine.id}/registrar`, body);
+          if (res.status === 422 && json.heavy) {
+            busy = false;
+            const ok = await window.appConfirm({ title: 'Peso alto', message: json.error, tone: 'warning', confirmText: 'Sí, registrar' });
+            if (ok) return register(c, true);
+            return;
+          }
+          if (!res.ok) { toast(json.error || 'No se pudo registrar.', 'error'); return; }
+          toast(json.message || 'Registrado.', 'success');
+          if (document.getElementById('op-print-on')?.checked && json.record_id) printLabel(json.record_id);
+          await load();
+          document.getElementById('op-gross')?.focus();
+        } finally {
+          busy = false;
+          if (btn) btn.disabled = false;
+        }
+      }
+
+      async function simple(url, body, fallback) {
+        if (busy) return;
+        busy = true;
+        try {
+          const { res, json } = await post(url, body);
+          if (!res.ok) { toast(json.error || fallback, 'error'); return; }
+          toast(json.message || 'Listo.', 'success');
+          await load();
+        } finally {
+          busy = false;
+        }
+      }
+
+      function bind(c) {
+        root.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+          selected = Number(b.dataset.tab);
+          sessionStorage.setItem('opMachine', selected);
+          render();
+        }));
+        root.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => printLabel(b.dataset.print)));
+        if (!c) return;
+        root.querySelector('[data-start]')?.addEventListener('click', () => simple(`/operador/maquina/${c.machine.id}/iniciar`, {}, 'No se pudo iniciar.'));
+        root.querySelector('[data-mount]')?.addEventListener('click', () => simple(`/operador/maquina/${c.machine.id}/montar`, { code: document.getElementById('op-mount').value }, 'No se pudo montar el rollo.'));
+        document.getElementById('op-mount')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); root.querySelector('[data-mount]').click(); } });
+        const gross = document.getElementById('op-gross');
+        if (gross) {
+          ['input', 'change'].forEach((ev) => gross.addEventListener(ev, () => netText(c)));
+          document.getElementById('op-tare-on')?.addEventListener('change', () => netText(c));
+          document.getElementById('op-tare')?.addEventListener('change', () => netText(c));
+          gross.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); register(c); } });
+          root.querySelector('[data-register]').addEventListener('click', () => register(c));
+          document.getElementById('op-print-on')?.addEventListener('change', (e) => localStorage.setItem('opPrint', e.target.checked ? '1' : '0'));
+        }
+      }
+
+      document.querySelector('[data-refresh]')?.addEventListener('click', () => load());
+      personSel?.addEventListener('change', () => load({ keep: false }));
+      // Se actualiza sola cada 30 s, salvo mientras el operador escribe un peso o un código.
+      setInterval(() => {
+        const typing = document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName) && root.contains(document.activeElement) && document.activeElement.value;
+        if (!typing && !busy && !document.hidden) load();
+      }, 30000);
+      load();
+    })();
+  </script>
+  <% } %>
+</body>
+</html>

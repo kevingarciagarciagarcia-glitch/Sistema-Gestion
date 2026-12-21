@@ -19,7 +19,7 @@
   <% } else { %>
     <table>
       <thead>
-        <tr><th>Usuario</th><th>Nombre</th><th>Perfil</th><th>Estado</th><th></th></tr>
+        <tr><th>Usuario</th><th>Nombre</th><th>Perfil</th><th>Empleado</th><th>Estado</th><th></th></tr>
       </thead>
       <tbody>
         <% users.forEach(u => { %>
@@ -27,6 +27,7 @@
             <td><%= u.username %></td>
             <td><%= u.full_name || '—' %></td>
             <td><%= u.profile_name || '—' %></td>
+            <td><%= u.person_name || '—' %></td>
             <td>
               <% if (u.is_active) { %>
                 <span class="badge in">Activo</span>

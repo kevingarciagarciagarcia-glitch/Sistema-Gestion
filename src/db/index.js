@@ -1511,6 +1511,20 @@ async function initSchema() {
     await prepare('UPDATE profiles SET is_fixed = 1 WHERE id = ?').run(adminProfile.id);
   }
 
+  // Modo operador: cada usuario operador se enlaza a su persona (empleado) para ver sus turnos de máquina.
+  await exec(`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS person_id INTEGER UNIQUE REFERENCES people(id) ON DELETE SET NULL;
+  `);
+  // Perfil «Operador» listo para usar: solo entra al Modo operador. Se crea una vez; después se edita como cualquier perfil.
+  const operatorProfile = await prepare("SELECT id FROM profiles WHERE name = 'Operador'").get();
+  if (!operatorProfile) {
+    const info = await prepare('INSERT INTO profiles (name, description) VALUES (?, ?) RETURNING id')
+      .run('Operador', 'Solo entra al Modo operador: ve sus máquinas y la programación de su turno y registra la producción.');
+    for (const action of ['consultar', 'agregar']) {
+      await prepare('INSERT INTO profile_permissions (profile_id, window_key, action) VALUES (?, ?, ?)').run(info.lastInsertRowid, 'modo_operador', action);
+    }
+  }
+
   const { n: userCount } = await prepare('SELECT COUNT(*) AS n FROM users').get();
   if (Number(userCount) === 0) {
     await prepare(`

@@ -4,7 +4,7 @@ Proyecto personal para practicar programación: una aplicación web modular cons
 
 ## Estado
 
-✅ Funcional — módulos implementados: **Inventario**, **Pedidos**, **Producción**, **Logística**, **Personas**, **Contabilidad**, **Mensajería** y **Administración**.
+✅ Funcional — módulos implementados: **Inventario**, **Pedidos**, **Producción**, **Logística**, **Personas**, **Contabilidad**, **Mensajería**, **Administración** y el **Modo operador**.
 
 ## Descripción
 
@@ -86,6 +86,14 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 - **Conf. de Máquinas** (`/produccion/maquinas`): máquinas de la planta (Extrusoras, Selladoras, Impresoras, Troqueles y Sliter) con numeración automática por tipo (`EXT-01`, `SEL-01`, `IMP-01`, `TRO-01`, `SLI-01`). La vista principal muestra una **etiqueta** por máquina con su ilustración, color según el tipo y el apartado 1 «Capacidad y dimensiones»; arriba, cuadros flotantes con la cantidad por tipo que sirven de filtro. **Nueva máquina** abre una ventana emergente para elegir el tipo y llenar sus 6 apartados (solo el apartado 1 es obligatorio); clic en una etiqueta muestra el detalle completo con Editar y Eliminar (según permisos).
 - **Configuración** (`/produccion/configuracion`): prefijo y número inicial de los códigos de Extrusión, Sellado, Impresión, Troquelado, Sliter y Artes (el número inicial solo se aplica si cambia y debe ser mayor que el último usado), y la lista de **tipos de saco** de Sellado.
 - Troquelado y Sliter se agregarán cuando se definan sus datos técnicos.
+
+### Modo operador (`/operador`)
+
+- Pantalla propia para los operadores de planta, sin el menú del sistema. Solo entran el **Administrador** y los usuarios con la ventana **Modo operador** que estén enlazados a su ficha de empleado.
+- Para crear un operador: en **Administración › Usuarios** se elige el perfil **Operador** (se crea solo, con Consultar y Agregar del Modo operador) y su ficha en **Empleado (Modo operador)**. Cada empleado se enlaza a un solo usuario. Un usuario que solo tiene el Modo operador entra directo a esta pantalla al iniciar sesión.
+- El operador ve **solo las máquinas donde es operador o ayudante en el turno en curso** (según Planificar producción › Por turno): la orden en marcha con su avance, la **programación del turno** (órdenes en secuencia con lo programado y lo hecho) y sus **próximos turnos** de la semana.
+- **Registra la producción** de esas máquinas: rollos en extrusión e impresión (eligiendo o escaneando el rollo de extrusión) y bultos en sellado (montando el rollo), con tara, aviso de peso alto, etiqueta y «Iniciar producción» cuando la máquina está en preparación. Usa las mismas reglas que el Registro de producción; la pieza queda a nombre del operador del turno (también cuando registra el ayudante) y en el Log de actividades. Corregir, anular, peso manual y finalizar órdenes siguen en el Registro de producción.
+- El Administrador puede ver la pantalla de cualquier empleado o todas las máquinas a la vez.
 
 ### Módulo: Logística (`/logistica`)
 

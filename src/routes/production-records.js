@@ -9,9 +9,10 @@ import { MACHINE_TYPES, machineCode } from '../production/machineSpecs.js';
 import { STATUS_LABELS } from '../production/dispatch.js';
 import { DispatchError, autoStopMachines, machineHeader, startProduction } from '../production/dispatchStore.js';
 import { dateText, getShifts } from '../production/shiftStore.js';
+import { HeavyWarning, heavyCheck } from '../production/heavyCheck.js';
 import { addDays, isDate, plantToday } from '../production/shiftPlan.js';
 import {
-  AREAS, PIECE_LABELS, PIECE_PLURAL, SOURCE_LABELS, areaByMachineType, areaOf, cleanReason, code128Svg, isHeavy, netWeight,
+  AREAS, PIECE_LABELS, PIECE_PLURAL, SOURCE_LABELS, areaByMachineType, areaOf, cleanReason, code128Svg,
   orderProgress, pieceSlots, progressLabel, round2, toCsv
 } from '../production/records.js';
 import {
@@ -32,7 +33,7 @@ const canSeeDone = requirePermission('produccion_realizada', 'consultar');
 const label = (m) => machineCode(m.type, m.number);
 
 function canSeeLabels(req, res, next) {
-  const ok = ['registrar_produccion', 'produccion_realizada', 'ordenes_produccion'].some((w) => hasPermission(req.user, w, 'consultar'));
+  const ok = ['registrar_produccion', 'produccion_realizada', 'ordenes_produccion', 'modo_operador'].some((w) => hasPermission(req.user, w, 'consultar'));
   if (!ok) return res.status(403).render('403', { windowKey: 'registrar_produccion', action: 'consultar' });
   next();
 }
@@ -198,26 +199,6 @@ function weightInput(req) {
   };
 }
 
-// Aviso «¿Seguro?» si el neto pasa de 2 × kg por parada (se reenvía con confirm_heavy).
-async function heavyCheck(tx, req, productionOrderId) {
-  if (req.body.confirm_heavy) return;
-  const info = (await orderInfos(tx, [productionOrderId]))[productionOrderId];
-  if (!info || info.process === 'sellado') return;
-  const tare = req.body.tare_apply ? await tx.prepare(req.body.tare_id
-    ? 'SELECT kg FROM production_tares WHERE id = ?' : `SELECT kg FROM production_tares WHERE area = ? AND active ORDER BY is_default DESC, id LIMIT 1`)
-    .get(req.body.tare_id ? Number(req.body.tare_id) : info.process) : null;
-  const w = netWeight({ gross: req.body.gross, applyTare: Boolean(tare), tareKg: tare?.kg });
-  if (!w.error && isHeavy(w.net, info.kgPerStop)) throw new HeavyWarning(w.net, info.kgPerStop);
-}
-
-class HeavyWarning extends DispatchError {
-  constructor(net, perStop) {
-    super(`El peso neto (${net} kg) es más del doble de los kg por parada (${perStop} kg). ¿Es correcto?`);
-    this.net = net;
-    this.perStop = perStop;
-  }
-}
-
 function finishMessage(code, mlabel, result, enteredCode) {
   return result.finished ? ` ✔ Meta cumplida: ${code} finalizada en ${mlabel}.${enteredCode ? ` Entró ${enteredCode}.` : ' La máquina quedó libre.'}` : '';
 }
@@ -233,7 +214,7 @@ router.post('/maquina/:id/registrar', canAdd, action(async (tx, req) => {
   const machineId = Number(req.params.id) || 0;
   const input = weightInput(req);
   const active = await tx.prepare('SELECT production_order_id FROM machine_assignments WHERE machine_id = ? AND queue_position = 0').get(machineId);
-  if (active) await heavyCheck(tx, req, active.production_order_id);
+  if (active) await heavyCheck(tx, req.body, active.production_order_id);
   const r = await registerPiece(tx, machineId, input, req.user.id);
   const m = label(r.machine);
   const piece = `${PIECE_LABELS[r.record.piece_type]} ${r.record.sequence}`;
@@ -279,7 +260,7 @@ router.post('/orden/:id/adicional', canAdditional, action(async (tx, req) => {
   const { reason, error } = cleanReason(req.body.reason, 'el motivo del rollo adicional');
   if (error) throw new DispatchError(error);
   const input = weightInput(req);
-  await heavyCheck(tx, req, Number(req.params.id) || 0);
+  await heavyCheck(tx, req.body, Number(req.params.id) || 0);
   const r = await registerAdditional(tx, Number(req.params.id) || 0, input, reason, req.user.id);
   const piece = `${PIECE_LABELS[r.record.piece_type]} ${r.record.sequence}`;
   return {

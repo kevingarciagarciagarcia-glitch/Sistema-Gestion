@@ -1,0 +1,44 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  allocationPct, canEnterOperatorMode, isOperatorOnly, personWorksOnMachine, roleInSlot, slotsOfPerson
+} from '../src/operatorMode.js';
+
+const admin = { id: 1, profile: { is_fixed: 1 }, permissions: null, person_id: null };
+const operator = (perms, extra = {}) => ({ id: 2, profile: { is_fixed: 0 }, permissions: new Set(perms), person_id: 7, ...extra });
+
+test('canEnterOperatorMode: administrador siempre; operador con permiso y empleado enlazado', () => {
+  assert.equal(canEnterOperatorMode(admin), true);
+  assert.equal(canEnterOperatorMode(operator(['modo_operador:consultar'])), true);
+  assert.equal(canEnterOperatorMode(operator(['modo_operador:consultar'], { person_id: null })), false);
+  assert.equal(canEnterOperatorMode(operator(['registrar_produccion:consultar'])), false);
+  assert.equal(canEnterOperatorMode(null), false);
+});
+
+test('isOperatorOnly: solo el Modo operador lleva directo a su pantalla', () => {
+  assert.equal(isOperatorOnly(operator(['modo_operador:consultar', 'modo_operador:agregar'])), true);
+  assert.equal(isOperatorOnly(operator(['modo_operador:consultar', 'ordenes:consultar'])), false);
+  assert.equal(isOperatorOnly(operator(['ordenes:consultar'])), false);
+  assert.equal(isOperatorOnly(admin), false);
+});
+
+test('slotsOfPerson y personWorksOnMachine: operador o ayudante del turno', () => {
+  const slots = [
+    { id: 1, machine_id: 10, operator_id: 7, helper_id: null },
+    { id: 2, machine_id: 11, operator_id: 8, helper_id: 7 },
+    { id: 3, machine_id: 12, operator_id: 8, helper_id: null }
+  ];
+  assert.deepEqual(slotsOfPerson(slots, 7).map((s) => s.id), [1, 2]);
+  assert.deepEqual(slotsOfPerson(slots, null), []);
+  assert.equal(personWorksOnMachine(slots, 7, 11), true);
+  assert.equal(personWorksOnMachine(slots, 7, 12), false);
+  assert.equal(roleInSlot(slots[0], 7), 'operador');
+  assert.equal(roleInSlot(slots[1], 7), 'ayudante');
+  assert.equal(roleInSlot(slots[2], 7), null);
+});
+
+test('allocationPct: avance de lo programado', () => {
+  assert.equal(allocationPct(200, 50), 25);
+  assert.equal(allocationPct(0, 50), 0);
+  assert.equal(allocationPct(100, 130), 130);
+});

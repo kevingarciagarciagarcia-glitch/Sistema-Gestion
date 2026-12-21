@@ -75,6 +75,17 @@ export const MODULES = [
     ]
   },
   {
+    key: 'operador',
+    label: 'Modo operador',
+    icon: '👷',
+    description: 'Pantalla del operador: sus máquinas, la programación de su turno y el registro de la producción.',
+    homeUrl: '/operador',
+    windows: [
+      // Consultar: ver sus máquinas y la programación · Agregar: registrar rollos y bultos, montar rollos e iniciar producción.
+      { key: 'modo_operador', label: 'Modo operador', url: '/operador', actions: ['consultar', 'agregar'] }
+    ]
+  },
+  {
     key: 'logistica',
     label: 'Logística',
     icon: '🚚',

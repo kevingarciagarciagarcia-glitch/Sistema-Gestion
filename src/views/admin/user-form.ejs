@@ -30,6 +30,16 @@
           <% }) %>
         </select>
       </div>
+      <div class="field">
+        <label for="person_id">Empleado (Modo operador)</label>
+        <select id="person_id" name="person_id">
+          <option value="">Sin enlazar</option>
+          <% employees.forEach(e => { %>
+            <option value="<%= e.id %>" <%= user?.person_id === e.id ? 'selected' : '' %> <%= e.linked_username ? 'disabled' : '' %>><%= e.name %><%= e.linked_username ? ` (ya es de ${e.linked_username})` : '' %></option>
+          <% }) %>
+        </select>
+        <small class="muted">Para un operador: elige su ficha de empleado y el perfil «Operador». Verá solo las máquinas donde es operador o ayudante en su turno.</small>
+      </div>
     </div>
 
     <div class="field" style="margin-bottom: 1rem;">
