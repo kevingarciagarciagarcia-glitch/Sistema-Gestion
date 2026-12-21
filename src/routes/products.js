@@ -8,6 +8,8 @@ import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { getColorHexMap } from '../colorPalette.js';
 import { imageIdOrNull } from '../orderImages.js';
+import { documentTheme } from '../pdfTheme.js';
+import { compositionChoices, getProductComposition, parseComposition, saveProductComposition } from '../productComposition.js';
 import { PRODUCT_TYPES, createLabel, getLabels, labelExists, parseLabelChoice, parseProductType } from '../productLabels.js';
 
 const router = Router();
@@ -256,6 +258,19 @@ async function parseTerminadoData(body) {
   return { data: { product_type: productType, label_id: labelId } };
 }
 
+// Colores del logo de la empresa para el formulario.
+async function brandTheme() {
+  return documentTheme((await db.prepare('SELECT * FROM company_settings WHERE id = 1').get()) || {});
+}
+
+// Tipo de resina y tipo de uso: obligatorios en Producto Terminado (en otras categorías se vacían).
+async function parseCompositionData(body, productId = null) {
+  const windowKey = await getWindowKeyForCategory(body.category_id);
+  if (windowKey !== 'terminado') return { composition: { resinType: null, useTypes: [] } };
+  const parsed = parseComposition(body, await compositionChoices(db, await getProductComposition(db, productId)), { required: true });
+  return parsed.error ? { error: parsed.error } : { composition: parsed };
+}
+
 function requireProductPermission(action) {
   return asyncHandler(async (req, res, next) => {
     let categoryId = req.body?.category_id || req.query?.category_id;
@@ -445,7 +460,10 @@ router.get('/new', requireProductPermission('agregar'), asyncHandler(async (req,
     savedNotice: modal ? null : await getSavedNotice(req.query),
     colorHexByName: await getColorHexMap(),
     labels: await getLabels(db),
-    productTypes: PRODUCT_TYPES
+    productTypes: PRODUCT_TYPES,
+    compositionOptions: await compositionChoices(db),
+    theme: await brandTheme(),
+    composition: { resinType: null, useTypes: [] }
   });
 }));
 
@@ -467,6 +485,10 @@ router.post('/', requireProductPermission('agregar'), asyncHandler(async (req, r
   const terminado = await parseTerminadoData(req.body);
   if (terminado.error) {
     return res.redirect(`/inventario/productos/new?error=${encodeURIComponent(terminado.error)}${categoryParam}${modalParam}`);
+  }
+  const composition = await parseCompositionData(req.body);
+  if (composition.error) {
+    return res.redirect(`/inventario/productos/new?error=${encodeURIComponent(composition.error)}${categoryParam}${modalParam}`);
   }
 
   let productId;
@@ -518,6 +540,7 @@ router.post('/', requireProductPermission('agregar'), asyncHandler(async (req, r
 
   await saveProductConversions(productId, req.body);
   await saveProductPrintingColors(productId, extras.printingColorNames);
+  await saveProductComposition(db, productId, composition.composition);
 
   await logActivity(req, `Creó el producto "${sku.trim()} — ${name.trim()}"`);
 
@@ -633,6 +656,7 @@ router.post('/export', requireProductPermission('consultar'), asyncHandler(async
 router.get('/:id/edit', requireProductPermission('modificar'), asyncHandler(async (req, res) => {
   const product = await getProductOr404(req.params.id);
   if (!product) return res.redirect('/inventario/productos');
+  const composition = await getProductComposition(db, product.id);
 
   res.render('products/form', {
     ivaRates: selectableRates(),
@@ -649,7 +673,10 @@ router.get('/:id/edit', requireProductPermission('modificar'), asyncHandler(asyn
     savedNotice: await getSavedNotice(req.query),
     colorHexByName: await getColorHexMap(),
     labels: await getLabels(db),
-    productTypes: PRODUCT_TYPES
+    productTypes: PRODUCT_TYPES,
+    compositionOptions: await compositionChoices(db, composition),
+    theme: await brandTheme(),
+    composition
   });
 }));
 
@@ -667,6 +694,10 @@ router.post('/:id', requireProductPermission('modificar'), asyncHandler(async (r
   const terminado = await parseTerminadoData(req.body);
   if (terminado.error) {
     return res.redirect(`/inventario/productos/${req.params.id}/edit?error=${encodeURIComponent(terminado.error)}`);
+  }
+  const composition = await parseCompositionData(req.body, req.params.id);
+  if (composition.error) {
+    return res.redirect(`/inventario/productos/${req.params.id}/edit?error=${encodeURIComponent(composition.error)}`);
   }
 
   try {
@@ -715,6 +746,7 @@ router.post('/:id', requireProductPermission('modificar'), asyncHandler(async (r
 
   await saveProductConversions(req.params.id, req.body);
   await saveProductPrintingColors(req.params.id, extras.printingColorNames);
+  await saveProductComposition(db, req.params.id, composition.composition);
 
   await logActivity(req, `Editó el producto "${sku.trim()} — ${name.trim()}"`);
   // Se queda en la misma ventana de edición y muestra el cuadro de guardado exitoso.

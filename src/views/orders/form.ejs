@@ -398,6 +398,15 @@
           <input type="text" id="cm_code" readonly placeholder="Selecciona una categoría" maxlength="30" autocomplete="off" spellcheck="false" style="background: var(--bg); cursor: not-allowed;">
           <span id="cm_code_hint" class="cm-code-hint" hidden>✨ Primer producto de esta categoría: escribe el <strong>código inicial</strong> terminado en número (por ejemplo, <strong>BOL-001</strong>). Los siguientes seguirán la secuencia.</span>
         </div>
+        <div class="field" id="cm_unit_field">
+          <label for="cm_unit">Unidad de medida <span style="color:#b91c1c">*</span></label>
+          <select data-catalog="unidades" id="cm_unit">
+            <option value="">Selecciona...</option>
+            <% units.forEach(u => { %>
+              <option value="<%= u.id %>"><%= u.name %></option>
+            <% }) %>
+          </select>
+        </div>
         <div class="field">
           <label for="cm_product_type">Tipo de producto <span style="color:#b91c1c">*</span></label>
           <select id="cm_product_type">
@@ -407,14 +416,19 @@
             <% }) %>
           </select>
         </div>
-        <div class="field" id="cm_unit_field">
-          <label for="cm_unit">Unidad de medida <span style="color:#b91c1c">*</span></label>
-          <select data-catalog="unidades" id="cm_unit">
+        <% const cmComposition = locals.compositionOptions || { resina: [], uso: [] }; %>
+        <div class="field">
+          <label for="cm_resin">Tipo de resina <span style="color:#b91c1c">*</span></label>
+          <select id="cm_resin">
             <option value="">Selecciona...</option>
-            <% units.forEach(u => { %>
-              <option value="<%= u.id %>"><%= u.name %></option>
+            <% cmComposition.resina.forEach((name) => { %>
+              <option value="<%= name %>"><%= name %></option>
             <% }) %>
           </select>
+        </div>
+        <div class="field cm-use-field">
+          <label for="cm_use_type">Tipo de uso <span style="color:#b91c1c">*</span> <small class="muted">(uno = 100 %)</small></label>
+          <%- include('../partials/use-type-picker', { id: 'cm_use_type', options: cmComposition.uso, selected: [], named: false, required: true }) %>
         </div>
         <div class="field">
           <label for="cm_width">Ancho (A)</label>
@@ -582,9 +596,13 @@
   .field-error { border: 1px solid var(--danger) !important; background: #fef2f2 !important; border-radius: 6px; }
   td.field-error { padding: 0.4rem; }
   .field-error-message { color: var(--danger); font-size: 0.75rem; margin-top: 0.25rem; }
+  .cm-use-field { grid-column: span 2; }
+  @media (max-width: 560px) { .cm-use-field { grid-column: 1 / -1; } }
   .suggestion-close-note { padding: 0.4rem 0.75rem; background: #fffbeb; color: #92400e; font-style: italic; }
 </style>
 
+<script src="/js/multi-select.js"></script>
+<script src="/js/use-type-picker.js"></script>
 <script type="module" src="/js/smart-search.js"></script>
 <script>
   const CLIENTS = <%- JSON.stringify(clients) %>;
@@ -1136,6 +1154,13 @@
   const cmPrintingColorSlots = document.getElementById('cm_printing_color_slots');
   const cmProductType = document.getElementById('cm_product_type');
   const cmLabelPicker = document.querySelector('#cm_label_picker_box [data-label-picker]');
+  const cmResin = document.getElementById('cm_resin');
+  const cmUsePicker = document.getElementById('cm_use_type').closest('[data-use-picker]');
+  // Tipo de resina: si el producto tiene una que ya no está en la lista, se agrega para no perderla.
+  function setCmResin(value) {
+    if (value && ![...cmResin.options].some((o) => o.value.toLowerCase() === String(value).toLowerCase())) cmResin.add(new Option(value, value));
+    cmResin.value = value ? [...cmResin.options].find((o) => o.value.toLowerCase() === String(value).toLowerCase()).value : '';
+  }
   const saveCustomBtn = document.getElementById('save-custom-modal');
   const cmImageField = document.getElementById('cm_printing_image_field');
   const cmImageInput = document.getElementById('cm_printing_image');
@@ -1388,6 +1413,8 @@
     cmCategory.value = f.category_id ? String(f.category_id) : '';
     cmCode.value = item.sku;
     cmProductType.value = f.product_type || '';
+    setCmResin(f.resin_type);
+    window.UseTypePicker.set(cmUsePicker, f.use_types || []);
     cmUnit.value = f.unit_id ? String(f.unit_id) : '';
     cmUnit.dataset.touched = '1';
     if (window.setLabelPicker) window.setLabelPicker(cmLabelPicker, f.label_id || null);
@@ -1415,6 +1442,8 @@
     cmCode.value = '';
     setCmCodeEditable(false, 'Selecciona una categoría');
     cmProductType.value = '';
+    setCmResin(null);
+    window.UseTypePicker.set(cmUsePicker, []);
     cmUnit.value = '';
     delete cmUnit.dataset.touched;
     if (window.setLabelPicker) window.setLabelPicker(cmLabelPicker, null);
@@ -1433,6 +1462,8 @@
     cmCategory.value = '';
     cmCode.value = row.querySelector('.product-code-input').value || '';
     cmProductType.value = row.querySelector('.type-input').value || '';
+    setCmResin(null);
+    window.UseTypePicker.set(cmUsePicker, []);
     cmUnit.value = '';
     delete cmUnit.dataset.touched;
     if (window.setLabelPicker) window.setLabelPicker(cmLabelPicker, Number(row.querySelector('.label-id-input').value) || null);
@@ -1561,8 +1592,11 @@
       cmCode.value = code;
     } else if (!editingProduct && !cmCode.value) { alert('No se pudo calcular el código de esta categoría. Vuelve a elegir la categoría.'); cmCategory.focus(); return; }
     if (!cmProductType.value) { alert('Selecciona el tipo de producto (Funda, Rollo o Lámina)'); cmProductType.focus(); return; }
+    if (!cmResin.value) { alert('Selecciona el tipo de resina'); cmResin.focus(); return; }
     if (!cmUnit.value) { alert('Selecciona la unidad de medida'); cmUnit.focus(); return; }
     if (fields.has_fuelle && !fields.fuelle_type) { alert('Selecciona el tipo de fuelle'); cmFuelleType.focus(); return; }
+    const useTypes = window.UseTypePicker.read(cmUsePicker);
+    if (useTypes.error) { alert(useTypes.error); (useTypes.input || cmUsePicker.querySelector('.ms-toggle'))?.focus(); return; }
     const label = window.readLabelPicker(cmLabelPicker);
     if (!label) { alert('Elige la etiqueta o crea una nueva'); cmLabelPicker.querySelector('[data-lp-select]').focus(); return; }
 
@@ -1571,6 +1605,8 @@
     add('name', name); add('category_id', cmCategory.value); add('unit_id', cmUnit.value); add('product_type', cmProductType.value);
     if (!editingProduct && cmCodeIsFirst) add('product_code', cmCode.value);
     add('has_label', label.hasLabel ? '1' : ''); add('label_id', label.labelId || '');
+    add('resin_type', cmResin.value);
+    useTypes.useTypes.forEach((u) => { add('use_type', u.name); add('use_pct', u.percent); });
     ['color', 'width', 'length', 'thickness', 'has_fuelle', 'fuelle_type', 'fuelle_measure_1', 'fuelle_measure_2', 'has_printing',
      'printing_type', 'printing_side', 'printing_colors', 'printing_colors_text', 'printing_reference', 'printing_image_id']
       .forEach((k) => add(k, fields[k]));

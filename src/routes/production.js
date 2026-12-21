@@ -39,6 +39,7 @@ import {
   MAX_OPTION_NAME_LENGTH, RecipeStockError, attachRawMaterials, cleanOptionName, extrusionChoices,
   getAdditives, getMaterials, kgVsOrder, materialKeyFromName, materialLabels, parseAdditives, rawMaterialOptions
 } from '../production/extrusionOptions.js';
+import { ATTRIBUTE_KINDS, getAttributeOptions } from '../productComposition.js';
 import { ART_MACHINES, ART_SIDES, MAX_ART_COLORS, MAX_DESIGN_BYTES, parseArtForm } from '../production/artFields.js';
 
 const router = Router();
@@ -1224,6 +1225,8 @@ router.get('/configuracion', requirePermission('config_produccion', 'consultar')
     sackTypes,
     additives: await getAdditives(db),
     materials: await getMaterials(db),
+    resinOptions: await getAttributeOptions(db, 'resina'),
+    useOptions: await getAttributeOptions(db, 'uso'),
     maxOptionNameLength: MAX_OPTION_NAME_LENGTH,
     shifts: shifts.map((s) => ({ ...s, crosses: crossesMidnight(s) })),
     shiftWarnings: shiftOverlaps(shifts),
@@ -1371,6 +1374,36 @@ router.post('/configuracion/materiales/:id/delete', requirePermission('config_pr
   await db.prepare('UPDATE production_materials SET active = false WHERE id = ?').run(material.id);
   await logActivity(req, `Quitó el material de receta «${material.name}»`);
   res.redirect(`/produccion/configuracion?ok=${encodeURIComponent(`Material «${material.name}» quitado. Las recetas que ya lo usan lo conservan.`)}#materiales`);
+}));
+
+// Composición del producto terminado: opciones de «Tipo de resina» y «Tipo de uso».
+// Quitar una solo la oculta: los productos que ya la usan la conservan.
+router.post('/configuracion/composicion', requirePermission('config_produccion', 'modificar'), asyncHandler(async (req, res) => {
+  const back = '/produccion/configuracion';
+  const kind = ATTRIBUTE_KINDS[req.body.kind] ? req.body.kind : null;
+  if (!kind) return errorRedirect(res, back, 'Opción no válida.');
+  const { label, singular } = ATTRIBUTE_KINDS[kind];
+  const name = cleanOptionName(req.body.name);
+  if (!name) return errorRedirect(res, back, `Escribe el ${singular} (hasta ${MAX_OPTION_NAME_LENGTH} caracteres).`);
+  const existing = await db.prepare('SELECT * FROM product_attribute_options WHERE kind = ? AND lower(name) = lower(?)').get(kind, name);
+  if (existing?.active) return errorRedirect(res, back, `«${name}» ya está en ${label}.`);
+  const nextPosition = '(SELECT COALESCE(MAX(position), 0) + 1 FROM product_attribute_options WHERE kind = ?)';
+  if (existing) {
+    await db.prepare(`UPDATE product_attribute_options SET active = true, name = ?, position = ${nextPosition} WHERE id = ?`).run(name, kind, existing.id);
+  } else {
+    await db.prepare(`INSERT INTO product_attribute_options (kind, name, position) VALUES (?, ?, ${nextPosition})`).run(kind, name, kind);
+  }
+  await logActivity(req, `Agregó «${name}» a ${label}`);
+  res.redirect(`/produccion/configuracion?ok=${encodeURIComponent(`«${name}» agregado a ${label}.`)}#composicion-producto`);
+}));
+
+router.post('/configuracion/composicion/:id/delete', requirePermission('config_produccion', 'modificar'), asyncHandler(async (req, res) => {
+  const option = await db.prepare('SELECT * FROM product_attribute_options WHERE id = ? AND active').get(req.params.id);
+  if (!option) return res.redirect('/produccion/configuracion#composicion-producto');
+  const { label } = ATTRIBUTE_KINDS[option.kind];
+  await db.prepare('UPDATE product_attribute_options SET active = false WHERE id = ?').run(option.id);
+  await logActivity(req, `Quitó «${option.name}» de ${label}`);
+  res.redirect(`/produccion/configuracion?ok=${encodeURIComponent(`«${option.name}» quitado de ${label}. Los productos que ya lo usan lo conservan.`)}#composicion-producto`);
 }));
 
 // Materia prima con stock disponible para la receta (se vuelve a pedir al abrir el desplegable).

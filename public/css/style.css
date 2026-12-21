@@ -1201,3 +1201,90 @@ input.is-locked { background: var(--bg); color: var(--muted); cursor: not-allowe
 .tk-switch input:checked + span { background: #0891b2; }
 .tk-switch input:checked + span::after { transform: translateX(18px); }
 .tk-switch input:focus-visible + span { outline: 2px solid #0891b2; outline-offset: 2px; }
+
+/* Tipo de uso del producto terminado (formulario de producto y producto personalizado de la proforma/orden) */
+.ut-rows { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
+.ut-rows[hidden] { display: none; }
+.ut-row { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.3rem 0.2rem 0.6rem; border: 1px solid var(--pc-line, var(--border)); border-radius: 999px; background: var(--pc-soft, #f8fafc); }
+.ut-name { font-weight: 600; font-size: 0.82rem; white-space: nowrap; color: var(--text); }
+.ut-row input[type="number"] { width: 78px; padding: 0.2rem 0.45rem; font-size: 0.85rem; min-height: 0; border-radius: 999px; margin: 0; }
+.ut-unit { font-size: 0.8rem; color: var(--muted); padding-right: 0.3rem; }
+.ut-fixed { display: none; font-size: 0.78rem; font-weight: 700; color: #fff; background: var(--pc-primary, var(--primary)); border-radius: 999px; padding: 0.1rem 0.5rem; }
+.ut-single .ut-row input[type="number"], .ut-single .ut-unit { display: none; }
+.ut-single .ut-fixed { display: inline-block; }
+.ut-total { margin-top: 0.3rem; font-size: 0.8rem; font-weight: 600; }
+.ut-total[hidden] { display: none; }
+.ut-total.ok { color: var(--success); }
+.ut-total.bad { color: var(--danger); }
+
+/* Formulario de producto: tarjetas compactas con los colores del logo (--pc-primary / --pc-accent). */
+.pc-title { margin-bottom: 0.75rem; }
+.pc-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; }
+.pc-card {
+  --pc-c: var(--pc-primary);
+  position: relative; border: 1px solid var(--pc-line); border-radius: 12px; background: var(--card, #fff);
+  padding: 0.65rem 0.9rem 0.75rem 1.05rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); min-width: 0;
+}
+.pc-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; border-radius: 12px 0 0 12px; background: var(--pc-c); }
+.pc-card.pc-alt { --pc-c: var(--pc-accent); }
+.pc-wide { grid-column: 1 / -1; }
+.pc-head {
+  display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.55rem; font-size: 0.8rem; font-weight: 700;
+  letter-spacing: 0.04em; text-transform: uppercase; color: var(--pc-c);
+}
+.pc-head small { margin-left: auto; font-size: 0.72rem; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.pc-badge {
+  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 8px; flex: 0 0 auto;
+  background: color-mix(in srgb, var(--pc-c) 14%, #fff); color: var(--pc-c);
+}
+.pc-badge svg { width: 15px; height: 15px; }
+.pc-grid { display: grid; gap: 0.5rem 0.7rem; }
+.pc-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pc-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pc-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pc-cols-terminado { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); align-items: start; }
+.pc-span { grid-column: 1 / -1; }
+.pc-span-2 { grid-column: span 2; }
+.pc-span-3 { grid-column: span 3; }
+.pc-span-4 { grid-column: span 4; }
+.pc-form .pc-grid .field { margin: 0; min-width: 0; }
+.pc-form .pc-grid label { display: block; margin-bottom: 0.2rem; font-size: 0.72rem; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+.pc-form .pc-grid :is(input:not([type="checkbox"]):not([type="radio"]), select) { padding: 0.38rem 0.55rem; font-size: 0.9rem; min-height: 2.1rem; border-radius: 8px; }
+.pc-form :is(input, select):focus { outline: none; border-color: var(--pc-c, var(--pc-primary)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pc-c, var(--pc-primary)) 20%, transparent); }
+.pc-form .pc-readonly { background: var(--pc-soft); color: var(--text); font-weight: 600; cursor: not-allowed; }
+.pc-form .ms-toggle { min-height: 2.1rem; border-radius: 8px; padding-top: 0.2rem; padding-bottom: 0.2rem; }
+.pc-form .ms-chip { background: color-mix(in srgb, var(--pc-c) 14%, #fff); color: var(--pc-c); }
+.pc-req { color: #b91c1c; }
+.pc-note { font-size: 0.72rem; font-weight: 500; color: var(--muted); }
+.pc-head .pc-switch { margin-left: auto; display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text); cursor: pointer; }
+.pc-switch input { width: auto; margin: 0; accent-color: var(--pc-c); }
+.pc-empty { margin: 0; font-size: 0.82rem; color: var(--muted); }
+.pc-empty[hidden] { display: none; }
+.pc-label { margin-top: 0.55rem; }
+.pc-label .label-picker { margin-bottom: 0; }
+.pc-colors { gap: 0.35rem; }
+.pc-colors .color-swatch-option { padding: 0.25rem 0.55rem; font-size: 0.82rem; }
+.pc-conversions .conversion-row { grid-template-columns: 1.6rem 90px minmax(80px, auto) auto 110px minmax(150px, 240px); justify-content: start; gap: 0.6rem; margin-bottom: 0.4rem; }
+.pc-conversions .conversion-index {
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--pc-soft); color: var(--pc-primary); font-size: 0.75rem;
+}
+.pc-conversions :is(input, select) { padding: 0.35rem 0.5rem; font-size: 0.88rem; border-radius: 8px; margin: 0; }
+.pc-actions { display: flex; gap: 0.5rem; margin-top: 0.9rem; }
+.pc-form .btn:not(.secondary):not(.danger) { background: var(--pc-primary); border-color: var(--pc-primary); }
+.pc-form .btn:not(.secondary):not(.danger):hover { filter: brightness(0.92); }
+@media (max-width: 960px) {
+  .pc-cards { grid-template-columns: 1fr; }
+  .pc-cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pc-cols-terminado { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pc-cols-terminado > :last-child, .pc-span-3, .pc-span-4 { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .pc-cols-2, .pc-cols-3, .pc-cols-4, .pc-cols-terminado { grid-template-columns: 1fr; }
+  .pc-span-2 { grid-column: 1 / -1; }
+  .pc-conversions .conversion-row { grid-template-columns: 1.6rem 1fr; }
+}
+
+/* Producción › Configuración: composición del producto terminado (resina y tipo de uso) */
+.composition-config { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; max-width: 980px; }
+@media (max-width: 760px) { .composition-config { grid-template-columns: 1fr; } }

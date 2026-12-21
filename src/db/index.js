@@ -641,6 +641,36 @@ async function initSchema() {
     `);
   }
 
+  // Composición del producto terminado: opciones de «Tipo de resina» (una por producto) y
+  // «Tipo de uso» (varias, con porcentaje). Se configuran en Producción › Configuración. En el
+  // producto se guarda el nombre: quitar una opción no cambia los productos que ya la usan.
+  await exec(`
+    CREATE TABLE IF NOT EXISTS product_attribute_options (
+      id SERIAL PRIMARY KEY,
+      kind TEXT NOT NULL CHECK (kind IN ('resina', 'uso')),
+      name TEXT NOT NULL,
+      position INTEGER NOT NULL DEFAULT 0,
+      active BOOLEAN NOT NULL DEFAULT true
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS product_attribute_options_name_idx ON product_attribute_options (kind, lower(name));
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS resin_type TEXT;
+    CREATE TABLE IF NOT EXISTS product_use_types (
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      percent NUMERIC(5,2) NOT NULL CHECK (percent > 0 AND percent <= 100),
+      PRIMARY KEY (product_id, position)
+    );
+  `);
+  const { n: attributeOptionCount } = await prepare('SELECT COUNT(*) AS n FROM product_attribute_options').get();
+  if (Number(attributeOptionCount) === 0) {
+    await exec(`
+      INSERT INTO product_attribute_options (kind, name, position) VALUES
+        ('resina', 'Alta Densidad', 1), ('resina', 'Baja Densidad', 2),
+        ('uso', 'Material Virgen', 1), ('uso', 'Material Reciclado', 2)
+    `);
+  }
+
   // Personas: tipo Extranjero, ciudad, datos comerciales y detalles de entrega del cliente.
   await exec(`
     ALTER TABLE people DROP CONSTRAINT IF EXISTS people_type_check;

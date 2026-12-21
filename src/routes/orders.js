@@ -17,6 +17,7 @@ import { MAX_IMAGE_BYTES, imageIdOrNull, parseImageUpload } from '../orderImages
 import { validateFirstCode } from '../productCodes.js';
 import { PRODUCT_TYPES, PRODUCT_TYPE_LABELS, createLabel, getLabels, labelExists, parseCustomProduct } from '../productLabels.js';
 import { getTransports } from '../transportsList.js';
+import { USE_TYPES_AGG_SQL, compositionChoices, getProductComposition, parseComposition, saveProductComposition, useTypesFromAgg } from '../productComposition.js';
 import { firstPhone } from '../personFields.js';
 import { statusInfo } from '../einvoice/catalogs.js';
 import { InvoiceError, inTransaction, invoiceLock, orderBilling } from '../einvoice/invoiceStore.js';
@@ -114,7 +115,8 @@ function nextCodeForExistingSkus(skus) {
 }
 
 const INVENTORY_PRODUCT_SELECT = `
-    SELECT p.*, ppc.printing_colors_text, img.filename AS printing_image_name, lbl.name AS label_name, un.name AS unit_name
+    SELECT p.*, ppc.printing_colors_text, img.filename AS printing_image_name, lbl.name AS label_name, un.name AS unit_name,
+      ${USE_TYPES_AGG_SQL} AS use_types_agg
     FROM products p
     LEFT JOIN units un ON un.id = p.unit_id
     LEFT JOIN sales_item_images img ON img.id = p.printing_image_id
@@ -142,7 +144,8 @@ function inventoryItemFromProduct(p, colorHexByName) {
     has_fuelle: p.has_fuelle, fuelle_type: p.fuelle_type, fuelle_measure_1: p.fuelle_measure_1, fuelle_measure_2: p.fuelle_measure_2,
     has_printing: p.has_printing, printing_type: p.printing_type, printing_side: p.printing_side,
     printing_colors: p.printing_colors, printing_colors_text: p.printing_colors_text, printing_reference: p.printing_reference,
-    printing_image_id: p.printing_image_id, printing_image_name: p.printing_image_name
+    printing_image_id: p.printing_image_id, printing_image_name: p.printing_image_name,
+    resin_type: p.resin_type || null, use_types: useTypesFromAgg(p.use_types_agg)
   };
   const medida = (p.width != null || p.length != null) ? `${p.width ?? ''}x${p.length ?? ''}` : '';
   return {
@@ -177,7 +180,7 @@ export async function getInventoryItemsFormData() {
 
   const units = await db.prepare('SELECT * FROM units ORDER BY name').all();
 
-  return { items, colors, categories, nextCodeByCategory, units, labels: await getLabels(db), productTypes: PRODUCT_TYPES };
+  return { items, colors, categories, nextCodeByCategory, units, labels: await getLabels(db), productTypes: PRODUCT_TYPES, compositionOptions: await compositionChoices(db) };
 }
 
 function getSellers() {
@@ -447,10 +450,10 @@ router.get('/', requirePermission('ordenes', 'consultar'), asyncHandler(async (r
 }));
 
 router.get('/new', requirePermission('ordenes', 'agregar'), asyncHandler(async (req, res) => {
-  const { items: inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes } = await getInventoryItemsFormData();
+  const { items: inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, compositionOptions } = await getInventoryItemsFormData();
   res.render('orders/form', {
     order: null, ...(await formOptions()),
-    inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, colorHexByName: await getColorHexMap()
+    inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, compositionOptions, colorHexByName: await getColorHexMap()
   });
 }));
 
@@ -550,6 +553,8 @@ router.post('/productos', asyncHandler(async (req, res) => {
   if (!canEditOrders(req)) return res.status(403).json({ error: 'No tienes permiso para crear productos desde la orden de pedido' });
   const { product: p, error } = parseCustomProduct(req.body);
   if (error) return res.status(400).json({ error });
+  const composition = parseComposition(req.body, await compositionChoices(db), { required: true });
+  if (composition.error) return res.status(400).json({ error: composition.error });
 
   const category = await terminadoCategory(p.category_id);
   if (!category) return res.status(400).json({ error: 'La categoría elegida no es de Producto Terminado' });
@@ -597,6 +602,7 @@ router.post('/productos', asyncHandler(async (req, res) => {
     for (let i = 0; i < p.printingColorNames.length; i++) {
       await tx.prepare('INSERT INTO product_printing_colors (product_id, position, color_name) VALUES (?, ?, ?)').run(id, i + 1, p.printingColorNames[i]);
     }
+    await saveProductComposition(tx, id, composition);
     await tx.commit();
   } catch (err) {
     await tx.rollback();
@@ -618,6 +624,8 @@ router.post('/productos/:id(\\d+)', asyncHandler(async (req, res) => {
   if (!current.created_from_order) return res.status(400).json({ error: 'Este producto no se creó desde una orden de pedido; modifícalo en Inventario' });
   const { product: p, error } = parseCustomProduct({ ...req.body, category_id: current.category_id });
   if (error) return res.status(400).json({ error });
+  const composition = parseComposition(req.body, await compositionChoices(db, await getProductComposition(db, current.id)), { required: true });
+  if (composition.error) return res.status(400).json({ error: composition.error });
   if (!(await db.prepare('SELECT 1 FROM units WHERE id = ?').get(p.unit_id))) return res.status(400).json({ error: 'La unidad de medida elegida ya no existe' });
   if (p.label_id && !(await labelExists(db, p.label_id))) return res.status(400).json({ error: 'La etiqueta elegida ya no existe' });
   if (p.printing_image_id && !(await db.prepare('SELECT 1 FROM sales_item_images WHERE id = ?').get(p.printing_image_id))) p.printing_image_id = null;
@@ -639,6 +647,7 @@ router.post('/productos/:id(\\d+)', asyncHandler(async (req, res) => {
     for (let i = 0; i < p.printingColorNames.length; i++) {
       await tx.prepare('INSERT INTO product_printing_colors (product_id, position, color_name) VALUES (?, ?, ?)').run(current.id, i + 1, p.printingColorNames[i]);
     }
+    await saveProductComposition(tx, current.id, composition);
     await tx.commit();
   } catch (err) {
     await tx.rollback();
@@ -690,13 +699,13 @@ router.get('/:id/edit', requirePermission('ordenes', 'modificar'), asyncHandler(
   const lock = await invoiceLock({ orderId: order.id });
   if (lock) return res.redirect(`/pedidos/${order.id}?error=${encodeURIComponent(`No se puede editar: el pedido ${lock}.`)}`);
 
-  const { items: inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes } = await getInventoryItemsFormData();
+  const { items: inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, compositionOptions } = await getInventoryItemsFormData();
   const colorHexByName = await getColorHexMap();
   order.items.forEach((it) => { it.characteristicsDetail = buildCharacteristicsDetail(it, colorHexByName); });
 
   res.render('orders/form', {
     order, ...(await formOptions()),
-    inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, colorHexByName
+    inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, compositionOptions, colorHexByName
   });
 }));
 

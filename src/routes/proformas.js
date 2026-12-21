@@ -145,12 +145,12 @@ async function sellerOfUser(userId) {
 }
 
 async function renderForm(res, proforma, company, { defaultSellerId = null } = {}) {
-  const { items: inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes } = await getInventoryItemsFormData();
+  const { items: inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, compositionOptions } = await getInventoryItemsFormData();
   const colorHexByName = await getColorHexMap();
   (proforma?.items || []).forEach((it) => { it.characteristicsDetail = buildCharacteristicsDetail(it, colorHexByName); });
   res.render('orders/form', {
     docType: 'proforma', order: proforma, defaultSellerId, proformaDefaults: proformaDefaults(company), pfTheme: documentTheme(company), ...(await formOptions()),
-    inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, colorHexByName
+    inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, compositionOptions, colorHexByName
   });
 }
 

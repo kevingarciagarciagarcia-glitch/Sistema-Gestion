@@ -13,7 +13,7 @@
 <body style="padding: 1rem;">
 <% } %>
 
-<h1><%= product?.id ? 'Editar producto' : 'Nuevo producto' %></h1>
+<h1 class="pc-title"><%= product?.id ? 'Editar producto' : 'Nuevo producto' %></h1>
 
 <% if (query.error) { %>
   <div class="alert error"><%= query.error %></div>
@@ -71,94 +71,89 @@
   </script>
 <% } %>
 
-<div class="card">
-  <form method="post" action="<%= product?.id ? `/inventario/productos/${product.id}` : '/inventario/productos' %>">
-    <% if (isModal) { %><input type="hidden" name="modal" value="1"><% } %>
-    <div class="form-grid">
-      <div class="field">
-        <label for="sku">SKU</label>
-        <input type="text" id="sku" name="sku" value="<%= product?.sku || '' %>" required>
-      </div>
-      <div class="field">
-        <label for="name">Nombre</label>
-        <input type="text" id="name" name="name" value="<%= product?.name || '' %>" required>
-      </div>
-      <div class="field">
-        <label for="category_id">Categoría</label>
-        <select data-catalog="categorias" id="category_id" name="category_id">
-          <option value="">Sin categoría</option>
-          <% categoryOptions.forEach(c => { %>
-            <option value="<%= c.id %>" <%= c.terminado ? 'data-terminado=1' : '' %> <%= (product?.category_id ?? preselectCategoryId) === c.id ? 'selected' : '' %>><%= c.label %></option>
-          <% }) %>
-        </select>
-      </div>
-      <div class="field">
-        <label for="unit_id">Unidad de medida</label>
-        <select data-catalog="unidades" id="unit_id" name="unit_id" required>
-          <option value="">Selecciona una unidad</option>
-          <% units.forEach(u => { %>
-            <option value="<%= u.id %>" <%= product?.unit_id === u.id ? 'selected' : '' %>><%= u.name %></option>
-          <% }) %>
-        </select>
-      </div>
-      <% if (product) { %>
-        <div class="field">
-          <label for="current_stock">Stock actual</label>
-          <input type="text" id="current_stock" value="<%= product.quantity ?? 0 %>" readonly disabled title="El stock solo cambia con Movimientos">
-          <small class="muted">Se actualiza con los Movimientos.</small>
-        </div>
-      <% } %>
-      <div class="field">
-        <label for="min_stock">Stock mínimo</label>
-        <input type="number" id="min_stock" name="min_stock" min="0" step="1" value="<%= product?.min_stock ?? 0 %>">
-      </div>
-      <div class="field">
-        <label for="iva_rate_code">IVA al facturar</label>
-        <select id="iva_rate_code" name="iva_rate_code">
-          <option value="">Tarifa de la empresa</option>
-          <% ivaRates.forEach((r) => { %><option value="<%= r.code %>" <%= product?.iva_rate_code === r.code ? 'selected' : '' %>><%= r.label %></option><% }) %>
-        </select>
-      </div>
-      <div class="field">
-        <label for="description">Descripción</label>
-        <input type="text" id="description" name="description" value="<%= product?.description || '' %>">
-      </div>
-      <div class="field">
-        <label for="kg_minimos">Kg mínimos</label>
-        <input type="text" id="kg_minimos" value="" readonly disabled title="Se calcula automáticamente">
-      </div>
-    </div>
-    <script>
-      (function () {
-        const num = (id) => Number(document.getElementById(id)?.value) || 0;
-        function calcKgMinimos() {
-          let lateral = 0, superior = 0, fondo = 0;
-          if (document.getElementById('has_fuelle')?.checked) {
-            const type = document.getElementById('fuelle_type')?.value;
-            const m1 = num('fuelle_measure_1');
-            const m2 = num('fuelle_measure_2');
-            if (type === 'lateral') lateral = m1;
-            else if (type === 'fondo') fondo = m1;
-            else if (type === 'superior_fondo') { superior = m1; fondo = m2; }
-          }
-          const kg = (((num('width') + lateral * 2) * (num('length') + fondo + superior) * num('thickness')) / 33) * num('min_stock');
-          document.getElementById('kg_minimos').value = Math.round(kg * 100) / 100;
-        }
-        document.addEventListener('DOMContentLoaded', () => {
-          ['min_stock', 'width', 'length', 'thickness', 'fuelle_measure_1', 'fuelle_measure_2']
-            .forEach((id) => document.getElementById(id)?.addEventListener('input', calcKgMinimos));
-          ['has_fuelle', 'fuelle_type']
-            .forEach((id) => document.getElementById(id)?.addEventListener('change', calcKgMinimos));
-          calcKgMinimos();
-        });
-      })();
-    </script>
+<%
+  // Íconos de las tarjetas (trazos tipo Lucide).
+  const PC_ICONS = {
+    box: '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.7 4.73a2 2 0 0 0 2 0L20.7 7"/>',
+    layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+    ruler: '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2"/>',
+    tag: '<path d="M12.59 2.59A2 2 0 0 0 11.17 2H4a2 2 0 0 0-2 2v7.17a2 2 0 0 0 .59 1.42l8.7 8.7a2.43 2.43 0 0 0 3.42 0l6.58-6.58a2.43 2.43 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+    fold: '<path d="M4 4h16v16H4z"/><path d="M4 12h16M12 4v16"/>',
+    printer: '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
+    swap: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>'
+  };
+  const pcIcon = (name) => `<span class="pc-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PC_ICONS[name]}</svg></span>`;
+  const pcTheme = locals.theme || {};
+  const comp = locals.composition || { resinType: null, useTypes: [] };
+  const compOptions = locals.compositionOptions || { resina: [], uso: [] };
+%>
+<form method="post" action="<%= product?.id ? `/inventario/productos/${product.id}` : '/inventario/productos' %>" class="pc-form"
+  style="--pc-primary: <%= pcTheme.primary || '#2563eb' %>; --pc-accent: <%= pcTheme.accent || pcTheme.primary || '#2563eb' %>; --pc-soft: <%= pcTheme.soft || '#eff6ff' %>; --pc-line: <%= pcTheme.line || '#cbd5e1' %>;">
+  <% if (isModal) { %><input type="hidden" name="modal" value="1"><% } %>
+  <div class="pc-cards">
 
-    <div id="terminado-fields" style="margin-bottom: 1rem;">
-      <h2 style="margin-top: 0.5rem;">Producto terminado</h2>
-      <div class="form-grid">
+    <section class="pc-card pc-wide">
+      <header class="pc-head"><%- pcIcon('box') %>Datos del producto</header>
+      <div class="pc-grid pc-cols-4">
         <div class="field">
-          <label for="product_type">Tipo de producto</label>
+          <label for="sku">SKU</label>
+          <input type="text" id="sku" name="sku" value="<%= product?.sku || '' %>" required>
+        </div>
+        <div class="field pc-span-2">
+          <label for="name">Nombre</label>
+          <input type="text" id="name" name="name" value="<%= product?.name || '' %>" required>
+        </div>
+        <div class="field">
+          <label for="category_id">Categoría</label>
+          <select data-catalog="categorias" id="category_id" name="category_id">
+            <option value="">Sin categoría</option>
+            <% categoryOptions.forEach(c => { %>
+              <option value="<%= c.id %>" <%= c.terminado ? 'data-terminado=1' : '' %> <%= (product?.category_id ?? preselectCategoryId) === c.id ? 'selected' : '' %>><%= c.label %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="field">
+          <label for="unit_id">Unidad de medida</label>
+          <select data-catalog="unidades" id="unit_id" name="unit_id" required>
+            <option value="">Selecciona una unidad</option>
+            <% units.forEach(u => { %>
+              <option value="<%= u.id %>" <%= product?.unit_id === u.id ? 'selected' : '' %>><%= u.name %></option>
+            <% }) %>
+          </select>
+        </div>
+        <% if (product) { %>
+          <div class="field">
+            <label for="current_stock">Stock actual</label>
+            <input type="text" id="current_stock" value="<%= product.quantity ?? 0 %>" readonly disabled class="pc-readonly" title="El stock solo cambia con Movimientos">
+          </div>
+        <% } %>
+        <div class="field">
+          <label for="min_stock">Stock mínimo</label>
+          <input type="number" id="min_stock" name="min_stock" min="0" step="1" value="<%= product?.min_stock ?? 0 %>">
+        </div>
+        <div class="field">
+          <label for="kg_minimos">Kg mínimos</label>
+          <input type="text" id="kg_minimos" value="" readonly disabled class="pc-readonly" title="Se calcula automáticamente">
+        </div>
+        <div class="field">
+          <label for="iva_rate_code">IVA al facturar</label>
+          <select id="iva_rate_code" name="iva_rate_code">
+            <option value="">Tarifa de la empresa</option>
+            <% ivaRates.forEach((r) => { %><option value="<%= r.code %>" <%= product?.iva_rate_code === r.code ? 'selected' : '' %>><%= r.label %></option><% }) %>
+          </select>
+        </div>
+        <div class="field pc-span-<%= product ? 3 : 4 %>">
+          <label for="description">Determinar uso</label>
+          <input type="text" id="description" name="description" value="<%= product?.description || '' %>" placeholder="¿Para qué se usa este producto?">
+        </div>
+      </div>
+    </section>
+
+    <section class="pc-card pc-wide pc-alt" id="terminado-fields">
+      <header class="pc-head"><%- pcIcon('layers') %>Producto terminado</header>
+      <div class="pc-grid pc-cols-terminado">
+        <div class="field">
+          <label for="product_type">Tipo de producto <span class="pc-req">*</span></label>
           <select id="product_type" name="product_type">
             <option value="">Selecciona...</option>
             <% productTypes.forEach((t) => { %>
@@ -166,212 +161,270 @@
             <% }) %>
           </select>
         </div>
-      </div>
-      <%- include('../partials/label-picker', { idPrefix: 'product', labels, createUrl: '/inventario/productos/etiquetas', checked: Boolean(product?.label_id), selectedId: product?.label_id, toggleName: 'has_label', selectName: 'label_id' }) %>
-    </div>
-    <script>
-      // Tipo de producto y etiqueta: solo para Producto Terminado; el tipo es obligatorio ahí.
-      (function () {
-        const category = document.getElementById('category_id');
-        const box = document.getElementById('terminado-fields');
-        const type = document.getElementById('product_type');
-        function sync() {
-          const on = category.options[category.selectedIndex]?.dataset.terminado === '1';
-          box.style.display = on ? '' : 'none';
-          type.required = on;
-          box.querySelectorAll('input, select, button').forEach((el) => { el.disabled = !on; });
-        }
-        category.addEventListener('change', sync);
-        sync();
-        type.form.addEventListener('submit', (e) => {
-          const picker = box.querySelector('[data-label-picker]');
-          if (!type.required || !window.readLabelPicker) return;
-          if (!window.readLabelPicker(picker)) {
-            e.preventDefault();
-            picker.querySelector('[data-lp-error]').textContent = 'Elige la etiqueta o crea una nueva';
-            picker.querySelector('[data-lp-select]').focus();
-          }
-        });
-      })();
-    </script>
-
-    <h2 style="margin-top: 0.5rem;">Dimensiones</h2>
-    <div class="form-grid" style="margin-bottom: 1.5rem;">
-      <div class="field">
-        <label for="width">Ancho</label>
-        <input type="number" id="width" name="width" min="0" step="any" value="<%= product?.width ?? '' %>">
-      </div>
-      <div class="field">
-        <label for="length">Largo</label>
-        <input type="number" id="length" name="length" min="0" step="any" value="<%= product?.length ?? '' %>">
-      </div>
-      <div class="field">
-        <label for="thickness">Espesor</label>
-        <input type="number" id="thickness" name="thickness" min="0" step="any" value="<%= product?.thickness ?? '' %>">
-      </div>
-    </div>
-
-    <div class="field" style="margin-bottom: 1.5rem;">
-      <label>Color</label>
-      <% if (colors.length === 0) { %>
-        <p class="muted">Todavía no hay colores en la paleta. Agrega colores desde Inventario → Colores.</p>
-      <% } else { %>
-        <% const selectedColor = selectedColors[0] || ''; %>
-        <div class="color-palette-picker">
-          <% colors.forEach(c => { %>
-            <% const isSelected = selectedColor.toLowerCase() === c.name.toLowerCase(); %>
-            <label class="color-swatch-option">
-              <input type="radio" name="colors" value="<%= c.name %>" <%= isSelected ? 'checked' : '' %>>
-              <span class="color-swatch" style="background: <%= c.hex || '#ccc' %>;"></span>
-              <%= c.name %>
-            </label>
-          <% }) %>
+        <div class="field">
+          <label for="resin_type">Tipo de resina <span class="pc-req">*</span></label>
+          <select id="resin_type" name="resin_type">
+            <option value="">Selecciona...</option>
+            <% compOptions.resina.forEach((name) => { %>
+              <option value="<%= name %>" <%= comp.resinType && comp.resinType.toLowerCase() === name.toLowerCase() ? 'selected' : '' %>><%= name %></option>
+            <% }) %>
+          </select>
         </div>
-      <% } %>
-    </div>
+        <div class="field">
+          <label for="use_type_select">Tipo de uso <span class="pc-req">*</span> <small class="pc-note">(uno = 100 %; varios: % de cada uno)</small></label>
+          <%- include('../partials/use-type-picker', { id: 'use_type_select', options: compOptions.uso, selected: comp.useTypes, named: true, required: true }) %>
+        </div>
+      </div>
+      <div class="pc-label">
+        <%- include('../partials/label-picker', { idPrefix: 'product', labels, createUrl: '/inventario/productos/etiquetas', checked: Boolean(product?.label_id), selectedId: product?.label_id, toggleName: 'has_label', selectName: 'label_id' }) %>
+      </div>
+      <% if (!compOptions.resina.length || !compOptions.uso.length) { %><small class="pc-note">Las opciones de resina y de uso se configuran en Producción › Configuración › Composición del producto terminado.</small><% } %>
+    </section>
 
-    <h2>Especificaciones</h2>
-    <div class="form-grid" style="margin-bottom: 1.5rem;">
-      <div class="field">
-        <label for="spec_code">Código</label>
-        <input type="text" id="spec_code" name="spec_code" value="<%= product?.spec_code || '' %>">
+    <section class="pc-card">
+      <header class="pc-head"><%- pcIcon('ruler') %>Dimensiones y color</header>
+      <div class="pc-grid pc-cols-3">
+        <div class="field">
+          <label for="width">Ancho</label>
+          <input type="number" id="width" name="width" min="0" step="any" value="<%= product?.width ?? '' %>">
+        </div>
+        <div class="field">
+          <label for="length">Largo</label>
+          <input type="number" id="length" name="length" min="0" step="any" value="<%= product?.length ?? '' %>">
+        </div>
+        <div class="field">
+          <label for="thickness">Espesor</label>
+          <input type="number" id="thickness" name="thickness" min="0" step="any" value="<%= product?.thickness ?? '' %>">
+        </div>
+        <div class="field pc-span">
+          <label>Color</label>
+          <% if (colors.length === 0) { %>
+            <p class="muted" style="margin: 0;">Todavía no hay colores en la paleta. Agrega colores desde Inventario → Colores.</p>
+          <% } else { %>
+            <% const selectedColor = selectedColors[0] || ''; %>
+            <div class="color-palette-picker pc-colors">
+              <% colors.forEach(c => { %>
+                <% const isSelected = selectedColor.toLowerCase() === c.name.toLowerCase(); %>
+                <label class="color-swatch-option">
+                  <input type="radio" name="colors" value="<%= c.name %>" <%= isSelected ? 'checked' : '' %>>
+                  <span class="color-swatch" style="background: <%= c.hex || '#ccc' %>;"></span>
+                  <%= c.name %>
+                </label>
+              <% }) %>
+            </div>
+          <% } %>
+        </div>
       </div>
-      <div class="field">
-        <label for="spec_brand">Marca</label>
-        <input type="text" id="spec_brand" name="spec_brand" value="<%= product?.spec_brand || '' %>">
-      </div>
-      <div class="field">
-        <label for="spec_family">Familia</label>
-        <input type="text" id="spec_family" name="spec_family" value="<%= product?.spec_family || '' %>">
-      </div>
-      <div class="field">
-        <label for="spec_presentation">Presentación</label>
-        <input type="text" id="spec_presentation" name="spec_presentation" value="<%= product?.spec_presentation || '' %>">
-      </div>
-    </div>
+    </section>
 
-    <div class="field" style="margin-bottom: 1rem;">
-      <label style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0;">
-        <input type="checkbox" id="has_fuelle" name="has_fuelle" <%= product?.has_fuelle ? 'checked' : '' %> style="width: auto;">
-        Lleva fuelle
-      </label>
-    </div>
+    <section class="pc-card pc-alt">
+      <header class="pc-head"><%- pcIcon('tag') %>Especificaciones</header>
+      <div class="pc-grid pc-cols-2">
+        <div class="field">
+          <label for="spec_code">Código</label>
+          <input type="text" id="spec_code" name="spec_code" value="<%= product?.spec_code || '' %>">
+        </div>
+        <div class="field">
+          <label for="spec_brand">Marca</label>
+          <input type="text" id="spec_brand" name="spec_brand" value="<%= product?.spec_brand || '' %>">
+        </div>
+        <div class="field">
+          <label for="spec_family">Familia</label>
+          <input type="text" id="spec_family" name="spec_family" value="<%= product?.spec_family || '' %>">
+        </div>
+        <div class="field">
+          <label for="spec_presentation">Presentación</label>
+          <input type="text" id="spec_presentation" name="spec_presentation" value="<%= product?.spec_presentation || '' %>">
+        </div>
+      </div>
+    </section>
 
-    <div id="fuelle-fields" class="form-grid" style="margin-bottom: 1.5rem; display: none;">
-      <div class="field">
-        <label for="fuelle_type">Tipo de fuelle</label>
-        <select id="fuelle_type" name="fuelle_type">
-          <option value="">Selecciona...</option>
-          <option value="lateral" <%= product?.fuelle_type === 'lateral' ? 'selected' : '' %>>Fuelle Lateral</option>
-          <option value="fondo" <%= product?.fuelle_type === 'fondo' ? 'selected' : '' %>>Fuelle Fondo</option>
-          <option value="superior_fondo" <%= product?.fuelle_type === 'superior_fondo' ? 'selected' : '' %>>Fuelle Superior y Fondo</option>
-        </select>
+    <section class="pc-card">
+      <header class="pc-head"><%- pcIcon('fold') %>Fuelle
+        <label class="pc-switch"><input type="checkbox" id="has_fuelle" name="has_fuelle" <%= product?.has_fuelle ? 'checked' : '' %>> Lleva fuelle</label>
+      </header>
+      <div id="fuelle-fields" class="pc-grid pc-cols-3" style="display: none;">
+        <div class="field">
+          <label for="fuelle_type">Tipo de fuelle</label>
+          <select id="fuelle_type" name="fuelle_type">
+            <option value="">Selecciona...</option>
+            <option value="lateral" <%= product?.fuelle_type === 'lateral' ? 'selected' : '' %>>Fuelle Lateral</option>
+            <option value="fondo" <%= product?.fuelle_type === 'fondo' ? 'selected' : '' %>>Fuelle Fondo</option>
+            <option value="superior_fondo" <%= product?.fuelle_type === 'superior_fondo' ? 'selected' : '' %>>Fuelle Superior y Fondo</option>
+          </select>
+        </div>
+        <div class="field" id="fuelle-measure-1-field">
+          <label for="fuelle_measure_1" id="fuelle-measure-1-label">Medida</label>
+          <input type="number" id="fuelle_measure_1" name="fuelle_measure_1" min="0" step="any" value="<%= product?.fuelle_measure_1 ?? '' %>">
+        </div>
+        <div class="field" id="fuelle-measure-2-field">
+          <label for="fuelle_measure_2">Medida fondo</label>
+          <input type="number" id="fuelle_measure_2" name="fuelle_measure_2" min="0" step="any" value="<%= product?.fuelle_measure_2 ?? '' %>">
+        </div>
       </div>
-      <div class="field" id="fuelle-measure-1-field">
-        <label for="fuelle_measure_1" id="fuelle-measure-1-label">Medida</label>
-        <input type="number" id="fuelle_measure_1" name="fuelle_measure_1" min="0" step="any" value="<%= product?.fuelle_measure_1 ?? '' %>">
-      </div>
-      <div class="field" id="fuelle-measure-2-field">
-        <label for="fuelle_measure_2">Medida fondo</label>
-        <input type="number" id="fuelle_measure_2" name="fuelle_measure_2" min="0" step="any" value="<%= product?.fuelle_measure_2 ?? '' %>">
-      </div>
-    </div>
+      <p class="pc-empty" data-pc-empty="has_fuelle">Sin fuelle.</p>
+    </section>
 
-    <h2>Impresión</h2>
-    <div class="field" style="margin-bottom: 1rem;">
-      <label style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0;">
-        <input type="checkbox" id="has_printing" name="has_printing" <%= product?.has_printing ? 'checked' : '' %> style="width: auto;">
-        Lleva impresión
-      </label>
-    </div>
-
-    <div id="printing-fields" class="form-grid" style="margin-bottom: 1.5rem; display: none;">
-      <div class="field">
-        <label for="printing_type">Tipo de impresión</label>
-        <select id="printing_type" name="printing_type">
-          <option value="">Selecciona...</option>
-          <option value="serigrafia" <%= product?.printing_type === 'serigrafia' ? 'selected' : '' %>>Serigrafía</option>
-          <option value="flexografia" <%= product?.printing_type === 'flexografia' ? 'selected' : '' %>>Flexografía</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="printing_side">Lado de impresión</label>
-        <select id="printing_side" name="printing_side">
-          <option value="">Selecciona...</option>
-          <option value="anverso" <%= product?.printing_side === 'anverso' ? 'selected' : '' %>>Anverso</option>
-          <option value="reverso" <%= product?.printing_side === 'reverso' ? 'selected' : '' %>>Reverso</option>
-          <option value="anverso_reverso" <%= product?.printing_side === 'anverso_reverso' ? 'selected' : '' %>>Anverso y reverso</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="printing_reference">Referencia de impresión</label>
-        <input type="text" id="printing_reference" name="printing_reference" placeholder="Ej: Supermaxi" value="<%= product?.printing_reference || '' %>">
-      </div>
-      <div class="field">
-        <label for="printing_colors">Cantidad de colores</label>
-        <input type="number" id="printing_colors" name="printing_colors" min="1" max="<%= maxPrintingColors %>" step="1" value="<%= product?.printing_colors ?? '' %>">
-      </div>
-      <% if (product?.printing_image_id) { %>
-        <div class="field" id="product-printing-image" style="grid-column: 1 / -1;">
-          <label>Imagen de referencia de la impresión</label>
-          <input type="hidden" name="printing_image_id" value="<%= product.printing_image_id %>">
-          <div class="product-printing-image">
-            <a href="/pedidos/imagenes/<%= product.printing_image_id %>" target="_blank" rel="noopener" title="Ver imagen de referencia" data-filename="<%= product.printing_image_name || '' %>">
-              <img src="/pedidos/imagenes/<%= product.printing_image_id %>" alt="Imagen de referencia de la impresión">
-            </a>
-            <div>
-              <div class="product-printing-image-name"><%= product.printing_image_name || 'Imagen adjunta' %></div>
-              <button type="button" class="btn secondary" id="remove-printing-image" style="padding: 0.2rem 0.6rem; margin-top: 0.3rem;">Quitar imagen</button>
+    <section class="pc-card pc-alt">
+      <header class="pc-head"><%- pcIcon('printer') %>Impresión
+        <label class="pc-switch"><input type="checkbox" id="has_printing" name="has_printing" <%= product?.has_printing ? 'checked' : '' %>> Lleva impresión</label>
+      </header>
+      <div id="printing-fields" class="pc-grid pc-cols-2" style="display: none;">
+        <div class="field">
+          <label for="printing_type">Tipo de impresión</label>
+          <select id="printing_type" name="printing_type">
+            <option value="">Selecciona...</option>
+            <option value="serigrafia" <%= product?.printing_type === 'serigrafia' ? 'selected' : '' %>>Serigrafía</option>
+            <option value="flexografia" <%= product?.printing_type === 'flexografia' ? 'selected' : '' %>>Flexografía</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="printing_side">Lado de impresión</label>
+          <select id="printing_side" name="printing_side">
+            <option value="">Selecciona...</option>
+            <option value="anverso" <%= product?.printing_side === 'anverso' ? 'selected' : '' %>>Anverso</option>
+            <option value="reverso" <%= product?.printing_side === 'reverso' ? 'selected' : '' %>>Reverso</option>
+            <option value="anverso_reverso" <%= product?.printing_side === 'anverso_reverso' ? 'selected' : '' %>>Anverso y reverso</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="printing_reference">Referencia de impresión</label>
+          <input type="text" id="printing_reference" name="printing_reference" placeholder="Ej: Supermaxi" value="<%= product?.printing_reference || '' %>">
+        </div>
+        <div class="field">
+          <label for="printing_colors">Cantidad de colores</label>
+          <input type="number" id="printing_colors" name="printing_colors" min="1" max="<%= maxPrintingColors %>" step="1" value="<%= product?.printing_colors ?? '' %>">
+        </div>
+        <% if (product?.printing_image_id) { %>
+          <div class="field pc-span" id="product-printing-image">
+            <label>Imagen de referencia de la impresión</label>
+            <input type="hidden" name="printing_image_id" value="<%= product.printing_image_id %>">
+            <div class="product-printing-image">
+              <a href="/pedidos/imagenes/<%= product.printing_image_id %>" target="_blank" rel="noopener" title="Ver imagen de referencia" data-filename="<%= product.printing_image_name || '' %>">
+                <img src="/pedidos/imagenes/<%= product.printing_image_id %>" alt="Imagen de referencia de la impresión">
+              </a>
+              <div>
+                <div class="product-printing-image-name"><%= product.printing_image_name || 'Imagen adjunta' %></div>
+                <button type="button" class="btn secondary" id="remove-printing-image" style="padding: 0.2rem 0.6rem; margin-top: 0.3rem;">Quitar imagen</button>
+              </div>
             </div>
           </div>
-        </div>
-        <style>
-          .product-printing-image { display: flex; gap: 0.75rem; align-items: center; }
-          .product-printing-image img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border, #e2e8f0); cursor: zoom-in; display: block; }
-          .product-printing-image-name { font-size: 0.85rem; word-break: break-all; }
-        </style>
-        <script>
-          document.getElementById('remove-printing-image').addEventListener('click', () => {
-            document.getElementById('product-printing-image').remove();
-          });
-        </script>
-      <% } %>
-    </div>
-
-    <div id="printing-color-slots" style="margin-bottom: 1.5rem; display: none;"></div>
-
-    <h2 style="margin-top: 0.5rem;">⇄ Conversiones</h2>
-    <p class="muted" style="margin: -0.25rem 0 1rem;">
-      Equivalencias de este producto con otras unidades (máximo 4). Ej: 1 Millar equivalen a 1000 Unidad.
-    </p>
-    <p class="muted" id="kg-formula-hint" style="margin: -0.5rem 0 1rem; display: none;">
-      Producto Terminado: la línea 1 se calcula sola como 1 Millar = ((ancho + 2 × fuelle lateral) × (largo + fuelle superior + fuelle fondo) × espesor) / 33 Kg al cambiar las medidas o el fuelle.
-    </p>
-
-    <% for (let i = 1; i <= 4; i++) { const c = conversions[i - 1]; %>
-      <div class="conversion-row">
-        <span class="conversion-index"><%= i %>:</span>
-        <input type="number" name="conv_base_<%= i %>" min="0.0001" step="any" placeholder="1" value="<%= c?.base_quantity ?? '' %>">
-        <span class="unit-suffix" data-current-unit-label></span>
-        <span class="conversion-label">equivalen a:</span>
-        <input type="number" name="conv_qty_<%= i %>" min="0.0001" step="any" placeholder="1000" value="<%= c?.target_quantity ?? '' %>">
-        <select data-catalog="unidades" name="conv_unit_<%= i %>">
-          <option value="">Unidad...</option>
-          <% units.forEach(u => { %>
-            <option value="<%= u.id %>" <%= c?.target_unit_id === u.id ? 'selected' : '' %>><%= u.name %></option>
-          <% }) %>
-        </select>
+          <style>
+            .product-printing-image { display: flex; gap: 0.75rem; align-items: center; }
+            .product-printing-image img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border, #e2e8f0); cursor: zoom-in; display: block; }
+            .product-printing-image-name { font-size: 0.85rem; word-break: break-all; }
+          </style>
+          <script>
+            document.getElementById('remove-printing-image').addEventListener('click', () => {
+              document.getElementById('product-printing-image').remove();
+            });
+          </script>
+        <% } %>
       </div>
-    <% } %>
+      <div id="printing-color-slots" class="pc-grid pc-cols-2" style="margin-top: 0.55rem; display: none;"></div>
+      <p class="pc-empty" data-pc-empty="has_printing">Sin impresión.</p>
+    </section>
 
+    <section class="pc-card pc-wide">
+      <header class="pc-head"><%- pcIcon('swap') %>Conversiones <small>Equivalencias con otras unidades (máximo 4). Ej: 1 Millar equivalen a 1000 Unidad.</small></header>
+      <p class="pc-note" id="kg-formula-hint" style="margin: -0.2rem 0 0.6rem; display: none;">
+        Producto Terminado: la línea 1 se calcula sola como 1 Millar = ((ancho + 2 × fuelle lateral) × (largo + fuelle superior + fuelle fondo) × espesor) / 33 Kg al cambiar las medidas o el fuelle.
+      </p>
+      <div class="pc-conversions">
+        <% for (let i = 1; i <= 4; i++) { const c = conversions[i - 1]; %>
+          <div class="conversion-row">
+            <span class="conversion-index"><%= i %></span>
+            <input type="number" name="conv_base_<%= i %>" min="0.0001" step="any" placeholder="1" value="<%= c?.base_quantity ?? '' %>">
+            <span class="unit-suffix" data-current-unit-label></span>
+            <span class="conversion-label">equivalen a</span>
+            <input type="number" name="conv_qty_<%= i %>" min="0.0001" step="any" placeholder="1000" value="<%= c?.target_quantity ?? '' %>">
+            <select data-catalog="unidades" name="conv_unit_<%= i %>">
+              <option value="">Unidad...</option>
+              <% units.forEach(u => { %>
+                <option value="<%= u.id %>" <%= c?.target_unit_id === u.id ? 'selected' : '' %>><%= u.name %></option>
+              <% }) %>
+            </select>
+          </div>
+        <% } %>
+      </div>
+    </section>
+  </div>
+
+  <div class="pc-actions">
     <button class="btn" type="submit">Guardar</button>
     <% if (isModal) { %>
       <button type="button" class="btn secondary" id="cancel-modal-btn">Cancelar</button>
     <% } else { %>
       <a class="btn secondary" href="<%= cancelUrl %>">Cancelar</a>
     <% } %>
-  </form>
-</div>
+  </div>
+
+  <script src="/js/multi-select.js"></script>
+  <script src="/js/use-type-picker.js"></script>
+  <script>
+    (function () {
+      const num = (id) => Number(document.getElementById(id)?.value) || 0;
+      function calcKgMinimos() {
+        let lateral = 0, superior = 0, fondo = 0;
+        if (document.getElementById('has_fuelle')?.checked) {
+          const type = document.getElementById('fuelle_type')?.value;
+          const m1 = num('fuelle_measure_1');
+          const m2 = num('fuelle_measure_2');
+          if (type === 'lateral') lateral = m1;
+          else if (type === 'fondo') fondo = m1;
+          else if (type === 'superior_fondo') { superior = m1; fondo = m2; }
+        }
+        const kg = (((num('width') + lateral * 2) * (num('length') + fondo + superior) * num('thickness')) / 33) * num('min_stock');
+        document.getElementById('kg_minimos').value = Math.round(kg * 100) / 100;
+      }
+      document.addEventListener('DOMContentLoaded', () => {
+        ['min_stock', 'width', 'length', 'thickness', 'fuelle_measure_1', 'fuelle_measure_2']
+          .forEach((id) => document.getElementById(id)?.addEventListener('input', calcKgMinimos));
+        ['has_fuelle', 'fuelle_type']
+          .forEach((id) => document.getElementById(id)?.addEventListener('change', calcKgMinimos));
+        calcKgMinimos();
+      });
+
+      // «Sin fuelle» / «Sin impresión» cuando la casilla está apagada.
+      document.querySelectorAll('[data-pc-empty]').forEach((note) => {
+        const box = document.getElementById(note.dataset.pcEmpty);
+        const show = () => { note.hidden = box.checked; };
+        box.addEventListener('change', show);
+        show();
+      });
+    })();
+
+    // Producto terminado (tipo de producto, resina, tipo de uso y etiqueta): solo para Producto Terminado;
+    // el tipo de producto, la resina y el tipo de uso son obligatorios ahí.
+    (function () {
+      const category = document.getElementById('category_id');
+      const box = document.getElementById('terminado-fields');
+      const type = document.getElementById('product_type');
+      const usePicker = box.querySelector('[data-use-picker]');
+      function sync() {
+        const on = category.options[category.selectedIndex]?.dataset.terminado === '1';
+        box.style.display = on ? '' : 'none';
+        type.required = on;
+        document.getElementById('resin_type').required = on;
+        box.querySelectorAll('input, select, button').forEach((el) => { el.disabled = !on; });
+        const useSelect = usePicker?.querySelector('select');
+        useSelect?._multi?.refresh();
+        if (usePicker && window.UseTypePicker) window.UseTypePicker.sync(usePicker);
+      }
+      category.addEventListener('change', sync);
+      sync();
+      type.form.addEventListener('submit', (e) => {
+        const picker = box.querySelector('[data-label-picker]');
+        if (!type.required || !window.readLabelPicker) return;
+        if (!window.readLabelPicker(picker)) {
+          e.preventDefault();
+          picker.querySelector('[data-lp-error]').textContent = 'Elige la etiqueta o crea una nueva';
+          picker.querySelector('[data-lp-select]').focus();
+        }
+      });
+    })();
+  </script>
+</form>
 
 <script>
   <% if (isModal) { %>

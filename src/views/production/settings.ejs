@@ -155,6 +155,47 @@
   <% } %>
 </div>
 
+<div class="card" id="composicion-producto" style="margin-top: 1rem;">
+  <h2 style="margin-top: 0;">Composición del producto terminado</h2>
+  <p class="muted" style="margin-top: 0;">Son las opciones de los desplegables «Tipo de resina» (se elige uno) y «Tipo de uso» (uno o varios, con su porcentaje) del producto terminado, también en el producto personalizado de la Proforma y la Orden de pedido. Quitar una opción no cambia los productos que ya la usan.</p>
+  <div class="composition-config">
+    <% [['resina', 'Tipo de resina', resinOptions, 'Ej.: Lineal'], ['uso', 'Tipo de uso', useOptions, 'Ej.: Reprocesado']].forEach(([kind, title, list, example]) => { %>
+      <div>
+        <h3 style="margin: 0 0 0.5rem; font-size: 1rem;"><%= title %></h3>
+        <table>
+          <thead><tr><th>Opción</th><th>Productos que la usan</th><th></th></tr></thead>
+          <tbody>
+            <% list.forEach((entry) => { %>
+              <tr>
+                <td><strong><%= entry.name %></strong></td>
+                <td><%= entry.used %></td>
+                <td class="actions-cell">
+                  <% if (canModify) { %>
+                    <form class="inline" method="post" action="/produccion/configuracion/composicion/<%= entry.id %>/delete" data-confirm="¿Quitar «<%= entry.name %>» de <%= title %>?">
+                      <button class="btn danger icon-btn" type="submit" title="Quitar" aria-label="Quitar"><%- include('../partials/action-icon', { name: 'quitar' }) %></button>
+                    </form>
+                  <% } %>
+                </td>
+              </tr>
+            <% }) %>
+            <% if (!list.length) { %><tr><td colspan="3" class="muted">Sin elementos.</td></tr><% } %>
+          </tbody>
+        </table>
+        <% if (canModify) { %>
+          <form method="post" action="/produccion/configuracion/composicion" style="display: flex; gap: 0.5rem; align-items: flex-end; margin-top: 0.75rem; flex-wrap: wrap;">
+            <input type="hidden" name="kind" value="<%= kind %>">
+            <div class="field" style="margin: 0;">
+              <label for="composicion-<%= kind %>-name">Nuevo</label>
+              <input type="text" id="composicion-<%= kind %>-name" name="name" maxlength="<%= maxOptionNameLength %>" placeholder="<%= example %>" required>
+            </div>
+            <button class="btn" type="submit">Agregar</button>
+          </form>
+        <% } %>
+      </div>
+    <% }) %>
+  </div>
+</div>
+
 <div class="card" id="turnos" style="margin-top: 1rem;">
   <h2 style="margin-top: 0;">Turnos de trabajo</h2>
   <p class="muted" style="margin-top: 0;">

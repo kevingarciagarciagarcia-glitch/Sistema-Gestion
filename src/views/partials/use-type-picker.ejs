@@ -1,0 +1,14 @@
+<%#
+  «Tipo de uso» (varios, con porcentaje). Lo maneja /js/use-type-picker.js.
+  Parámetros: id (del select), options (nombres), selected ([{ name, percent }]), named (envía use_type/use_pct), required (hay que elegir al menos uno).
+%>
+<% const utSelected = locals.selected || []; %>
+<div class="ut-picker" data-use-picker <%= locals.named ? 'data-named' : '' %> <%= locals.required ? 'data-required' : '' %> data-initial="<%= JSON.stringify(utSelected) %>">
+  <select id="<%= id %>" multiple data-multi data-placeholder="Selecciona uno o varios…">
+    <% options.forEach((name) => { %>
+      <option value="<%= name %>" <%= utSelected.some((u) => u.name.toLowerCase() === name.toLowerCase()) ? 'selected' : '' %>><%= name %></option>
+    <% }) %>
+  </select>
+  <div class="ut-rows" data-ut-rows hidden></div>
+  <div class="ut-total" data-ut-total hidden></div>
+</div>
