@@ -14,21 +14,29 @@ function hasPermission(user, windowKey, action) {
 }
 
 export const OPERATOR_WINDOW = 'modo_operador';
+export const SUPERVISOR_WINDOW = 'supervisor_operador';
+const OWN_WINDOWS = [OPERATOR_WINDOW, SUPERVISOR_WINDOW];
 
 export const isAdmin = (user) => Boolean(user?.profile?.is_fixed);
 
-// Puede entrar al Modo operador: el Administrador, o un usuario con el permiso y enlazado a un empleado.
+// Supervisor: ve todas las máquinas y registra en cualquiera (el Administrador también lo es).
+export const isSupervisor = (user) => hasPermission(user, SUPERVISOR_WINDOW, 'consultar');
+
+// Autoriza o rechaza el fin de una producción.
+export const canAuthorizeFinish = (user) => hasPermission(user, SUPERVISOR_WINDOW, 'modificar');
+
+// Puede entrar al Modo operador: Administrador, supervisor, o un usuario con el permiso y enlazado a un empleado.
 export function canEnterOperatorMode(user) {
   if (!user) return false;
-  if (isAdmin(user)) return true;
+  if (isSupervisor(user)) return true;
   return hasPermission(user, OPERATOR_WINDOW, 'consultar') && Boolean(user.person_id);
 }
 
-// Usuario que solo tiene el Modo operador (ninguna otra ventana): al entrar al sistema va directo a su pantalla.
+// Usuario que solo tiene el Modo operador o el de supervisor (ninguna otra ventana): al entrar al sistema va directo a su pantalla.
 export function isOperatorOnly(user) {
   if (!user || isAdmin(user)) return false;
-  if (!hasPermission(user, OPERATOR_WINDOW, 'consultar')) return false;
-  return !MODULES.some((mod) => mod.windows.some((w) => w.key !== OPERATOR_WINDOW && hasPermission(user, w.key, 'consultar')));
+  if (!OWN_WINDOWS.some((w) => hasPermission(user, w, 'consultar'))) return false;
+  return !MODULES.some((mod) => mod.windows.some((w) => !OWN_WINDOWS.includes(w.key) && hasPermission(user, w.key, 'consultar')));
 }
 
 // Turnos de máquina de la persona (operador o ayudante) dentro de una lista de turnos.
@@ -56,4 +64,12 @@ export function allocationPct(planned, done) {
   const p = Number(planned) || 0;
   if (p <= 0) return 0;
   return Math.max(0, Math.round((Number(done) || 0) / p * 100));
+}
+
+// Motivo de una solicitud o de un rechazo: obligatorio, sin espacios de más, hasta 300 caracteres.
+export function cleanNote(value, what = 'el motivo') {
+  const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (!text) return { error: `Escribe ${what}.` };
+  if (text.length > 300) return { error: `${what[0].toUpperCase()}${what.slice(1)} no puede pasar de 300 caracteres.` };
+  return { text };
 }

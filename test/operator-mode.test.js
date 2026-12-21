@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  allocationPct, canEnterOperatorMode, isOperatorOnly, personWorksOnMachine, roleInSlot, slotsOfPerson
+  allocationPct, canAuthorizeFinish, canEnterOperatorMode, cleanNote, isOperatorOnly, isSupervisor, personWorksOnMachine, roleInSlot, slotsOfPerson
 } from '../src/operatorMode.js';
 
 const admin = { id: 1, profile: { is_fixed: 1 }, permissions: null, person_id: null };
@@ -41,4 +41,23 @@ test('allocationPct: avance de lo programado', () => {
   assert.equal(allocationPct(200, 50), 25);
   assert.equal(allocationPct(0, 50), 0);
   assert.equal(allocationPct(100, 130), 130);
+});
+
+test('supervisor: entra sin empleado enlazado, ve todo y autoriza con «modificar»', () => {
+  const sup = operator(['modo_operador:consultar', 'modo_operador:agregar', 'supervisor_operador:consultar', 'supervisor_operador:modificar'], { person_id: null });
+  assert.equal(canEnterOperatorMode(sup), true);
+  assert.equal(isSupervisor(sup), true);
+  assert.equal(canAuthorizeFinish(sup), true);
+  assert.equal(isOperatorOnly(sup), true);
+  const viewer = operator(['supervisor_operador:consultar'], { person_id: null });
+  assert.equal(canAuthorizeFinish(viewer), false);
+  assert.equal(isSupervisor(operator(['modo_operador:consultar'])), false);
+  assert.equal(isSupervisor(admin), true);
+  assert.equal(canAuthorizeFinish(admin), true);
+});
+
+test('cleanNote: motivo obligatorio y de hasta 300 caracteres', () => {
+  assert.deepEqual(cleanNote('  falta   material '), { text: 'falta material' });
+  assert.ok(cleanNote('   ').error);
+  assert.ok(cleanNote('x'.repeat(301)).error);
 });

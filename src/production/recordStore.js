@@ -340,8 +340,15 @@ async function finishIfReached(tx, machine, productionOrderId, slot, userId) {
   return { progress, finished: true, entered };
 }
 
+async function reachedOnly(tx, productionOrderId) {
+  const info = (await orderInfos(tx, [productionOrderId]))[productionOrderId];
+  const records = await tx.prepare('SELECT status, net_kg, units FROM production_records WHERE production_order_id = ?').all(productionOrderId);
+  return { progress: orderProgress(info, records), finished: false, entered: null };
+}
+
 // Registrar una pieza en la orden en marcha de la máquina.
-export async function registerPiece(tx, machineId, input, userId, nowMs = Date.now()) {
+// autoFinish = false (Modo operador): al cumplir la meta la orden no termina sola; la autoriza el supervisor.
+export async function registerPiece(tx, machineId, input, userId, nowMs = Date.now(), { autoFinish = true } = {}) {
   const machine = await lockMachine(tx, machineId);
   const area = areaByMachineType(machine.type);
   if (!area) fail('Este tipo de máquina no registra producción.');
@@ -352,7 +359,7 @@ export async function registerPiece(tx, machineId, input, userId, nowMs = Date.n
   const info = (await orderInfos(tx, [active.production_order_id]))[active.production_order_id];
   if (info.process !== area.key) fail('La orden en marcha no corresponde al proceso de esta máquina.');
   const { record, slot } = await createRecord(tx, { info, machine, input, userId, nowMs });
-  const result = await finishIfReached(tx, machine, info.id, slot, userId);
+  const result = autoFinish ? await finishIfReached(tx, machine, info.id, slot, userId) : await reachedOnly(tx, info.id);
   const followers = result.finished ? await finishPrintFollowers(tx, info.id, userId, nowMs) : [];
   // La extrusión que llega al % configurado habilita su OP siguiente (si espera en una máquina libre, entra).
   if (!result.finished && info.process === 'extrusion') await promoteFollowers(tx, info.id);

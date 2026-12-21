@@ -6,7 +6,26 @@
   <title>Modo operador</title>
   <link rel="stylesheet" href="/css/style.css">
   <style>
-    body.op { background: #eef2f6; min-height: 100vh; }
+    body.op { --op-bg: #eef2f6; --op-card: #fff; --op-text: #0f172a; --op-sub: #475569; --op-line: #e2e8f0; --op-soft: #f1f5f9; --op-input: #fff;
+      background: var(--op-bg); color: var(--op-text); min-height: 100vh; }
+    body.op.dark { --op-bg: #0b1120; --op-card: #151e2e; --op-text: #e2e8f0; --op-sub: #94a3b8; --op-line: #2b3a52; --op-soft: #1e293b; --op-input: #0f172a; color-scheme: dark; }
+    body.op.dark input, body.op.dark select, body.op.dark textarea { background: var(--op-input); color: var(--op-text); border-color: var(--op-line); }
+    body.op.dark th, body.op.dark td { color: var(--op-text); border-color: var(--op-line); }
+    body.op.dark .muted, body.op.dark label { color: var(--op-sub); }
+    body.op.dark .op-tab.active, body.op.dark .op-plan li.active { background: #1b2a44; }
+    body.op.dark .op-weigh { background: linear-gradient(180deg, #1b2a44, var(--op-card) 70%); }
+    body.op.dark .op-roll { background: var(--op-card); }
+    body.op.dark .op-chip { background: #334155; color: #e2e8f0; }
+    body.op.dark .op-chip.run { background: #14532d; color: #bbf7d0; }
+    body.op.dark .op-chip.prep { background: #713f12; color: #fde68a; }
+    body.op.dark .op-chip.stop { background: #7f1d1d; color: #fecaca; }
+    body.op.dark .op-chip.role { background: #312e81; color: #c7d2fe; }
+    body.op.dark .op-note { background: var(--op-soft); color: var(--op-text); }
+    body.op.dark .op-note.warn { background: #431407; border-color: #9a3412; color: #fed7aa; }
+    body.op.dark .op-note.wait { background: #1e1b4b; border-color: #6366f1; color: #c7d2fe; }
+    body.op.dark .op-print, body.op.dark .op-plan li { background: var(--op-card); }
+    body.op.dark .op-card .btn.secondary, body.op.dark .op-ask summary { background: var(--op-soft); color: var(--op-text); border-color: var(--op-line); }
+    body.op.dark .op-card .btn.danger { background: #7f1d1d; color: #fee2e2; border-color: #991b1b; }
     .op-top { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; background: #0f172a; color: #fff; padding: 0.7rem 1.2rem; position: sticky; top: 0; z-index: 50; }
     .op-brand { font-weight: 900; font-size: 1.2rem; letter-spacing: 0.01em; }
     .op-who { display: flex; flex-direction: column; line-height: 1.15; }
@@ -21,35 +40,36 @@
     .op-btn { border: 1px solid #475569; background: transparent; border-radius: 9px; padding: 0.4rem 0.8rem; cursor: pointer; font: inherit; color: #e2e8f0; }
     .op-btn:hover { background: #1e293b; }
     .op-view { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: #cbd5e1; }
+    @media (max-width: 1500px) { .op-view span { display: none; } }
     .op-view select { width: auto; padding: 0.3rem 0.5rem; border-radius: 8px; background: #1e293b; color: #fff; border: 1px solid #475569; }
 
     .op-main { max-width: 1400px; margin: 0 auto; padding: 1rem 1.2rem 3rem; }
-    .op-empty { background: #fff; border-radius: 16px; padding: 2rem; text-align: center; color: #334155; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06); }
+    .op-empty { background: var(--op-card); border-radius: 16px; padding: 2rem; text-align: center; color: var(--op-text); box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06); }
     .op-empty h2 { margin: 0 0 0.4rem; }
     .op-tabs { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
-    .op-tab { border: 2px solid transparent; background: #fff; border-left: 6px solid var(--mc); border-radius: 12px; padding: 0.55rem 0.9rem; cursor: pointer; font: inherit; text-align: left; min-width: 170px; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08); }
+    .op-tab { border: 2px solid transparent; background: var(--op-card); color: var(--op-text); border-left: 6px solid var(--mc); border-radius: 12px; padding: 0.55rem 0.9rem; cursor: pointer; font: inherit; text-align: left; min-width: 170px; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08); }
     .op-tab b { display: block; font-size: 1.1rem; color: var(--mc); font-weight: 900; }
-    .op-tab span { font-size: 0.8rem; color: #475569; }
+    .op-tab span { font-size: 0.8rem; color: var(--op-sub); }
     .op-tab.active { border-color: var(--mc); background: var(--ms); }
 
     .op-machine { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: 1rem; align-items: start; }
     @media (max-width: 980px) { .op-machine { grid-template-columns: 1fr; } }
-    .op-card { background: #fff; border-radius: 16px; padding: 1rem 1.1rem; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06); }
-    .op-card h2 { margin: 0 0 0.6rem; font-size: 1.05rem; color: #334155; text-transform: uppercase; letter-spacing: 0.04em; }
-    .op-mhead { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: flex-start; border-bottom: 1px solid var(--border); padding-bottom: 0.7rem; margin-bottom: 0.8rem; }
+    .op-card { background: var(--op-card); border-radius: 16px; padding: 1rem 1.1rem; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06); }
+    .op-card h2 { margin: 0 0 0.6rem; font-size: 1.05rem; color: var(--op-sub); text-transform: uppercase; letter-spacing: 0.04em; }
+    .op-mhead { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: flex-start; border-bottom: 1px solid var(--op-line); padding-bottom: 0.7rem; margin-bottom: 0.8rem; }
     .op-mcode { font-size: 2rem; font-weight: 900; color: var(--mc); line-height: 1; }
-    .op-mname { color: #475569; font-size: 0.9rem; margin-top: 0.2rem; }
+    .op-mname { color: var(--op-sub); font-size: 0.9rem; margin-top: 0.2rem; }
     .op-chips { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.4rem; }
     .op-chip { font-size: 0.75rem; font-weight: 800; padding: 0.15rem 0.55rem; border-radius: 999px; background: #e2e8f0; color: #334155; }
     .op-chip.run { background: #dcfce7; color: #166534; }
     .op-chip.prep { background: #fef3c7; color: #92400e; }
     .op-chip.stop { background: #fee2e2; color: #991b1b; }
     .op-chip.role { background: #e0e7ff; color: #3730a3; }
-    .op-crew { text-align: right; font-size: 0.88rem; color: #334155; }
+    .op-crew { text-align: right; font-size: 0.88rem; color: var(--op-sub); }
 
     .op-order-code { font-size: 1.5rem; font-weight: 900; }
-    .op-order-meta { color: #475569; font-size: 0.92rem; margin: 0.15rem 0 0.6rem; }
-    .op-bar { height: 14px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin: 0.4rem 0; }
+    .op-order-meta { color: var(--op-sub); font-size: 0.92rem; margin: 0.15rem 0 0.6rem; }
+    .op-bar { height: 14px; background: var(--op-line); border-radius: 99px; overflow: hidden; margin: 0.4rem 0; }
     .op-bar span { display: block; height: 100%; background: linear-gradient(90deg, #22c55e, #16a34a); }
     .op-bar.thin { height: 7px; }
     .op-progress-text { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.4rem; font-size: 0.95rem; }
@@ -78,18 +98,33 @@
     .op-print { border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 0.2rem 0.5rem; cursor: pointer; }
 
     .op-plan { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.55rem; }
-    .op-plan li { border: 1px solid var(--border); border-radius: 12px; padding: 0.6rem 0.75rem; background: #fff; }
+    .op-plan li { border: 1px solid var(--op-line); border-radius: 12px; padding: 0.6rem 0.75rem; background: var(--op-card); }
     .op-plan li.active { border: 2px solid var(--mc); background: var(--ms); }
     .op-plan li.done { opacity: 0.7; }
     .op-plan-top { display: flex; justify-content: space-between; gap: 0.5rem; align-items: baseline; }
-    .op-seq { display: inline-flex; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: #0f172a; color: #fff; font-weight: 800; align-items: center; justify-content: center; font-size: 0.85rem; margin-right: 0.4rem; }
+    .op-seq { display: inline-flex; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: #334155; color: #fff; font-weight: 800; align-items: center; justify-content: center; font-size: 0.85rem; margin-right: 0.4rem; }
     .op-plan-code { font-weight: 900; font-size: 1.05rem; }
-    .op-plan-sub { color: #475569; font-size: 0.85rem; margin-top: 0.15rem; }
+    .op-plan-sub { color: var(--op-sub); font-size: 0.85rem; margin-top: 0.15rem; }
     .op-plan-qty { display: flex; justify-content: space-between; font-size: 0.85rem; margin-top: 0.3rem; }
 
     .op-upcoming { margin-top: 1rem; }
     .op-upcoming table td, .op-upcoming table th { padding: 0.4rem 0.55rem; font-size: 0.9rem; }
 
+    .op-note.wait { background: #eef2ff; border: 1px solid #a5b4fc; color: #3730a3; }
+    .op-ask { margin-top: 0.8rem; display: flex; flex-direction: column; gap: 0.5rem; }
+    .op-ask textarea { min-height: 3.2rem; }
+    .op-ask-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .op-requests { margin-bottom: 1rem; border: 2px solid #6366f1; }
+    .op-req { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem 1rem; align-items: center; border-top: 1px solid var(--op-line); padding: 0.75rem 0; }
+    .op-req:first-of-type { border-top: 0; }
+    .op-req-title { font-weight: 900; font-size: 1.05rem; }
+    .op-req-sub { color: var(--op-sub); font-size: 0.88rem; }
+    .op-req-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
+    .op-req-note { grid-column: 1 / -1; display: flex; gap: 0.5rem; }
+    .op-req-note input { flex: 1; }
+    .op-req-note[hidden] { display: none; }
+    .op-ok { background: #16a34a; border-color: #16a34a; }
+    .op-theme { font-size: 1rem; }
     .op-toast { position: fixed; right: 1.2rem; bottom: 1.2rem; z-index: 900; background: #0f172a; color: #fff; padding: 0.85rem 1.1rem; border-radius: 12px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.3); max-width: 480px; font-size: 1rem; font-weight: 600; }
     .op-toast.error { background: #b91c1c; }
     .op-toast.success { background: #15803d; }
@@ -98,23 +133,25 @@
   </style>
 </head>
 <body class="op">
+  <script>try { if (localStorage.getItem('opTheme') === 'dark') document.body.classList.add('dark'); } catch (e) {}</script>
   <header class="op-top">
     <div class="op-brand">👷 Modo operador</div>
     <div class="op-who">
-      <small><%= admin ? 'Administrador' : 'Operador' %></small>
+      <small><%= roleLabel %></small>
       <b><%= person ? person.name : (currentUser.full_name || currentUser.username) %></b>
     </div>
     <span class="op-shift" data-shift>…</span>
     <span class="op-clock" data-clock></span>
     <div class="op-spacer"></div>
     <% if (admin && !notLinked) { %>
-      <label class="op-view">Ver pantalla de
+      <label class="op-view"><span>Ver pantalla de</span>
         <select data-person>
           <option value="0">Todas las máquinas</option>
           <% employees.forEach((e) => { %><option value="<%= e.id %>" <%= person && person.id === e.id ? 'selected' : '' %>><%= e.name %></option><% }) %>
         </select>
       </label>
     <% } %>
+    <button type="button" class="op-btn op-theme" data-theme title="Cambiar a modo oscuro" aria-label="Cambiar a modo oscuro">🌙</button>
     <% if (!notLinked) { %><button type="button" class="op-btn" data-refresh title="Actualizar">↻ Actualizar</button><% } %>
     <% if (!operatorOnly) { %><a href="/">Ir al sistema</a><% } %>
     <form method="post" action="/logout" style="margin: 0;"><button class="op-btn" type="submit">Salir</button></form>
@@ -135,6 +172,23 @@
   <iframe class="op-print-frame" data-print-frame title="Etiqueta" tabindex="-1" aria-hidden="true"></iframe>
 
   <%- include('../partials/app-dialog') %>
+  <script>
+    (() => {
+      const btn = document.querySelector('[data-theme]');
+      const paint = () => {
+        const dark = document.body.classList.contains('dark');
+        btn.textContent = dark ? '☀️' : '🌙';
+        btn.title = dark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro';
+        btn.setAttribute('aria-label', btn.title);
+      };
+      btn.addEventListener('click', () => {
+        document.body.classList.toggle('dark');
+        try { localStorage.setItem('opTheme', document.body.classList.contains('dark') ? 'dark' : 'light'); } catch (e) {}
+        paint();
+      });
+      paint();
+    })();
+  </script>
 
   <% if (!notLinked) { %>
   <script>
@@ -143,6 +197,7 @@
       const PIECE = <%- JSON.stringify(pieceLabels) %>;
       const CAN_ADD = <%- JSON.stringify(Boolean(can.add)) %>;
       const ADMIN = <%- JSON.stringify(admin) %>;
+      const CAN_AUTH = <%- JSON.stringify(Boolean(can.authorize)) %>;
       const root = document.querySelector('[data-root]');
       const toastEl = document.querySelector('[data-toast]');
       const printFrame = document.querySelector('[data-print-frame]');
@@ -198,7 +253,7 @@
       function render() {
         shiftChip();
         const cards = data.machines;
-        let html = '';
+        let html = CAN_AUTH && data.requests?.length ? requestsView(data.requests) : '';
         if (!cards.length) {
           html += `<div class="op-empty"><h2>${data.shift ? 'No tienes máquinas asignadas en este turno' : 'No hay un turno en curso'}</h2>
             <p>${data.shift ? 'Cuando el supervisor te asigne como operador o ayudante de una máquina en Planificar producción › Por turno, aparecerá aquí.' : 'Tus máquinas aparecerán cuando empiece tu turno.'}</p></div>`;
@@ -215,6 +270,50 @@
         if (data.upcoming?.length) html += upcomingView(data.upcoming);
         root.innerHTML = html;
         bind(cards.find((c) => c.machine.id === selected) || cards[0]);
+      }
+
+      function requestsView(list) {
+        return `
+          <section class="op-card op-requests">
+            <h2>Por autorizar (${list.length})</h2>
+            ${list.map((r) => `
+              <div class="op-req" data-req="${r.id}">
+                <div>
+                  <div class="op-req-title">${esc(r.code)} · ${esc(r.machine)}</div>
+                  <div class="op-req-sub">${esc(r.product || '—')}${r.client ? ' · ' + esc(r.client) : ''}</div>
+                  <div class="op-req-sub">${r.kind === 'meta' ? '✔ Meta cumplida' : '⚠ Antes de la meta: ' + esc(r.reason)} · ${r.progress ? esc(r.progress.label) : ''} · pidió ${esc(r.requested_by)} a las ${time(r.requested_at)}</div>
+                </div>
+                <div class="op-req-actions">
+                  ${r.machine_id ? `<button type="button" class="btn secondary" data-goto="${r.machine_id}">Verificar piezas</button>` : ''}
+                  <button type="button" class="btn op-ok" data-approve="${r.id}">✔ Autorizar fin</button>
+                  <button type="button" class="btn danger" data-reject-open="${r.id}">✖ Rechazar</button>
+                </div>
+                <div class="op-req-note" data-reject-box="${r.id}" hidden>
+                  <input placeholder="Motivo del rechazo (lo verá el operador)" maxlength="300" data-reject-note="${r.id}">
+                  <button type="button" class="btn danger" data-reject="${r.id}">Rechazar</button>
+                </div>
+              </div>`).join('')}
+          </section>`;
+      }
+
+      function finishView(c) {
+        if (!c.order) return '';
+        if (c.finishRequest) {
+          const fr = c.finishRequest;
+          let html = `<div class="op-note wait">⏳ ${fr.kind === 'meta' ? 'Meta cumplida.' : 'Se pidió terminar antes de la meta (' + esc(fr.reason) + ').'} ${esc(c.order.code)} espera que el supervisor verifique la producción y autorice terminarla.</div>`;
+          if (CAN_AUTH) html += `<div class="op-ask-row"><button type="button" class="btn op-ok" data-approve="${fr.id}">✔ Autorizar fin de ${esc(c.order.code)}</button></div>`;
+          return html;
+        }
+        let html = c.lastRejection ? `<div class="op-note warn">El supervisor ${esc(c.lastRejection.by || '')} no autorizó terminar: ${esc(c.lastRejection.note)}</div>` : '';
+        if (CAN_ADD) {
+          html += `
+            <details class="op-ask">
+              <summary class="btn secondary" style="display:inline-block">Pedir terminar esta producción</summary>
+              <textarea data-ask-reason maxlength="300" placeholder="¿Por qué termina antes de la meta? (falta material, cambio de orden…)"></textarea>
+              <div class="op-ask-row"><button type="button" class="btn" data-ask>Enviar al supervisor</button></div>
+            </details>`;
+        }
+        return html;
       }
 
       function machineView(c) {
@@ -261,6 +360,7 @@
         } else if (CAN_ADD) {
           html += weighView(c);
         }
+        html += finishView(c);
         html += piecesView(o);
         return html;
       }
@@ -423,6 +523,28 @@
           render();
         }));
         root.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => printLabel(b.dataset.print)));
+        root.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => {
+          selected = Number(b.dataset.goto);
+          if (!data.machines.some((x) => x.machine.id === selected) && personSel) { personSel.value = '0'; return load(); }
+          render();
+          root.querySelector('.op-machine')?.scrollIntoView({ behavior: 'smooth' });
+        }));
+        root.querySelectorAll('[data-approve]').forEach((b) => b.addEventListener('click', async () => {
+          const ok = await window.appConfirm({ title: '¿Autorizar terminar la producción?', message: 'Verificaste las piezas registradas. La orden termina y entra la siguiente de la cola.', tone: 'question', confirmText: 'Sí, autorizar' });
+          if (ok) simple(`/operador/solicitud/${b.dataset.approve}/autorizar`, {}, 'No se pudo autorizar.');
+        }));
+        root.querySelectorAll('[data-reject-open]').forEach((b) => b.addEventListener('click', () => {
+          const box = root.querySelector(`[data-reject-box="${b.dataset.rejectOpen}"]`);
+          box.hidden = !box.hidden;
+          if (!box.hidden) box.querySelector('input').focus();
+        }));
+        root.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', () => {
+          const note = root.querySelector(`[data-reject-note="${b.dataset.reject}"]`).value;
+          simple(`/operador/solicitud/${b.dataset.reject}/rechazar`, { note }, 'No se pudo rechazar.');
+        }));
+        root.querySelector('[data-ask]')?.addEventListener('click', () => {
+          simple(`/operador/maquina/${c.machine.id}/solicitar-fin`, { reason: root.querySelector('[data-ask-reason]').value }, 'No se pudo enviar.');
+        });
         if (!c) return;
         root.querySelector('[data-start]')?.addEventListener('click', () => simple(`/operador/maquina/${c.machine.id}/iniciar`, {}, 'No se pudo iniciar.'));
         root.querySelector('[data-mount]')?.addEventListener('click', () => simple(`/operador/maquina/${c.machine.id}/montar`, { code: document.getElementById('op-mount').value }, 'No se pudo montar el rollo.'));
@@ -442,7 +564,7 @@
       personSel?.addEventListener('change', () => load({ keep: false }));
       // Se actualiza sola cada 30 s, salvo mientras el operador escribe un peso o un código.
       setInterval(() => {
-        const typing = document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName) && root.contains(document.activeElement) && document.activeElement.value;
+        const typing = document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName) && root.contains(document.activeElement) && document.activeElement.value;
         if (!typing && !busy && !document.hidden) load();
       }, 30000);
       load();

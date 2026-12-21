@@ -395,14 +395,7 @@ export async function setCrew(tx, { machineId, shiftId, date, operatorId, helper
   if (helper && helper !== Number(slot.helper_id) && !(await worksInArea(tx, helper, machine.type))) {
     fail(`El ayudante debe tener un cargo del área ${AREA_LABELS[machine.type] || machine.type}. Asígnaselo en Personas.`);
   }
-  const busy = await tx.prepare(`
-    SELECT ss.machine_id, m.type, m.number, p.name FROM shift_slots ss
-    JOIN machines m ON m.id = ss.machine_id
-    JOIN people p ON p.id = ANY(ARRAY[ss.operator_id, ss.helper_id])
-    WHERE ss.shift_id = ? AND ss.work_date = ?::date AND ss.machine_id <> ? AND p.id = ANY(?)
-    LIMIT 1
-  `).get(shift.id, date, machine.id, [op, helper].filter(Boolean));
-  if (busy) fail(`${busy.name} ya está en ${machineCode(busy.type, busy.number)} en ese turno.`);
+  // Un operador (o ayudante) puede tener varias máquinas en el mismo turno.
   await tx.prepare('UPDATE shift_slots SET operator_id = ?, helper_id = ? WHERE id = ?').run(op, helper, slot.id);
   return { machine, shift, slot, operator: people.find((p) => p.id === op), helper: people.find((p) => p.id === helper) || null };
 }

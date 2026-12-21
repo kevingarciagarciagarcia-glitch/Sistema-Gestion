@@ -89,11 +89,12 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
 
 ### Modo operador (`/operador`)
 
-- Pantalla propia para los operadores de planta, sin el menú del sistema. Solo entran el **Administrador** y los usuarios con la ventana **Modo operador** que estén enlazados a su ficha de empleado.
-- Para crear un operador: en **Administración › Usuarios** se elige el perfil **Operador** (se crea solo, con Consultar y Agregar del Modo operador) y su ficha en **Empleado (Modo operador)**. Cada empleado se enlaza a un solo usuario. Un usuario que solo tiene el Modo operador entra directo a esta pantalla al iniciar sesión.
-- El operador ve **solo las máquinas donde es operador o ayudante en el turno en curso** (según Planificar producción › Por turno): la orden en marcha con su avance, la **programación del turno** (órdenes en secuencia con lo programado y lo hecho) y sus **próximos turnos** de la semana.
-- **Registra la producción** de esas máquinas: rollos en extrusión e impresión (eligiendo o escaneando el rollo de extrusión) y bultos en sellado (montando el rollo), con tara, aviso de peso alto, etiqueta y «Iniciar producción» cuando la máquina está en preparación. Usa las mismas reglas que el Registro de producción; la pieza queda a nombre del operador del turno (también cuando registra el ayudante) y en el Log de actividades. Corregir, anular, peso manual y finalizar órdenes siguen en el Registro de producción.
-- El Administrador puede ver la pantalla de cualquier empleado o todas las máquinas a la vez.
+- Pantalla propia para la planta, sin el menú del sistema, con botón 🌙/☀️ de **modo oscuro** (se recuerda en cada equipo). Entran el **Administrador**, los **supervisores** y los **operadores**.
+- **Operador**: en **Administración › Usuarios** se elige el perfil **Operador** (Consultar y Agregar del Modo operador) y su ficha en **Empleado (Modo operador)**; cada empleado se enlaza a un solo usuario. Ve **solo las máquinas donde es operador o ayudante en el turno en curso** (Planificar producción › Por turno), que pueden ser **varias** (una pestaña por máquina): la orden en marcha, la **programación del turno** (programado frente a hecho) y sus **próximos turnos**. Registra rollos y bultos con tara, aviso de peso alto, etiqueta e «Iniciar producción». La pieza queda a nombre del operador del turno, también si registra el ayudante.
+- **Supervisor**: perfil **Supervisor** (ventana «Modo operador › Supervisor»: Consultar = todas las máquinas, Modificar = autorizar). No necesita ficha de empleado. Ve todas las máquinas (o la pantalla de un operador), registra la producción en cualquiera y tiene arriba la lista **Por autorizar**.
+- **Fin de producción autorizado**: en el Modo operador la orden **no termina sola**. Al cumplir la meta queda «esperando autorización»; el operador también puede pedir terminar antes de la meta, con motivo. El supervisor revisa las piezas («Verificar piezas») y **autoriza** (la orden termina y entra la siguiente de la cola) o **rechaza** con un motivo que ve el operador. Todo queda en el Log de actividades (`production_finish_requests`).
+- Un operador puede estar en varias máquinas del mismo turno: Planificar producción › Por turno ya no lo impide.
+- Corregir, anular, peso manual y finalizar a mano siguen en el Registro de producción, que mantiene el fin automático al cumplir la meta.
 
 ### Módulo: Logística (`/logistica`)
 

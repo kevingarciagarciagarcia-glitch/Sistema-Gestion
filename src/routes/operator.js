@@ -7,14 +7,18 @@ import { hasPermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { employeesWithAreas } from '../jobPositions.js';
-import { canEnterOperatorMode, isAdmin, isOperatorOnly, roleInSlot, allocationPct, OPERATOR_WINDOW } from '../operatorMode.js';
+import {
+  canAuthorizeFinish, canEnterOperatorMode, cleanNote, isAdmin, isOperatorOnly, isSupervisor, roleInSlot, allocationPct, OPERATOR_WINDOW
+} from '../operatorMode.js';
 import { STATUS_LABELS } from '../production/dispatch.js';
 import { DispatchError, autoStopMachines, machineHeader, startProduction } from '../production/dispatchStore.js';
 import { HeavyWarning, heavyCheck } from '../production/heavyCheck.js';
 import { autoStartSlots, dateText, getShifts } from '../production/shiftStore.js';
 import { addDays, currentOccurrence, plantNow, plantToday, slotShortLabel, slotWindow, UNIT_LABELS } from '../production/shiftPlan.js';
 import { AREAS, PIECE_LABELS, PIECE_PLURAL, areaByMachineType, orderProgress, pieceSlots, progressLabel } from '../production/records.js';
-import { getTares, mountRoll, mountedRoll, orderInfos, pendingSourceRolls, recordedBySlots, recordsOf, registerPiece } from '../production/recordStore.js';
+import {
+  finishOrder, getTares, mountRoll, mountedRoll, orderInfos, pendingSourceRolls, progressByOrders, recordedBySlots, recordsOf, registerPiece
+} from '../production/recordStore.js';
 import { machineCode } from '../production/machineSpecs.js';
 
 const router = Router();
@@ -26,10 +30,10 @@ function denied(res, action = 'consultar') {
   return res.status(403).render('403', { windowKey: OPERATOR_WINDOW, action });
 }
 
-// Entrada: Administrador, o usuario con el permiso enlazado a un empleado.
+// Entrada: Administrador, supervisor, o usuario con el permiso enlazado a un empleado.
 router.use((req, res, next) => {
   if (!req.user) return res.redirect(`/login?redirect=${encodeURIComponent(req.originalUrl)}`);
-  if (!isAdmin(req.user) && !hasPermission(req.user, OPERATOR_WINDOW, 'consultar')) {
+  if (!isSupervisor(req.user) && !hasPermission(req.user, OPERATOR_WINDOW, 'consultar')) {
     return req.accepts('html') && req.method === 'GET' ? denied(res) : res.status(403).json({ error: 'No tienes acceso al Modo operador.' });
   }
   next();
@@ -41,9 +45,14 @@ const canAdd = (req, res, next) => {
   next();
 };
 
-// Persona cuya pantalla se muestra: la del usuario; el Administrador puede elegir otra (0 = todas las máquinas).
+const canAuthorize = (req, res, next) => {
+  if (!canAuthorizeFinish(req.user)) return res.status(403).json({ error: 'Solo el supervisor autoriza terminar una producción.' });
+  next();
+};
+
+// Persona cuya pantalla se muestra: la del usuario; el supervisor puede elegir otra (0 = todas las máquinas).
 function viewedPerson(req) {
-  if (!isAdmin(req.user)) return { personId: req.user.person_id || null, all: false };
+  if (!isSupervisor(req.user)) return { personId: req.user.person_id || null, all: false };
   const raw = req.query.persona ?? req.body?.persona;
   if (raw === undefined || raw === '') return req.user.person_id ? { personId: req.user.person_id, all: false } : { personId: null, all: true };
   const id = Number(raw) || 0;
@@ -78,7 +87,7 @@ async function personSlotsNow(executor, personId, occ) {
 // ¿Puede el usuario registrar en esa máquina ahora? Devuelve el papel y el operador que queda en la pieza.
 async function authorizeMachine(tx, req, machineId) {
   await autoStartSlots(tx);
-  if (isAdmin(req.user)) return { operatorId: undefined };
+  if (isSupervisor(req.user)) return { operatorId: undefined };
   const occ = await currentShift(tx);
   if (!occ) throw new DispatchError('No hay un turno en curso: no se puede registrar producción ahora.');
   const slot = (await personSlotsNow(tx, req.user.person_id, occ)).find((s) => s.machine_id === machineId);
@@ -91,9 +100,9 @@ async function authorizeMachine(tx, req, machineId) {
 // ---------------------------------------------------------------- Pantalla
 
 router.get('/', asyncHandler(async (req, res) => {
-  const admin = isAdmin(req.user);
+  const admin = isSupervisor(req.user);
   if (!admin && !req.user.person_id) {
-    return res.render('operator/index', { notLinked: true, admin, operatorOnly: isOperatorOnly(req.user), employees: [], tares: [], person: null, can: {} });
+    return res.render('operator/index', { notLinked: true, admin, roleLabel: 'Operador', operatorOnly: isOperatorOnly(req.user), employees: [], tares: [], person: null, can: {} });
   }
   const person = req.user.person_id ? await db.prepare('SELECT id, name FROM people WHERE id = ?').get(req.user.person_id) : null;
   res.render('operator/index', {
@@ -105,7 +114,11 @@ router.get('/', asyncHandler(async (req, res) => {
     tares: (await getTares(db, { activeOnly: true })).map((t) => ({ id: t.id, area: t.area, name: t.name, kg: t.kg, is_default: t.is_default })),
     pieceLabels: PIECE_LABELS,
     piecePlural: PIECE_PLURAL,
-    can: { add: hasPermission(req.user, OPERATOR_WINDOW, 'agregar') && (admin || Boolean(req.user.person_id)) }
+    roleLabel: isAdmin(req.user) ? 'Administrador' : admin ? 'Supervisor' : 'Operador',
+    can: {
+      add: hasPermission(req.user, OPERATOR_WINDOW, 'agregar') && (admin || Boolean(req.user.person_id)),
+      authorize: canAuthorizeFinish(req.user)
+    }
   });
 }));
 
@@ -172,6 +185,8 @@ async function machineCard(machine, slot, personId) {
       operator: slot.operator_name || null, helper: slot.helper_name || null
     } : null,
     order: await activeOrder(machine.id),
+    finishRequest: await pendingRequestOfMachine(machine.id),
+    lastRejection: await lastRejectionOfMachine(machine.id),
     plan: await slotPlan(slot?.id, machine.id),
     mounted: machine.type === 'selladora' ? await (async () => {
       const m = await mountedRoll(db, machine.id);
@@ -179,6 +194,70 @@ async function machineCard(machine, slot, personId) {
     })() : null,
     tare: await tareState(machine.id)
   };
+}
+
+// ---------------------------------------------------------------- Autorización de fin de producción
+
+const REQUEST_SELECT = `
+  SELECT fr.*, u.full_name AS requested_name, u.username AS requested_username, m.type AS machine_type, m.number AS machine_number,
+    COALESCE(eo.extrusion_code, io.impresion_code, se.sellado_code) AS order_code
+  FROM production_finish_requests fr
+  LEFT JOIN users u ON u.id = fr.requested_by
+  LEFT JOIN machines m ON m.id = fr.machine_id
+  LEFT JOIN extrusion_orders eo ON eo.production_order_id = fr.production_order_id
+  LEFT JOIN impresion_orders io ON io.production_order_id = fr.production_order_id
+  LEFT JOIN sellado_orders se ON se.production_order_id = fr.production_order_id
+`;
+
+function requestView(r, progress) {
+  return {
+    id: r.id, production_order_id: r.production_order_id, machine_id: r.machine_id, kind: r.kind, reason: r.reason,
+    code: r.order_code || `OP ${r.production_order_id}`, machine: r.machine_type ? machineCode(r.machine_type, r.machine_number) : '—',
+    requested_by: r.requested_name || r.requested_username || '—',
+    requested_at: r.requested_at instanceof Date ? r.requested_at.toISOString() : r.requested_at,
+    progress: progress || null
+  };
+}
+
+async function pendingRequestOfMachine(machineId) {
+  const r = await db.prepare(`${REQUEST_SELECT}
+    JOIN machine_assignments ma ON ma.production_order_id = fr.production_order_id AND ma.machine_id = fr.machine_id AND ma.queue_position = 0
+    WHERE fr.machine_id = ? AND fr.status = 'pendiente'`).get(machineId);
+  return r ? requestView(r) : null;
+}
+
+// Último rechazo de la orden en marcha (el operador ve por qué sigue en la máquina).
+async function lastRejectionOfMachine(machineId) {
+  const r = await db.prepare(`
+    SELECT fr.review_note, fr.reviewed_at, u.full_name, u.username FROM production_finish_requests fr
+    JOIN machine_assignments ma ON ma.production_order_id = fr.production_order_id AND ma.machine_id = ? AND ma.queue_position = 0
+    LEFT JOIN users u ON u.id = fr.reviewed_by
+    WHERE fr.status = 'rechazada' ORDER BY fr.reviewed_at DESC LIMIT 1
+  `).get(machineId);
+  return r ? { note: r.review_note, by: r.full_name || r.username, at: r.reviewed_at instanceof Date ? r.reviewed_at.toISOString() : r.reviewed_at } : null;
+}
+
+// Solicitudes pendientes de toda la planta (para el supervisor), con el avance de cada orden.
+async function pendingRequests() {
+  const rows = await db.prepare(`${REQUEST_SELECT} WHERE fr.status = 'pendiente' ORDER BY fr.requested_at`).all();
+  const ids = rows.map((r) => r.production_order_id);
+  const progress = await progressByOrders(db, ids);
+  const infos = await orderInfos(db, ids);
+  return rows.map((r) => {
+    const p = progress[r.production_order_id];
+    const info = infos[r.production_order_id];
+    return { ...requestView(r, p ? { pct: p.pct, label: progressLabel(info.process, p), reached: p.reached } : null), product: info?.product || '', client: info?.client || '' };
+  });
+}
+
+// Crea la solicitud pendiente de la orden (si ya hay una, no hace nada). Devuelve true si la creó.
+async function requestFinish(tx, { productionOrderId, machineId, kind, reason, userId }) {
+  const row = await tx.prepare(`
+    INSERT INTO production_finish_requests (production_order_id, machine_id, kind, reason, requested_by)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (production_order_id) WHERE status = 'pendiente' DO NOTHING RETURNING id
+  `).get(productionOrderId, machineId, kind, reason, userId);
+  return Boolean(row);
 }
 
 // Próximos turnos de la persona (7 días), para que sepa cuándo y dónde le toca.
@@ -213,7 +292,7 @@ async function upcomingSlots(personId, occ, nowMs = Date.now()) {
 }
 
 router.get('/datos', asyncHandler(async (req, res) => {
-  const admin = isAdmin(req.user);
+  const admin = isSupervisor(req.user);
   if (!admin && !req.user.person_id) return res.status(403).json({ error: 'Tu usuario no está enlazado a un empleado.' });
   await autoStartSlots(db);
   await autoStopMachines(db);
@@ -236,6 +315,7 @@ router.get('/datos', asyncHandler(async (req, res) => {
 
   res.set('Cache-Control', 'no-store');
   res.json({
+    requests: canAuthorizeFinish(req.user) ? await pendingRequests() : [],
     shift: occ ? { label: occ.label, name: occ.name, date: occ.date, start_time: occ.start_time, end_time: occ.end_time, color: occ.shift.color } : null,
     person, all,
     machines: cards,
@@ -298,24 +378,81 @@ router.post('/maquina/:id/registrar', canAdd, action(async (tx, req) => {
   };
   const active = await tx.prepare('SELECT production_order_id FROM machine_assignments WHERE machine_id = ? AND queue_position = 0').get(machineId);
   if (active) await heavyCheck(tx, b, active.production_order_id);
-  const r = await registerPiece(tx, machineId, input, req.user.id);
+  // La orden no termina sola: al cumplir la meta queda esperando la autorización del supervisor.
+  const r = await registerPiece(tx, machineId, input, req.user.id, Date.now(), { autoFinish: false });
   const m = machineCode(r.machine.type, r.machine.number);
   const piece = `${PIECE_LABELS[r.record.piece_type]} ${r.record.sequence}`;
-  const enteredCode = r.entered ? await codeOf(tx, r.entered) : null;
   const logs = [`Registró ${piece} (${r.record.code}) de ${r.info.code} en ${m}: ${Number(r.record.net_kg).toFixed(2)} kg neto${r.record.units ? `, ${r.record.units} fundas` : ''} (Modo operador)`];
-  if (r.finished) logs.push(`${r.info.code} terminada automáticamente al cumplir la meta en ${m}`);
   let extra = '';
-  for (const f of r.followers || []) {
-    const code = await codeOf(tx, f.id);
-    logs.push(`${code} terminada automáticamente: se imprimieron todos los rollos de ${r.info.code}`);
-    extra += ` ${code} (impresión) también terminó.`;
+  if (r.progress?.reached) {
+    const created = await requestFinish(tx, { productionOrderId: r.info.id, machineId, kind: 'meta', reason: 'Meta cumplida', userId: req.user.id });
+    if (created) logs.push(`Pidió autorización para terminar ${r.info.code} en ${m}: meta cumplida`);
+    extra = ` ✔ Meta cumplida: ${r.info.code} espera la autorización del supervisor para terminar.`;
   }
-  const finished = r.finished ? ` ✔ Meta cumplida: ${r.info.code} terminada.${enteredCode ? ` Entró ${enteredCode}.` : ' La máquina quedó libre.'}` : '';
   return {
     log: logs,
-    data: { record_id: r.record.id, code: r.record.code, finished: r.finished },
-    message: `${piece} registrado: ${Number(r.record.net_kg).toFixed(2)} kg.${finished}${extra}`
+    data: { record_id: r.record.id, code: r.record.code, reached: Boolean(r.progress?.reached) },
+    message: `${piece} registrado: ${Number(r.record.net_kg).toFixed(2)} kg.${extra}`
   };
+}));
+
+// El operador pide terminar la orden en marcha antes de la meta (motivo obligatorio).
+router.post('/maquina/:id/solicitar-fin', canAdd, action(async (tx, req) => {
+  const machineId = Number(req.params.id) || 0;
+  await authorizeMachine(tx, req, machineId);
+  const { text, error } = cleanNote(req.body.reason, 'el motivo para terminar');
+  if (error) throw new DispatchError(error);
+  const active = await tx.prepare('SELECT production_order_id FROM machine_assignments WHERE machine_id = ? AND queue_position = 0').get(machineId);
+  if (!active) throw new DispatchError('La máquina no tiene una orden en marcha.');
+  const code = await codeOf(tx, active.production_order_id);
+  const created = await requestFinish(tx, { productionOrderId: active.production_order_id, machineId, kind: 'anticipado', reason: text, userId: req.user.id });
+  if (!created) throw new DispatchError(`${code} ya espera la autorización del supervisor.`);
+  const mrow = await tx.prepare('SELECT type, number FROM machines WHERE id = ?').get(machineId);
+  const m = machineCode(mrow.type, mrow.number);
+  return { log: `Pidió autorización para terminar ${code} en ${m} antes de la meta. Motivo: ${text}`, message: `Se pidió al supervisor terminar ${code}.` };
+}));
+
+async function lockRequest(tx, id) {
+  const r = await tx.prepare('SELECT * FROM production_finish_requests WHERE id = ? FOR UPDATE').get(id);
+  if (!r) throw new DispatchError('No se encontró la solicitud.');
+  if (r.status !== 'pendiente') throw new DispatchError('Esta solicitud ya fue revisada.');
+  return r;
+}
+
+// El supervisor verificó la producción y autoriza terminar: la orden termina y entra la siguiente de la cola.
+router.post('/solicitud/:id/autorizar', canAuthorize, action(async (tx, req) => {
+  const r = await lockRequest(tx, Number(req.params.id) || 0);
+  const code = await codeOf(tx, r.production_order_id);
+  const active = r.machine_id ? await tx.prepare('SELECT production_order_id FROM machine_assignments WHERE machine_id = ? AND queue_position = 0').get(r.machine_id) : null;
+  if (!active || active.production_order_id !== r.production_order_id) {
+    await tx.prepare(`UPDATE production_finish_requests SET status = 'anulada', reviewed_by = ?, reviewed_at = now(), review_note = ? WHERE id = ?`)
+      .run(req.user.id, 'La orden ya no estaba en la máquina', r.id);
+    return { log: `Anuló la solicitud de fin de ${code}: la orden ya no estaba en la máquina`, message: `${code} ya no está en la máquina: la solicitud quedó anulada.` };
+  }
+  const f = await finishOrder(tx, r.machine_id, req.user.id);
+  await tx.prepare(`UPDATE production_finish_requests SET status = 'autorizada', reviewed_by = ?, reviewed_at = now(), review_note = ? WHERE id = ?`)
+    .run(req.user.id, String(req.body.note || '').trim().slice(0, 300) || null, r.id);
+  const m = machineCode(f.machine.type, f.machine.number);
+  const enteredCode = f.entered ? await codeOf(tx, f.entered) : null;
+  const logs = [`Autorizó terminar ${code} en ${m} (${r.kind === 'meta' ? 'meta cumplida' : `antes de la meta: ${r.reason}`})`];
+  let extra = '';
+  for (const x of f.followers || []) {
+    const c = await codeOf(tx, x.id);
+    logs.push(`${c} terminada automáticamente: se imprimieron todos los rollos de ${code}`);
+    extra += ` ${c} (impresión) también terminó.`;
+  }
+  return { log: logs, message: `${code} terminada en ${m}.${enteredCode ? ` Entró ${enteredCode}.` : ' La máquina quedó libre.'}${extra}` };
+}));
+
+// El supervisor rechaza: la orden sigue en la máquina y el operador ve el motivo.
+router.post('/solicitud/:id/rechazar', canAuthorize, action(async (tx, req) => {
+  const r = await lockRequest(tx, Number(req.params.id) || 0);
+  const { text, error } = cleanNote(req.body.note, 'el motivo del rechazo');
+  if (error) throw new DispatchError(error);
+  await tx.prepare(`UPDATE production_finish_requests SET status = 'rechazada', reviewed_by = ?, reviewed_at = now(), review_note = ? WHERE id = ?`)
+    .run(req.user.id, text, r.id);
+  const code = await codeOf(tx, r.production_order_id);
+  return { log: `Rechazó terminar ${code}. Motivo: ${text}`, message: `Rechazaste terminar ${code}: sigue en la máquina.` };
 }));
 
 export default router;

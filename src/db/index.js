@@ -1525,6 +1525,34 @@ async function initSchema() {
     }
   }
 
+  // Perfil «Supervisor»: entra al Modo operador, ve todas las máquinas, registra y autoriza el fin de cada producción.
+  const supervisorProfile = await prepare("SELECT id FROM profiles WHERE name = 'Supervisor'").get();
+  if (!supervisorProfile) {
+    const info = await prepare('INSERT INTO profiles (name, description) VALUES (?, ?) RETURNING id')
+      .run('Supervisor', 'Modo operador con todas las máquinas: registra la producción, la verifica y autoriza terminar cada orden.');
+    for (const [windowKey, action] of [['modo_operador', 'consultar'], ['modo_operador', 'agregar'], ['supervisor_operador', 'consultar'], ['supervisor_operador', 'modificar']]) {
+      await prepare('INSERT INTO profile_permissions (profile_id, window_key, action) VALUES (?, ?, ?)').run(info.lastInsertRowid, windowKey, action);
+    }
+  }
+  // Modo operador: el fin de una producción lo autoriza el supervisor después de verificarla.
+  await exec(`
+    CREATE TABLE IF NOT EXISTS production_finish_requests (
+      id SERIAL PRIMARY KEY,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id) ON DELETE CASCADE,
+      machine_id INTEGER REFERENCES machines(id) ON DELETE SET NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('meta', 'anticipado')),   -- meta cumplida o pedido antes de la meta
+      reason TEXT,
+      status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente', 'autorizada', 'rechazada', 'anulada')),
+      requested_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      reviewed_at TIMESTAMPTZ,
+      review_note TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS production_finish_requests_one_pending
+      ON production_finish_requests (production_order_id) WHERE status = 'pendiente';
+  `);
+
   const { n: userCount } = await prepare('SELECT COUNT(*) AS n FROM users').get();
   if (Number(userCount) === 0) {
     await prepare(`

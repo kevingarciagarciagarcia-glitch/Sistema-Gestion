@@ -82,7 +82,9 @@ export const MODULES = [
     homeUrl: '/operador',
     windows: [
       // Consultar: ver sus máquinas y la programación · Agregar: registrar rollos y bultos, montar rollos e iniciar producción.
-      { key: 'modo_operador', label: 'Modo operador', url: '/operador', actions: ['consultar', 'agregar'] }
+      { key: 'modo_operador', label: 'Modo operador', url: '/operador', actions: ['consultar', 'agregar'] },
+      // Consultar: ver todas las máquinas sin estar asignado · Modificar: autorizar o rechazar el fin de una producción.
+      { key: 'supervisor_operador', label: 'Modo operador › Supervisor (todas las máquinas y autorizar fin de producción)', url: '/operador', actions: ['consultar', 'modificar'] }
     ]
   },
   {
