@@ -8,7 +8,7 @@ import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { getColorHexMap } from '../colorPalette.js';
 import { imageIdOrNull } from '../orderImages.js';
-import { documentTheme } from '../pdfTheme.js';
+import { brandTheme } from '../brandTheme.js';
 import { compositionChoices, getProductComposition, parseComposition, saveProductComposition } from '../productComposition.js';
 import { PRODUCT_TYPES, createLabel, getLabels, labelExists, parseLabelChoice, parseProductType } from '../productLabels.js';
 
@@ -258,11 +258,6 @@ async function parseTerminadoData(body) {
   return { data: { product_type: productType, label_id: labelId } };
 }
 
-// Colores del logo de la empresa para el formulario.
-async function brandTheme() {
-  return documentTheme((await db.prepare('SELECT * FROM company_settings WHERE id = 1').get()) || {});
-}
-
 // Tipo de resina y tipo de uso: obligatorios en Producto Terminado (en otras categorías se vacían).
 async function parseCompositionData(body, productId = null) {
   const windowKey = await getWindowKeyForCategory(body.category_id);
@@ -462,7 +457,7 @@ router.get('/new', requireProductPermission('agregar'), asyncHandler(async (req,
     labels: await getLabels(db),
     productTypes: PRODUCT_TYPES,
     compositionOptions: await compositionChoices(db),
-    theme: await brandTheme(),
+    theme: await brandTheme(db),
     composition: { resinType: null, useTypes: [] }
   });
 }));
@@ -675,7 +670,7 @@ router.get('/:id/edit', requireProductPermission('modificar'), asyncHandler(asyn
     labels: await getLabels(db),
     productTypes: PRODUCT_TYPES,
     compositionOptions: await compositionChoices(db, composition),
-    theme: await brandTheme(),
+    theme: await brandTheme(db),
     composition
   });
 }));

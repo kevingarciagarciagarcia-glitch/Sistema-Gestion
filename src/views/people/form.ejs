@@ -20,256 +20,316 @@
   const errorMessage = formError || null;
 %>
 
-<h1><%= isEdit ? 'Editar persona' : 'Nueva persona' %></h1>
+<%
+  const PP_ICONS = {
+    id: '<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6.17 15a3 3 0 0 1 5.66 0M16 10h2M16 14h2"/>',
+    briefcase: '<path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/>',
+    truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+    store: '<path d="M3 9h18l-1.5-5h-15z"/><path d="M5 9v11h14V9"/><path d="M10 20v-6h4v6"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'
+  };
+  const ppIcon = (name) => `<span class="pc-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PP_ICONS[name]}</svg></span>`;
+  const ppTheme = locals.theme || {};
+  const locked = typeof rolesLocked !== 'undefined' && rolesLocked;
+  // Un solo rol por persona. Si alguien tenía varios (de antes), se propone el principal.
+  const ROLE_PRIORITY = ['cliente', 'empleado', 'proveedor', 'accionista'];
+  const currentRole = ROLE_PRIORITY.find((r) => roles.includes(r)) || '';
+  const ROLE_HINTS = {
+    cliente: 'Pide los datos comerciales y de entrega.',
+    empleado: 'Pide el departamento y el cargo.',
+    proveedor: '',
+    accionista: ''
+  };
+%>
+
+<%# En la ventana de Proforma / Orden de pedido el título ya lo pone la ventana. %>
+<% if (!isModal) { %><h1 class="pc-title"><%= isEdit ? 'Editar persona' : 'Nueva persona' %></h1><% } %>
 
 <% if (errorMessage) { %>
   <div class="alert error"><%= errorMessage %></div>
 <% } %>
 
-<div class="card">
-  <form method="post" action="<%= isEdit ? `/personas/${p.id}` : '/personas' %>" id="person-form">
-    <% if (isModal) { %><input type="hidden" name="modal" value="1"><% } %>
-    <p class="muted" style="margin-top: 0;">Todos los campos son obligatorios.</p>
+<form method="post" action="<%= isEdit ? `/personas/${p.id}` : '/personas' %>" id="person-form" class="pc-form pp-form" data-locked-roles="<%= locked ? roles.join(',') : '' %>"
+  style="--pc-primary: <%= ppTheme.primary || '#2563eb' %>; --pc-accent: <%= ppTheme.accent || ppTheme.primary || '#2563eb' %>; --pc-soft: <%= ppTheme.soft || '#eff6ff' %>; --pc-line: <%= ppTheme.line || '#cbd5e1' %>;">
+  <% if (isModal) { %><input type="hidden" name="modal" value="1"><% } %>
+  <div class="pp-cards">
 
-    <h2>Datos generales</h2>
-    <div class="form-grid">
-      <div class="field">
-        <label for="type">Tipo</label>
-        <select id="type" name="type" required>
-          <option value="">Selecciona...</option>
-          <% Object.entries(PERSON_TYPE_LABELS).forEach(([key, label]) => { %>
-            <option value="<%= key %>" <%= p.type === key ? 'selected' : '' %>><%= label %></option>
-          <% }) %>
-        </select>
-      </div>
-      <div class="field" id="ruc-field">
-        <label for="ruc">RUC</label>
-        <input type="text" id="ruc" name="ruc" value="<%= value(p.ruc) %>">
-      </div>
-      <div class="field" id="cedula-field">
-        <label for="cedula">Cédula</label>
-        <input type="text" id="cedula" name="cedula" value="<%= value(p.cedula) %>">
-      </div>
-      <div class="field" id="passport-field">
-        <label for="passport">Pasaporte / Identificación</label>
-        <input type="text" id="passport" name="passport" value="<%= value(p.passport) %>">
-      </div>
-      <div class="field">
-        <label for="name">Nombre y apellido</label>
-        <input type="text" id="name" name="name" value="<%= value(p.name) %>" required>
-      </div>
-      <div class="field">
-        <label for="commercial_name">Nombre comercial</label>
-        <input type="text" id="commercial_name" name="commercial_name" value="<%= value(p.commercial_name) %>" required>
-        <span class="muted" style="font-size: 0.8rem;">Por defecto es el mismo nombre; puedes modificarlo.</span>
-      </div>
-      <div class="field">
-        <label for="phone">Teléfono</label>
-        <% const phoneList = String(p.phone || '').split(/[,;/]+/).map((t) => t.trim()).filter(Boolean); if (phoneList.length === 0) phoneList.push(''); %>
-        <div id="phone-list">
-          <% phoneList.forEach((ph, i) => { %>
-            <div class="email-row phone-row">
-              <input type="text" <%= i === 0 ? 'id=phone' : '' %> name="phones" aria-label="Teléfono" value="<%= ph %>" <%= i === 0 ? 'required' : '' %>>
-              <button type="button" class="btn secondary phone-remove" aria-label="Quitar teléfono">✕</button>
-            </div>
-          <% }) %>
-        </div>
-        <button type="button" class="btn secondary" id="add-phone" style="margin-top: 0.4rem;">+ Agregar teléfono</button>
-      </div>
-      <div class="field">
-        <label for="email">Correo</label>
-        <% const emailList = String(p.email || '').split(/[,;\s]+/).filter(Boolean); if (emailList.length === 0) emailList.push(''); %>
-        <div id="email-list">
-          <% emailList.forEach((em, i) => { %>
-            <div class="email-row">
-              <input type="email" <%= i === 0 ? 'id=email' : '' %> name="emails" aria-label="Correo" value="<%= em %>" <%= i === 0 ? 'required' : '' %>>
-              <button type="button" class="btn secondary email-remove" aria-label="Quitar correo">✕</button>
-            </div>
-          <% }) %>
-        </div>
-        <button type="button" class="btn secondary" id="add-email" style="margin-top: 0.4rem;">+ Agregar correo</button>
-      </div>
-      <div class="field">
-        <label for="province">Provincia</label>
-        <select id="province" name="province" required>
-          <option value="">Selecciona...</option>
-          <% PROVINCES.forEach(prov => { %>
-            <option value="<%= prov %>" <%= p.province === prov ? 'selected' : '' %>><%= prov %></option>
-          <% }) %>
-        </select>
-      </div>
-      <div class="field">
-        <label for="city">Ciudad</label>
-        <select id="city" name="city" required data-selected="<%= value(p.city) %>">
-          <option value="">Selecciona primero la provincia</option>
-        </select>
-      </div>
-      <div class="field" style="grid-column: 1 / -1;">
-        <label for="address">Dirección Matriz</label>
-        <input type="text" id="address" name="address" value="<%= value(p.address) %>" required>
-      </div>
-    </div>
-
-    <% const locked = typeof rolesLocked !== 'undefined' && rolesLocked; %>
-    <% if (locked) { %>
-      <%# Usuario vendedor: solo ve el rol Cliente, fijo. Los otros roles quedan ocultos
-          para que las secciones se muestren igual; el servidor ignora cualquier cambio. %>
-      <% if (roles.includes('cliente')) { %><h2>Rol</h2><% } %>
-      <div style="margin-bottom: 1.5rem;">
-        <% ROLES.forEach(role => { %>
-          <label style="<%= role === 'cliente' && roles.includes(role) ? 'display: flex;' : 'display: none;' %> align-items: center; gap: 0.5rem; margin-bottom: 0;">
-            <input type="checkbox" name="roles" value="<%= role %>" style="width: auto;" onclick="return false;" <%= roles.includes(role) ? 'checked' : '' %> <%= role === 'cliente' ? 'id=role-cliente' : '' %> <%= role === 'empleado' ? 'id=role-empleado' : '' %>>
-            <%= ROLE_LABELS[role] %>
-          </label>
-        <% }) %>
-      </div>
-    <% } else { %>
-    <h2>Roles</h2>
-    <p class="muted" style="margin: -0.25rem 0 1rem;">Selecciona uno o más roles. Al marcar <strong>Cliente</strong> se piden los datos comerciales y de entrega; al marcar <strong>Empleado</strong>, el departamento y el cargo.</p>
-    <div class="form-grid" style="margin-bottom: 1.5rem;">
-      <% ROLES.forEach(role => { %>
-        <label style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0;">
-          <input type="checkbox" name="roles" value="<%= role %>" style="width: auto;" <%= roles.includes(role) ? 'checked' : '' %> <%= role === 'cliente' ? 'id=role-cliente' : '' %> <%= role === 'empleado' ? 'id=role-empleado' : '' %>>
-          <%= ROLE_LABELS[role] %>
-        </label>
-      <% }) %>
-    </div>
-    <% } %>
-
-    <fieldset id="client-section" class="person-section">
-      <h2>Datos de cliente</h2>
-      <div class="form-grid">
-        <div class="field">
-          <label for="payment_days">Días plazo</label>
-          <input type="number" id="payment_days" name="payment_days" min="0" step="1" value="<%= value(p.payment_days, 0) %>" required>
-        </div>
-        <div class="field">
-          <label for="credit_amount">Monto de crédito</label>
-          <input type="number" id="credit_amount" name="credit_amount" min="0" step="0.01" value="<%= value(p.credit_amount, 0) %>" required>
-        </div>
-        <div class="field">
-          <label for="client_category">Categoría de cliente</label>
-          <select id="client_category" name="client_category" required>
-            <option value="">Selecciona...</option>
-            <% CLIENT_CATEGORIES.forEach(category => { %>
-              <option value="<%= category %>" <%= p.client_category === category ? 'selected' : '' %>><%= category %></option>
-            <% }) %>
-          </select>
-        </div>
-        <div class="field">
-          <label for="seller_id">Vendedor</label>
-          <select data-catalog="vendedores" id="seller_id" name="seller_id" required>
-            <option value="">Selecciona...</option>
-            <% sellers.forEach(seller => { %>
-              <option value="<%= seller.id %>" <%= Number(p.seller_id) === seller.id ? 'selected' : '' %>><%= seller.name %></option>
-            <% }) %>
-          </select>
-          <% if (sellers.length === 0) { %>
-            <span class="muted" style="font-size: 0.8rem;">No hay vendedores registrados. Créalos en Pedidos › Vendedores.</span>
-          <% } %>
-        </div>
-        <div class="field">
-          <label for="invoice_cutoff_day">Fecha límite de factura</label>
-          <select id="invoice_cutoff_day" name="invoice_cutoff_day" required>
-            <option value="">Día del mes...</option>
-            <%# Por defecto, el último día del mes (31: en meses más cortos, su último día). %>
-            <% const cutoffDay = Number(p.invoice_cutoff_day) || 31; %>
-            <% for (let day = 1; day <= 31; day += 1) { %>
-              <option value="<%= day %>" <%= cutoffDay === day ? 'selected' : '' %>><%= day === 31 ? 'Último día del mes' : `Día ${day}` %></option>
-            <% } %>
-          </select>
-        </div>
-      </div>
-
-      <h2>Detalles de entrega</h2>
-      <div class="form-grid">
-        <div class="field">
-          <label for="delivery_contact">Contacto</label>
-          <input type="text" id="delivery_contact" name="delivery_contact" value="<%= value(p.delivery_contact) %>" required>
-        </div>
-        <div class="field">
-          <label for="delivery_phone">Teléfono</label>
-          <input type="text" id="delivery_phone" name="delivery_phone" value="<%= value(p.delivery_phone) %>" required>
-        </div>
-        <div class="field">
-          <label for="delivery_time_from">Hora de entrega desde</label>
-          <input type="time" id="delivery_time_from" name="delivery_time_from" value="<%= value(p.delivery_time_from) %>" required>
-        </div>
-        <div class="field">
-          <label for="delivery_time_to">Hora de entrega hasta</label>
-          <input type="time" id="delivery_time_to" name="delivery_time_to" value="<%= value(p.delivery_time_to) %>" required>
-        </div>
-        <div class="field" style="grid-column: 1 / -1;">
-          <label>Días de entrega</label>
-          <div class="weekday-options" id="delivery-days">
-            <% WEEKDAYS.forEach(day => { %>
-              <label><input type="checkbox" name="delivery_days" value="<%= day.key %>" <%= deliveryDays.includes(day.key) ? 'checked' : '' %>> <%= day.label %></label>
-            <% }) %>
-          </div>
-        </div>
-        <div class="field" style="grid-column: 1 / -1;">
-          <label for="delivery_address">Dirección de entrega principal</label>
-          <input type="text" id="delivery_address" name="delivery_address" value="<%= value(p.delivery_address) %>" required>
-        </div>
-      </div>
-
-      <label style="display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0 1rem;">
-        <input type="checkbox" id="has_branches" name="has_branches" value="1" style="width: auto;" <%= Number(p.has_branches) === 1 ? 'checked' : '' %>>
-        <strong>Sucursales</strong>
-      </label>
-
-      <fieldset id="branches-section" class="person-section">
-        <div class="form-grid">
-          <div class="field">
-            <label for="branch_count">Cantidad de sucursales</label>
-            <input type="number" id="branch_count" name="branch_count" min="1" max="<%= MAX_BRANCHES %>" step="1" value="<%= value(p.branch_count) %>" required>
-          </div>
-        </div>
-        <div id="branch-rows"></div>
-      </fieldset>
-    </fieldset>
-
-    <fieldset id="employee-section" class="person-section">
-      <h2>Datos de empleado</h2>
-      <% if (catalog.every((d) => d.positions.length === 0)) { %>
-        <div class="alert error">
-          Todavía no hay cargos creados.
-          <% if (hasPermission('departamentos_cargos', 'agregar')) { %>
-            Créalos en <a href="/personas/departamentos" target="_blank" rel="noopener">Departamentos y cargos</a> y vuelve a abrir este formulario.
+    <section class="pc-card pp-wide">
+      <header class="pc-head"><%- ppIcon('id') %>Datos generales <small>Todos los campos son obligatorios.</small></header>
+      <div class="pp-g6">
+        <div class="field pp-s2">
+          <label for="role">Rol <span class="pc-req">*</span></label>
+          <% if (locked) { %>
+            <%# Usuario vendedor: el rol queda fijo (el servidor ignora cualquier cambio). %>
+            <% roles.forEach((role) => { %><input type="hidden" name="roles" value="<%= role %>"><% }) %>
+            <input type="text" value="<%= roles.map((r) => ROLE_LABELS[r]).join(', ') || '—' %>" readonly disabled class="pc-readonly">
           <% } else { %>
-            Pide a un administrador que los cree en «Departamentos y cargos».
+            <select id="role" name="roles" required>
+              <option value="">Selecciona el rol...</option>
+              <% ROLES.forEach((role) => { %>
+                <option value="<%= role %>" <%= currentRole === role ? 'selected' : '' %>><%= ROLE_LABELS[role] %></option>
+              <% }) %>
+            </select>
+            <small class="pc-note" id="role-hint"></small>
+            <% if (roles.length > 1) { %>
+              <small class="pp-warn">Esta persona tenía varios roles (<%= roles.map((r) => ROLE_LABELS[r]).join(', ') %>). Al guardar quedará solo el elegido.</small>
+            <% } %>
           <% } %>
         </div>
-      <% } else { %>
-        <p class="muted" style="margin: -0.25rem 0 1rem;">Elige el departamento y el cargo. Un empleado puede tener <strong>varios cargos</strong>, por ejemplo extrusor y sellador. El área de producción del cargo decide en qué máquinas aparece como operador.</p>
-      <% } %>
-      <div id="position-rows"></div>
-      <button type="button" class="btn secondary" id="add-position" style="margin-bottom: 1.5rem;">+ Agregar otro cargo</button>
+        <div class="field pp-s2">
+          <label for="type">Tipo</label>
+          <select id="type" name="type" required>
+            <option value="">Selecciona...</option>
+            <% Object.entries(PERSON_TYPE_LABELS).forEach(([key, label]) => { %>
+              <option value="<%= key %>" <%= p.type === key ? 'selected' : '' %>><%= label %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="field pp-s2" id="ruc-field">
+          <label for="ruc">RUC</label>
+          <input type="text" id="ruc" name="ruc" value="<%= value(p.ruc) %>">
+        </div>
+        <div class="field pp-s2" id="cedula-field">
+          <label for="cedula">Cédula</label>
+          <input type="text" id="cedula" name="cedula" value="<%= value(p.cedula) %>">
+        </div>
+        <div class="field pp-s2" id="passport-field">
+          <label for="passport">Pasaporte / Identificación</label>
+          <input type="text" id="passport" name="passport" value="<%= value(p.passport) %>">
+        </div>
+        <div class="field pp-s2" id="id-placeholder">
+          <label>Identificación</label>
+          <input type="text" disabled placeholder="Elige primero el tipo" class="pc-readonly">
+        </div>
+        <div class="field pp-s3">
+          <label for="name">Nombre y apellido</label>
+          <input type="text" id="name" name="name" value="<%= value(p.name) %>" required>
+        </div>
+        <div class="field pp-s3">
+          <label for="commercial_name">Nombre comercial <small class="pc-note">(por defecto, el mismo nombre)</small></label>
+          <input type="text" id="commercial_name" name="commercial_name" value="<%= value(p.commercial_name) %>" required>
+        </div>
+        <div class="field pp-s2">
+          <label for="province">Provincia</label>
+          <select id="province" name="province" required>
+            <option value="">Selecciona...</option>
+            <% PROVINCES.forEach(prov => { %>
+              <option value="<%= prov %>" <%= p.province === prov ? 'selected' : '' %>><%= prov %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="field pp-s2">
+          <label for="city">Ciudad</label>
+          <select id="city" name="city" required data-selected="<%= value(p.city) %>">
+            <option value="">Selecciona primero la provincia</option>
+          </select>
+        </div>
+        <div class="field pp-s2">
+          <label for="address">Dirección Matriz</label>
+          <input type="text" id="address" name="address" value="<%= value(p.address) %>" required>
+        </div>
+        <div class="field pp-s3">
+          <label for="phone">Teléfono</label>
+          <% const phoneList = String(p.phone || '').split(/[,;/]+/).map((t) => t.trim()).filter(Boolean); if (phoneList.length === 0) phoneList.push(''); %>
+          <div id="phone-list">
+            <% phoneList.forEach((ph, i) => { %>
+              <div class="email-row phone-row">
+                <input type="text" <%= i === 0 ? 'id=phone' : '' %> name="phones" aria-label="Teléfono" value="<%= ph %>" <%= i === 0 ? 'required' : '' %>>
+                <button type="button" class="btn secondary phone-remove" aria-label="Quitar teléfono">✕</button>
+              </div>
+            <% }) %>
+          </div>
+          <button type="button" class="pp-add" id="add-phone">+ Agregar teléfono</button>
+        </div>
+        <div class="field pp-s3">
+          <label for="email">Correo</label>
+          <% const emailList = String(p.email || '').split(/[,;\s]+/).filter(Boolean); if (emailList.length === 0) emailList.push(''); %>
+          <div id="email-list">
+            <% emailList.forEach((em, i) => { %>
+              <div class="email-row">
+                <input type="email" <%= i === 0 ? 'id=email' : '' %> name="emails" aria-label="Correo" value="<%= em %>" <%= i === 0 ? 'required' : '' %>>
+                <button type="button" class="btn secondary email-remove" aria-label="Quitar correo">✕</button>
+              </div>
+            <% }) %>
+          </div>
+          <button type="button" class="pp-add" id="add-email">+ Agregar correo</button>
+        </div>
+      </div>
+    </section>
+
+    <fieldset id="client-section" class="person-section pp-wide">
+      <div class="pp-cards">
+        <section class="pc-card pc-alt">
+          <header class="pc-head"><%- ppIcon('briefcase') %>Datos de cliente</header>
+          <div class="pc-grid pc-cols-2">
+            <div class="field">
+              <label for="payment_days">Días plazo</label>
+              <input type="number" id="payment_days" name="payment_days" min="0" step="1" value="<%= value(p.payment_days, 0) %>" required>
+            </div>
+            <div class="field">
+              <label for="credit_amount">Monto de crédito</label>
+              <input type="number" id="credit_amount" name="credit_amount" min="0" step="0.01" value="<%= value(p.credit_amount, 0) %>" required>
+            </div>
+            <div class="field">
+              <label for="client_category">Categoría de cliente</label>
+              <select id="client_category" name="client_category" required>
+                <option value="">Selecciona...</option>
+                <% CLIENT_CATEGORIES.forEach(category => { %>
+                  <option value="<%= category %>" <%= p.client_category === category ? 'selected' : '' %>><%= category %></option>
+                <% }) %>
+              </select>
+            </div>
+            <div class="field">
+              <label for="seller_id">Vendedor</label>
+              <select data-catalog="vendedores" id="seller_id" name="seller_id" required>
+                <option value="">Selecciona...</option>
+                <% sellers.forEach(seller => { %>
+                  <option value="<%= seller.id %>" <%= Number(p.seller_id) === seller.id ? 'selected' : '' %>><%= seller.name %></option>
+                <% }) %>
+              </select>
+              <% if (sellers.length === 0) { %>
+                <small class="pc-note">No hay vendedores registrados. Créalos en Pedidos › Vendedores.</small>
+              <% } %>
+            </div>
+            <div class="field pc-span">
+              <label for="invoice_cutoff_day">Fecha límite de factura</label>
+              <select id="invoice_cutoff_day" name="invoice_cutoff_day" required>
+                <option value="">Día del mes...</option>
+                <%# Por defecto, el último día del mes (31: en meses más cortos, su último día). %>
+                <% const cutoffDay = Number(p.invoice_cutoff_day) || 31; %>
+                <% for (let day = 1; day <= 31; day += 1) { %>
+                  <option value="<%= day %>" <%= cutoffDay === day ? 'selected' : '' %>><%= day === 31 ? 'Último día del mes' : `Día ${day}` %></option>
+                <% } %>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="pc-card">
+          <header class="pc-head"><%- ppIcon('truck') %>Detalles de entrega</header>
+          <div class="pc-grid pc-cols-2">
+            <div class="field">
+              <label for="delivery_contact">Contacto</label>
+              <input type="text" id="delivery_contact" name="delivery_contact" value="<%= value(p.delivery_contact) %>" required>
+            </div>
+            <div class="field">
+              <label for="delivery_phone">Teléfono</label>
+              <input type="text" id="delivery_phone" name="delivery_phone" value="<%= value(p.delivery_phone) %>" required>
+            </div>
+            <div class="field">
+              <label for="delivery_time_from">Hora de entrega desde</label>
+              <input type="time" id="delivery_time_from" name="delivery_time_from" value="<%= value(p.delivery_time_from) %>" required>
+            </div>
+            <div class="field">
+              <label for="delivery_time_to">Hora de entrega hasta</label>
+              <input type="time" id="delivery_time_to" name="delivery_time_to" value="<%= value(p.delivery_time_to) %>" required>
+            </div>
+            <div class="field pc-span">
+              <label>Días de entrega</label>
+              <div class="weekday-options" id="delivery-days">
+                <% WEEKDAYS.forEach(day => { %>
+                  <label><input type="checkbox" name="delivery_days" value="<%= day.key %>" <%= deliveryDays.includes(day.key) ? 'checked' : '' %>><span><%= day.label %></span></label>
+                <% }) %>
+              </div>
+            </div>
+            <div class="field pc-span">
+              <label for="delivery_address">Dirección de entrega principal</label>
+              <input type="text" id="delivery_address" name="delivery_address" value="<%= value(p.delivery_address) %>" required>
+            </div>
+          </div>
+        </section>
+
+        <section class="pc-card pp-wide">
+          <header class="pc-head"><%- ppIcon('store') %>Sucursales
+            <label class="pc-switch"><input type="checkbox" id="has_branches" name="has_branches" value="1" <%= Number(p.has_branches) === 1 ? 'checked' : '' %>> Tiene sucursales</label>
+          </header>
+          <p class="pc-empty" id="branches-empty">Sin sucursales.</p>
+          <fieldset id="branches-section" class="person-section">
+            <div class="pc-grid pc-cols-4">
+              <div class="field">
+                <label for="branch_count">Cantidad de sucursales</label>
+                <input type="number" id="branch_count" name="branch_count" min="1" max="<%= MAX_BRANCHES %>" step="1" value="<%= value(p.branch_count) %>" required>
+              </div>
+            </div>
+            <div id="branch-rows"></div>
+          </fieldset>
+        </section>
+      </div>
     </fieldset>
 
+    <fieldset id="employee-section" class="person-section pp-wide">
+      <section class="pc-card pc-alt">
+        <header class="pc-head"><%- ppIcon('users') %>Datos de empleado</header>
+        <% if (catalog.every((d) => d.positions.length === 0)) { %>
+          <div class="alert error">
+            Todavía no hay cargos creados.
+            <% if (hasPermission('departamentos_cargos', 'agregar')) { %>
+              Créalos en <a href="/personas/departamentos" target="_blank" rel="noopener">Departamentos y cargos</a> y vuelve a abrir este formulario.
+            <% } else { %>
+              Pide a un administrador que los cree en «Departamentos y cargos».
+            <% } %>
+          </div>
+        <% } else { %>
+          <p class="pc-note" style="margin: -0.2rem 0 0.6rem;">Un empleado puede tener <strong>varios cargos</strong>, por ejemplo extrusor y sellador. El área de producción del cargo decide en qué máquinas aparece como operador.</p>
+        <% } %>
+        <div id="position-rows"></div>
+        <button type="button" class="pp-add" id="add-position">+ Agregar otro cargo</button>
+      </section>
+    </fieldset>
+  </div>
+
+  <div class="pc-actions">
     <button class="btn" type="submit">Guardar</button>
     <% if (isModal) { %>
       <button type="button" class="btn secondary" id="cancel-modal-btn">Cancelar</button>
     <% } else { %>
       <a class="btn secondary" href="/personas">Cancelar</a>
     <% } %>
-  </form>
-</div>
+  </div>
+</form>
 
 <style>
   .person-section { border: 0; padding: 0; margin: 0; min-width: 0; }
-  .weekday-options { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
-  .weekday-options label { display: flex; align-items: center; gap: 0.35rem; margin: 0; font-weight: normal; }
-  .weekday-options input { width: auto; }
-  .branch-row { border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 0.75rem; }
-  .branch-row h3 { margin: 0 0 0.5rem; font-size: 0.95rem; }
-  .position-row { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 0.75rem; align-items: end; margin-bottom: 0.75rem; }
+  .pp-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; }
+  .pp-wide { grid-column: 1 / -1; }
+  .pp-g6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.5rem 0.7rem; align-items: start; }
+  .pp-s2 { grid-column: span 2; }
+  .pp-s3 { grid-column: span 3; }
+  .pp-form .pp-g6 .field { margin: 0; min-width: 0; }
+  .pp-form .pp-g6 label { display: block; margin-bottom: 0.2rem; font-size: 0.72rem; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+  .pp-form .pp-g6 :is(input:not([type="checkbox"]):not([type="radio"]), select),
+  .pp-form .branch-row :is(input, select), .pp-form .position-row select { padding: 0.38rem 0.55rem; font-size: 0.9rem; min-height: 2.1rem; border-radius: 8px; }
+  .pp-form #role { font-weight: 600; border-color: color-mix(in srgb, var(--pc-primary) 45%, #fff); background: var(--pc-soft); }
+  .pp-warn { display: block; margin-top: 0.25rem; font-size: 0.72rem; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 0.25rem 0.45rem; }
+  .pp-add { border: 0; background: none; padding: 0.15rem 0; margin-top: 0.1rem; font-size: 0.8rem; font-weight: 600; color: var(--pc-primary); cursor: pointer; }
+  .pp-add:hover { text-decoration: underline; }
+  .weekday-options { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .weekday-options label { margin: 0; cursor: pointer; }
+  .weekday-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .weekday-options span { display: inline-block; padding: 0.25rem 0.6rem; border: 1px solid var(--pc-line); border-radius: 999px; font-size: 0.8rem; font-weight: 600; color: var(--muted); background: #fff; }
+  .weekday-options input:checked + span { background: var(--pc-accent); border-color: var(--pc-accent); color: #fff; }
+  .weekday-options input:focus-visible + span { outline: 2px solid var(--pc-accent); outline-offset: 2px; }
+  .pp-form .pc-grid label { font-size: 0.72rem; }
+  .branch-row { border: 1px solid var(--pc-line); border-radius: 10px; padding: 0.55rem 0.75rem; margin-top: 0.55rem; background: var(--pc-soft); }
+  .branch-row h3 { margin: 0 0 0.4rem; font-size: 0.8rem; color: var(--pc-primary); text-transform: uppercase; letter-spacing: 0.04em; }
+  .branch-row .pc-grid .field { margin: 0; }
+  .position-row { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 0.6rem; align-items: end; margin-bottom: 0.5rem; }
   .position-row .field { margin: 0; }
-  .position-area { font-size: 0.78rem; color: var(--muted); margin-top: 0.2rem; min-height: 1em; }
-  @media (max-width: 640px) { .position-row { grid-template-columns: 1fr; } }
-  .email-row { display: flex; gap: 0.4rem; align-items: center; margin-bottom: 0.4rem; }
+  .position-row label { display: block; margin-bottom: 0.2rem; font-size: 0.72rem; font-weight: 600; color: var(--muted); }
+  .position-area { font-size: 0.75rem; color: var(--pc-accent); margin-top: 0.2rem; min-height: 1em; }
+  .email-row { display: flex; gap: 0.35rem; align-items: center; margin-bottom: 0.35rem; }
   .email-row input { flex: 1; min-width: 0; }
-  .email-row .email-remove { padding: 0.35rem 0.6rem; }
+  .email-row .btn { padding: 0.3rem 0.55rem; }
+  @media (max-width: 820px) {
+    .pp-cards { grid-template-columns: 1fr; }
+    .pp-g6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pp-s2 { grid-column: span 1; }
+    .pp-s3 { grid-column: 1 / -1; }
+  }
+  @media (max-width: 480px) {
+    .pp-g6 { grid-template-columns: 1fr; }
+    .position-row { grid-template-columns: 1fr; }
+  }
 </style>
 
 <script>
@@ -361,6 +421,8 @@
         document.getElementById(fieldId).style.display = active ? '' : 'none';
         document.getElementById(inputId).required = active;
       });
+      // Sin tipo elegido, un recuadro indica dónde irá la identificación.
+      document.getElementById('id-placeholder').style.display = idFields[typeSelect.value] ? 'none' : '';
     }
     typeSelect.addEventListener('change', updateTypeFields);
     updateTypeFields();
@@ -398,18 +460,28 @@
     provinceSelect.addEventListener('change', () => fillCities(''));
     fillCities(citySelect.dataset.selected);
 
+    // ---- Rol (uno solo): decide qué secciones se muestran. Si está fijo (usuario vendedor), viene del servidor.
+    const roleSelect = document.getElementById('role');
+    const roleHint = document.getElementById('role-hint');
+    const ROLE_HINTS = <%- JSON.stringify(ROLE_HINTS) %>;
+    const LOCKED_ROLES = (document.getElementById('person-form').dataset.lockedRoles || '').split(',').filter(Boolean);
+    const hasRole = (role) => (roleSelect ? roleSelect.value === role : LOCKED_ROLES.includes(role));
+
     // ---- Datos de cliente: solo si tiene el rol Cliente (una sección desactivada no se envía)
-    const clientRole = document.getElementById('role-cliente');
     const clientSection = document.getElementById('client-section');
     const hasBranches = document.getElementById('has_branches');
     const branchesSection = document.getElementById('branches-section');
+    const branchesEmpty = document.getElementById('branches-empty');
     let updateSections = function () {
-      clientSection.disabled = !clientRole.checked;
-      clientSection.style.display = clientRole.checked ? '' : 'none';
-      branchesSection.disabled = !clientRole.checked || !hasBranches.checked;
-      branchesSection.style.display = clientRole.checked && hasBranches.checked ? '' : 'none';
+      const isClient = hasRole('cliente');
+      clientSection.disabled = !isClient;
+      clientSection.style.display = isClient ? '' : 'none';
+      branchesSection.disabled = !isClient || !hasBranches.checked;
+      branchesSection.style.display = isClient && hasBranches.checked ? '' : 'none';
+      branchesEmpty.hidden = hasBranches.checked;
+      if (roleHint) roleHint.textContent = ROLE_HINTS[roleSelect.value] || '';
     };
-    clientRole.addEventListener('change', () => updateSections());
+    if (roleSelect) roleSelect.addEventListener('change', () => updateSections());
     hasBranches.addEventListener('change', () => updateSections());
 
     // ---- Sucursales: una fila por sucursal según la cantidad
@@ -431,8 +503,8 @@
         row.className = 'branch-row';
         row.innerHTML = `
           <h3>Sucursal ${i + 1}</h3>
-          <div class="form-grid">
-            <div class="field" style="grid-column: 1 / -1;"><label>Dirección</label>
+          <div class="pc-grid pc-cols-4">
+            <div class="field pc-span-2"><label>Dirección</label>
               <input type="text" data-f="address" name="branches[${i}][address]" value="${escapeAttr(b.address)}" required></div>
             <div class="field"><label>Nombre del encargado</label>
               <input type="text" data-f="manager_name" name="branches[${i}][manager_name]" value="${escapeAttr(b.manager_name)}" required></div>
@@ -446,7 +518,6 @@
     renderBranches();
 
     // ---- Datos de empleado: filas Departamento → Cargo (puede tener varios cargos)
-    const employeeRole = document.getElementById('role-empleado');
     const employeeSection = document.getElementById('employee-section');
     const positionRows = document.getElementById('position-rows');
     const addPosition = document.getElementById('add-position');
@@ -501,20 +572,19 @@
     const baseUpdateSections = updateSections;
     updateSections = function () {
       baseUpdateSections();
-      employeeSection.disabled = !employeeRole.checked;
-      employeeSection.style.display = employeeRole.checked ? '' : 'none';
+      employeeSection.disabled = !hasRole('empleado');
+      employeeSection.style.display = hasRole('empleado') ? '' : 'none';
     };
-    employeeRole.addEventListener('change', updateSections);
     updateSections();
 
     // ---- Validaciones que el navegador no hace solo
     document.getElementById('person-form').addEventListener('submit', (event) => {
-      if (employeeRole.checked && !positionRows.querySelector('.position-row')) {
+      if (hasRole('empleado') && !positionRows.querySelector('.position-row')) {
         event.preventDefault();
         alert('Datos de empleado: todavía no hay cargos creados. Créalos en «Departamentos y cargos».');
         return;
       }
-      if (!clientRole.checked) return;
+      if (!hasRole('cliente')) return;
       const days = document.querySelectorAll('input[name="delivery_days"]:checked').length;
       if (days === 0) {
         event.preventDefault();

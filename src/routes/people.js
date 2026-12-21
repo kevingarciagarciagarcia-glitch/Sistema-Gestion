@@ -18,6 +18,7 @@ import {
 } from '../personFields.js';
 import { buildClientTemplate, normalizeId, parseClientWorkbook } from '../peopleImport.js';
 import { getCatalog, parsePositionIds, positionsByPerson } from '../jobPositions.js';
+import { brandTheme } from '../brandTheme.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, defParamCharset: 'utf8' });
@@ -70,7 +71,8 @@ async function renderForm(res, { person, roles, branches = [], positions = [], m
     MAX_BRANCHES,
     MAX_EMAILS,
     MAX_PHONES,
-    sellers: await getSellers()
+    sellers: await getSellers(),
+    theme: await brandTheme(db)
   });
 }
 
@@ -156,6 +158,9 @@ async function insertPerson(executor, general) {
 
 async function parseRequest(body, forcedRoles = null) {
   const roles = forcedRoles || selectedRoles(body);
+  // Cada persona tiene un solo rol (se elige en un desplegable).
+  if (!forcedRoles && roles.length === 0) return { error: 'Selecciona el rol de la persona.', roles, positionIds: [] };
+  if (!forcedRoles && roles.length > 1) return { error: 'Elige un solo rol para la persona.', roles, positionIds: [] };
   const sellerIds = (await getSellers()).map((s) => s.id);
   const parsed = parsePersonForm(body, { isClient: roles.includes('cliente'), sellerIds });
   if (parsed.error) return { ...parsed, roles, positionIds: [] };
