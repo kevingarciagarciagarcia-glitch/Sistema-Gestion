@@ -154,6 +154,7 @@ Dos valoraciones con la **misma escala de 1 a 5 estrellas** y una observación:
 - Cuando un ticket pasa a **Resuelto**, su autor ve un aviso y, en el detalle, un recuadro: **«¿Quedó resuelto como esperabas?»** con 1 a 5 estrellas y una observación.
 - La observación es **opcional con 3 a 5 estrellas** y **obligatoria con 1 o 2** (como el motivo de Zendesk en notas bajas).
 - Se puede valorar **una sola vez**. Al valorar, el ticket pasa a **Cerrado**. Solo **quien creó el ticket** puede valorarlo y, con eso, cerrarlo.
+- **Única excepción: autor desactivado.** Si el usuario que creó el ticket está **inactivo**, un gestor puede cerrarlo sin valoración desde el detalle, con un **motivo obligatorio**. Queda como Cerrado con la marca «Cerrado sin valoración (usuario inactivo)», el cierre se registra en el historial y en el Log de Actividades, y el ticket no cuenta en el promedio de «Satisfacción de tickets». Si el usuario se reactiva, el ticket no se reabre.
 - **No hay cierre automático.** Mientras no haya valoración, el ticket queda en Resuelto y su autor recibe el aviso `ticket_valorar_pendiente` («Tienes un ticket resuelto por valorar: TK-0015»):
   - El **primer aviso sale al día siguiente** de pasar a Resuelto (no el mismo día).
   - Se **repite una vez al día** hasta que lo valore.
@@ -270,7 +271,8 @@ CREATE TABLE IF NOT EXISTS tickets (
   priority TEXT NOT NULL DEFAULT 'media' CHECK (priority IN ('baja','media','alta','critica')),
   status TEXT NOT NULL DEFAULT 'nuevo' CHECK (status IN
     ('nuevo','revision','planificado','desarrollo','resuelto','cerrado','rechazado','duplicado')),
-  status_reason TEXT,                                -- motivo de rechazo
+  status_reason TEXT,                                -- motivo de rechazo o de cierre sin valoración
+  closed_without_rating BOOLEAN NOT NULL DEFAULT false, -- cerrado por un gestor porque el autor está inactivo
   duplicate_of INTEGER REFERENCES tickets(id) ON DELETE SET NULL,
   assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
   due_date DATE,
@@ -370,6 +372,7 @@ CREATE TABLE IF NOT EXISTS ticket_settings (          -- una sola fila
 | POST | `/tickets/:code/gestion` | tickets_gestionar · Modificar | Estado, motivo, duplicado de, prioridad, responsable, fecha objetivo. |
 | POST | `/tickets/:code/reabrir` | autor | Reabrir desde Resuelto con comentario. |
 | POST | `/tickets/:code/valorar` | autor | Valoración 1 a 5 + observación. |
+| POST | `/tickets/:code/cerrar-sin-valoracion` | tickets_gestionar · Modificar + autor inactivo | Cerrar con motivo cuando el autor está desactivado. |
 | GET | `/tickets/adjuntos/:id` | puede ver el ticket | Descargar o mostrar un adjunto. |
 | GET | `/tickets/api/parecidos?titulo=&modulo=` | tickets · Agregar | Tickets abiertos parecidos (JSON). |
 | GET | `/tickets/exportar` | tickets · Consultar | Excel con los filtros aplicados. |
@@ -404,7 +407,7 @@ CREATE TABLE IF NOT EXISTS ticket_settings (          -- una sola fila
 | Escala de valoración | Entero de 1 a 5. Observación obligatoria con 1 o 2. |
 | Votos | Uno por usuario y ticket. |
 | Valoración del ticket | Una sola vez, solo quien creó el ticket. |
-| Cierre | **Solo con valoración.** No hay cierre automático ni cierre sin valorar. |
+| Cierre | **Solo con valoración.** No hay cierre automático. Única excepción: si el autor está desactivado, un gestor lo cierra con motivo. |
 | Aviso «por valorar» | Desde el día siguiente al Resuelto, una vez al día, hasta que se valore. No se puede desactivar. |
 | Valoración por módulo | Una por usuario, módulo y periodo; se puede corregir dentro del periodo. Solo los módulos a los que el usuario tiene acceso. |
 | Cambio de frecuencia | Rige desde el próximo periodo. |
@@ -453,7 +456,7 @@ Cada fase termina con `npm test` en verde y una prueba manual con dos usuarios (
 
 1. Tablas `module_ratings` y `ticket_settings`, y la pantalla **Configuración** (frecuencia, mostrar autor, recordatorio).
 2. Cálculo de periodos según la frecuencia en `src/tickets.js`, con pruebas para cada frecuencia y para el cambio que rige desde el próximo periodo.
-3. Valoración del ticket resuelto: recuadro en el detalle, cierre al valorar, aviso `ticket_valoracion_baja` con 1 o 2.
+3. Valoración del ticket resuelto: recuadro en el detalle, cierre al valorar, aviso `ticket_valoracion_baja` con 1 o 2, y botón del gestor «Cerrar sin valoración» que solo aparece si el autor está inactivo.
 4. `src/ticketReminders.js`: tarea horaria que envía `ticket_valorar_pendiente` desde el día siguiente, una vez al día, y el recordatorio de inicio de periodo. Arrancarla como la de proformas vencidas.
 5. Pantalla **Valorar módulos** y `src/ratingsStore.js`.
 6. **Tabla de valoración** con promedio, variación, distribución, observaciones, tickets abiertos y satisfacción de tickets; fila «Sistema completo»; exportar a Excel.
@@ -476,6 +479,7 @@ Cada fase termina con `npm test` en verde y una prueba manual con dos usuarios (
 - Transiciones permitidas: no se puede pasar de Nuevo a Cerrado, Rechazado exige motivo, Duplicado exige ticket original distinto del propio.
 - Módulo y ventana a partir de una URL (`/pedidos/31/editar` → Ventas › Órdenes de Pedido).
 - Valoración: entero de 1 a 5; observación obligatoria con 1 o 2; una sola vez por ticket.
+- Cerrar sin valoración: solo si el ticket está Resuelto y su autor inactivo, con motivo; con el autor activo debe fallar.
 - Periodo según la frecuencia (mensual, bimestral, trimestral, semestral, anual) para una fecha dada, en zona horaria de Ecuador (America/Guayaquil), y el periodo anterior.
 - Cambio de frecuencia: rige desde el inicio del próximo periodo.
 - Aviso «por valorar»: no sale el mismo día del Resuelto, sale al día siguiente y luego una vez al día hasta valorar.
@@ -502,11 +506,11 @@ Cada fase termina con `npm test` en verde y una prueba manual con dos usuarios (
 2. **Frecuencia de la valoración por módulo:** configurable desde **Tickets › Configuración** (2.10).
 3. **Sin cierre automático:** un ticket resuelto debe tener al menos una valoración para cerrarse. Solo quien lo ingresó lo valora y así lo cierra. El aviso para valorar sale desde el día siguiente y se repite hasta que valore (2.8).
 4. **Mostrar el autor de las observaciones:** interruptor en **Tickets › Configuración** para habilitarlo o no (2.10).
+5. **Autor desactivado:** si quien creó el ticket se desactiva antes de valorar, el gestor puede cerrarlo con un motivo (2.8). Confirmado el 21/12/2026.
 
 ### 6.2 Puntos a vigilar
 
 - **Tickets resueltos acumulados.** Como no hay cierre automático, si un autor no valora, su ticket queda en Resuelto indefinidamente. La lista tendrá el filtro «Resueltos por valorar» para que el gestor los vea y le recuerde a la persona.
-- **Autor desactivado.** Si el usuario que creó un ticket se desactiva antes de valorar, nadie podría cerrarlo. Propuesta: en ese caso el gestor puede cerrarlo con un motivo, y queda marcado «Cerrado sin valoración (usuario inactivo)». Confirmar antes de la fase 3.
 - **Aviso diario.** Un usuario con varios tickets por valorar recibirá un aviso por ticket cada día. Si resulta molesto, se puede agrupar en uno solo («Tienes 3 tickets por valorar»).
 - **Tamaño de la base.** Los adjuntos se guardan en PostgreSQL (`BYTEA`), como las imágenes de pedidos. Con el límite de 3 × 5 MB por ticket no debería ser un problema, pero conviene revisarlo si el uso crece.
 - **Valoraciones con pocas opiniones.** Un promedio con 1 o 2 opiniones no es representativo; la tabla mostrará siempre el número de opiniones junto al promedio.
