@@ -1551,6 +1551,16 @@ async function initSchema() {
     );
     CREATE UNIQUE INDEX IF NOT EXISTS production_finish_requests_one_pending
       ON production_finish_requests (production_order_id) WHERE status = 'pendiente';
+
+    -- Modo operador sin internet: hora real en que se pesó la pieza y registros ya recibidos (no se duplican al reintentar).
+    ALTER TABLE production_records ADD COLUMN IF NOT EXISTS captured_at TIMESTAMPTZ;
+    CREATE TABLE IF NOT EXISTS operator_offline_ops (
+      client_id TEXT PRIMARY KEY,
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      record_id INTEGER REFERENCES production_records(id) ON DELETE SET NULL,
+      message TEXT,
+      received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
   `);
 
   const { n: userCount } = await prepare('SELECT COUNT(*) AS n FROM users').get();

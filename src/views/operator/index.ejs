@@ -125,6 +125,15 @@
     .op-req-note[hidden] { display: none; }
     .op-ok { background: #16a34a; border-color: #16a34a; }
     .op-theme { font-size: 1rem; }
+    .op-sync { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; border-radius: 12px; padding: 0.65rem 0.9rem; margin-bottom: 0.9rem; font-weight: 700; background: #fef3c7; border: 1px solid #f59e0b; color: #78350f; }
+    .op-sync.off { background: #fee2e2; border-color: #ef4444; color: #7f1d1d; }
+    .op-sync.ok { background: #dcfce7; border-color: #22c55e; color: #14532d; }
+    .op-sync[hidden] { display: none; }
+    .op-sync small { font-weight: 600; }
+    .op-sync .btn { padding: 0.25rem 0.7rem; font-size: 0.85rem; }
+    .op-sync-errors { flex-basis: 100%; margin: 0; padding-left: 1.2rem; font-weight: 600; font-size: 0.88rem; }
+    .op-pieces tr.queued td { color: #92400e; font-style: italic; }
+    body.op.dark .op-pieces tr.queued td { color: #fcd34d; }
     .op-toast { position: fixed; right: 1.2rem; bottom: 1.2rem; z-index: 900; background: #0f172a; color: #fff; padding: 0.85rem 1.1rem; border-radius: 12px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.3); max-width: 480px; font-size: 1rem; font-weight: 600; }
     .op-toast.error { background: #b91c1c; }
     .op-toast.success { background: #15803d; }
@@ -164,6 +173,7 @@
         <p>Pide al administrador que, en Administración › Usuarios, elija tu ficha de empleado en «Empleado (Modo operador)».</p>
       </div>
     <% } else { %>
+      <div class="op-sync" data-sync hidden></div>
       <div data-root><div class="op-empty">Cargando…</div></div>
     <% } %>
   </main>
@@ -198,6 +208,12 @@
       const CAN_ADD = <%- JSON.stringify(Boolean(can.add)) %>;
       const ADMIN = <%- JSON.stringify(admin) %>;
       const CAN_AUTH = <%- JSON.stringify(Boolean(can.authorize)) %>;
+      const USER_ID = <%- JSON.stringify(currentUser.id) %>;
+      const QUEUE_KEY = `opQueue:${USER_ID}`;
+      const ERRORS_KEY = `opQueueErrors:${USER_ID}`;
+      const syncEl = document.querySelector('[data-sync]');
+      let online = navigator.onLine;
+      let syncing = false;
       const root = document.querySelector('[data-root]');
       const toastEl = document.querySelector('[data-toast]');
       const printFrame = document.querySelector('[data-print-frame]');
@@ -227,11 +243,95 @@
 
       const personParam = () => (personSel ? `?persona=${encodeURIComponent(personSel.value)}` : '');
 
+      // ------------------------------------------------ Sin internet: registros guardados en el equipo
+      const readList = (key) => { try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { return []; } };
+      const writeList = (key, list) => localStorage.setItem(key, JSON.stringify(list));
+      const queue = () => readList(QUEUE_KEY);
+      const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
+
+      function enqueue(machine, body) {
+        const list = queue();
+        const entry = { client_id: newId(), machine_id: machine.id, machine: machine.code, captured_at: new Date().toISOString(), body };
+        list.push(entry);
+        writeList(QUEUE_KEY, list);
+        return entry;
+      }
+
+      function syncBanner() {
+        const list = queue();
+        const errors = readList(ERRORS_KEY);
+        if (online && !list.length && !errors.length) { syncEl.hidden = true; return; }
+        syncEl.hidden = false;
+        syncEl.className = `op-sync ${!online ? 'off' : list.length ? '' : 'ok'}`;
+        let html = !online
+          ? `📴 Sin conexión. Puedes seguir registrando: se guarda en este equipo${list.length ? ` (${list.length} por subir)` : ''} y se sube solo al volver internet.`
+          : list.length ? `⏳ Subiendo ${list.length} registro${list.length === 1 ? '' : 's'} guardado${list.length === 1 ? '' : 's'} sin internet…` : '';
+        if (errors.length) {
+          html += `${html ? '<br>' : ''}⚠ ${errors.length} registro${errors.length === 1 ? '' : 's'} hecho${errors.length === 1 ? '' : 's'} sin internet no se pudo subir. Avisa a tu supervisor:
+            <ul class="op-sync-errors">${errors.map((e) => `<li>${esc(e.machine)} · ${num(e.body.gross)} kg brutos a las ${time(e.captured_at)}: ${esc(e.error)}</li>`).join('')}</ul>
+            <button type="button" class="btn secondary" data-clear-errors>Entendido</button>`;
+        }
+        syncEl.innerHTML = html;
+        syncEl.querySelector('[data-clear-errors]')?.addEventListener('click', () => { writeList(ERRORS_KEY, []); syncBanner(); });
+      }
+
+      // Sube los registros guardados, en el orden en que se pesaron. Un rechazo del servidor (p. ej. la orden ya terminó)
+      // pasa a la lista de errores; un corte de red detiene la subida hasta el siguiente intento.
+      async function syncQueue() {
+        if (syncing || !queue().length) return;
+        syncing = true;
+        let sent = 0;
+        try {
+          while (queue().length) {
+            const entry = queue()[0];
+            let res; let json;
+            try {
+              res = await fetch(`/operador/maquina/${entry.machine_id}/registrar`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({ ...entry.body, client_id: entry.client_id, captured_at: entry.captured_at, confirm_heavy: true })
+              });
+            } catch (e) { setOnline(false); break; }
+            setOnline(true);
+            if (res.redirected || res.status === 401) { toast('Tu sesión venció: entra de nuevo para subir los registros guardados.', 'error'); break; }
+            json = await res.json().catch(() => ({}));
+            if (res.status >= 500 || res.status === 409) break;
+            const rest = queue().filter((e) => e.client_id !== entry.client_id);
+            writeList(QUEUE_KEY, rest);
+            if (res.ok) sent += 1;
+            else writeList(ERRORS_KEY, [...readList(ERRORS_KEY), { ...entry, error: json.error || `Error ${res.status}` }]);
+          }
+        } finally {
+          syncing = false;
+          syncBanner();
+        }
+        if (sent) { toast(`✔ Se subieron ${sent} registro${sent === 1 ? '' : 's'} hecho${sent === 1 ? '' : 's'} sin internet.`, 'success'); await load(); }
+      }
+
+      function setOnline(value) {
+        if (online === value) return;
+        online = value;
+        syncBanner();
+        if (online) syncQueue();
+      }
+      window.addEventListener('online', () => { setOnline(true); syncQueue(); load(); });
+      window.addEventListener('offline', () => setOnline(false));
+
       async function load({ keep = true } = {}) {
-        const res = await fetch(`/operador/datos${personParam()}`, { headers: { Accept: 'application/json' } });
+        let res;
+        try {
+          res = await fetch(`/operador/datos${personParam()}`, { headers: { Accept: 'application/json' } });
+        } catch (e) {
+          // Sin conexión y sin copia guardada: se queda lo que ya está en pantalla.
+          setOnline(false);
+          if (!data) root.innerHTML = '<div class="op-empty"><h2>Sin conexión</h2><p>Abre esta pantalla una vez con internet para poder usarla sin conexión.</p></div>';
+          return;
+        }
         if (res.status === 401 || res.redirected) { location.href = '/login?redirect=/operador'; return; }
         const json = await res.json();
         if (!res.ok) { root.innerHTML = `<div class="op-empty">${esc(json.error || 'No se pudo cargar.')}</div>`; return; }
+        if (json.user_id !== USER_ID) return;
+        // El service worker entrega la última copia si no hay red: se nota porque navigator.onLine es falso o la copia es vieja.
+        if (!navigator.onLine) setOnline(false);
         data = json;
         if (!keep || !data.machines.some((c) => c.machine.id === selected)) selected = data.machines[0]?.machine.id || null;
         render();
@@ -361,7 +461,7 @@
           html += weighView(c);
         }
         html += finishView(c);
-        html += piecesView(o);
+        html += piecesView(o, c.machine.id);
         return html;
       }
 
@@ -406,7 +506,15 @@
           </div>`;
       }
 
-      function piecesView(o) {
+      function piecesView(o, machineId) {
+        const pending = queue().filter((e) => e.machine_id === machineId).reverse();
+        if (pending.length) {
+          return `
+          <table class="op-pieces">
+            <thead><tr><th>Pieza</th><th>Hora</th><th style="text-align:right">Bruto (kg)</th><th>Fundas</th><th>Estado</th><th></th></tr></thead>
+            <tbody>${pending.map((e) => `<tr class="queued"><td>⏳ Guardada en el equipo</td><td>${time(e.captured_at)}</td><td style="text-align:right">${num(e.body.gross)}</td><td>${esc(e.body.units || '')}</td><td>Por subir</td><td></td></tr>`).join('')}</tbody>
+          </table>` + piecesView(o, null);
+        }
         if (!o.records.length) return '<p class="muted" style="margin-top:0.9rem">Todavía no hay piezas registradas en esta orden.</p>';
         return `
           <table class="op-pieces">
@@ -414,7 +522,7 @@
             <tbody>${o.records.map((r) => `
               <tr class="${r.status === 'anulado' ? 'void' : ''}">
                 <td><b>${esc(r.code)}</b></td><td>${time(r.created_at)}</td><td style="text-align:right">${num(r.net_kg)}</td>
-                <td>${r.units ?? ''}</td><td>${esc(r.operator || '')}</td>
+                <td>${r.units ?? ''}</td><td>${esc(r.operator || '')}${r.captured_at ? ' <span class="op-chip" title="Pesada sin internet a las ' + time(r.captured_at) + '">📴</span>' : ''}</td>
                 <td>${r.status === 'anulado' ? '<span class="op-chip stop">Anulado</span>' : `<button type="button" class="op-print" data-print="${r.id}" title="Imprimir etiqueta">🏷</button>`}</td>
               </tr>`).join('')}</tbody>
           </table>`;
@@ -484,8 +592,33 @@
         busy = true;
         const btn = root.querySelector('[data-register]');
         if (btn) btn.disabled = true;
+        // Sin internet: se revisa aquí lo que se pueda y se guarda en el equipo.
+        const saveOffline = async () => {
+          const g = Number(String(body.gross || '').replace(',', '.'));
+          if (!(g > 0) || g > 5000) { toast('Ingresa un peso bruto mayor que cero (máximo 5000 kg).', 'error'); return; }
+          if (c.machine.area === 'impresion' && !body.source_record_id && !String(body.source_code || '').trim()) { toast('Elige o escanea el rollo de extrusión.', 'error'); return; }
+          const tare = body.tare_apply ? TARES.find((t) => t.id === Number(body.tare_id)) : null;
+          const net = g - (tare ? tare.kg : 0);
+          if (!confirmHeavy && c.order?.kgPerStop && c.machine.area !== 'sellado' && net > c.order.kgPerStop * 2) {
+            busy = false;
+            const ok = await window.appConfirm({ title: 'Peso alto', message: `El peso neto (${num(net)} kg) es más del doble de los kg por parada (${num(c.order.kgPerStop)} kg). ¿Es correcto?`, tone: 'warning', confirmText: 'Sí, guardar' });
+            if (!ok) return;
+            busy = true;
+          }
+          enqueue(c.machine, { ...body, confirm_heavy: true });
+          toast(`📴 Sin conexión: ${PIECE[c.machine.piece] || 'Pieza'} de ${num(net)} kg guardado en el equipo. Se sube solo al volver internet.`, 'success');
+          const input = document.getElementById('op-gross');
+          if (input) input.value = '';
+          syncBanner();
+          render();
+          document.getElementById('op-gross')?.focus();
+        };
         try {
-          const { res, json } = await post(`/operador/maquina/${c.machine.id}/registrar`, body);
+          if (!online || !navigator.onLine) { setOnline(false); await saveOffline(); return; }
+          let res; let json;
+          try {
+            ({ res, json } = await post(`/operador/maquina/${c.machine.id}/registrar`, body));
+          } catch (e) { setOnline(false); await saveOffline(); return; }
           if (res.status === 422 && json.heavy) {
             busy = false;
             const ok = await window.appConfirm({ title: 'Peso alto', message: json.error, tone: 'warning', confirmText: 'Sí, registrar' });
@@ -507,7 +640,10 @@
         if (busy) return;
         busy = true;
         try {
-          const { res, json } = await post(url, body);
+          let res; let json;
+          try {
+            ({ res, json } = await post(url, body));
+          } catch (e) { setOnline(false); toast('Sin conexión: esto necesita internet. Los pesos sí se pueden registrar sin conexión.', 'error'); return; }
           if (!res.ok) { toast(json.error || fallback, 'error'); return; }
           toast(json.message || 'Listo.', 'success');
           await load();
@@ -567,7 +703,13 @@
         const typing = document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName) && root.contains(document.activeElement) && document.activeElement.value;
         if (!typing && !busy && !document.hidden) load();
       }, 30000);
-      load();
+      setInterval(() => syncQueue(), 20000);
+      // La pantalla queda guardada en el equipo para abrirla sin internet.
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('/operador-sw.js', { scope: '/operador' }).catch(() => {});
+      // Al salir se borra la copia guardada (otra persona puede usar el mismo equipo).
+      document.querySelector('form[action="/logout"]')?.addEventListener('submit', () => { if (window.caches) caches.delete('modo-operador-v1'); });
+      syncBanner();
+      load().then(() => syncQueue());
     })();
   </script>
   <% } %>

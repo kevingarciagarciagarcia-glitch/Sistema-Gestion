@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  allocationPct, canAuthorizeFinish, canEnterOperatorMode, cleanNote, isOperatorOnly, isSupervisor, personWorksOnMachine, roleInSlot, slotsOfPerson
+  allocationPct, canAuthorizeFinish, captureTime, cleanClientId, canEnterOperatorMode, cleanNote, isOperatorOnly, isSupervisor, personWorksOnMachine, roleInSlot, slotsOfPerson
 } from '../src/operatorMode.js';
 
 const admin = { id: 1, profile: { is_fixed: 1 }, permissions: null, person_id: null };
@@ -60,4 +60,21 @@ test('cleanNote: motivo obligatorio y de hasta 300 caracteres', () => {
   assert.deepEqual(cleanNote('  falta   material '), { text: 'falta material' });
   assert.ok(cleanNote('   ').error);
   assert.ok(cleanNote('x'.repeat(301)).error);
+});
+
+test('captureTime: hora de una pieza pesada sin internet', () => {
+  const now = Date.parse('2026-12-21T12:00:00Z');
+  assert.deepEqual(captureTime(null, now), { ms: now, offline: false });
+  assert.deepEqual(captureTime('2026-12-21T10:30:00Z', now), { ms: Date.parse('2026-12-21T10:30:00Z'), offline: true });
+  assert.equal(captureTime('2026-12-21T12:03:00Z', now).ms, now);
+  assert.ok(captureTime('2026-12-21T13:00:00Z', now).error);
+  assert.ok(captureTime('2026-12-18T12:00:00Z', now).error);
+  assert.deepEqual(captureTime('no es fecha', now), { ms: now, offline: false });
+});
+
+test('cleanClientId: identificador del equipo', () => {
+  assert.equal(cleanClientId('3f2b9c1e-aa44-4c1b-9e0d-1234567890ab'), '3f2b9c1e-aa44-4c1b-9e0d-1234567890ab');
+  assert.equal(cleanClientId('corto'), null);
+  assert.equal(cleanClientId("x'; DROP TABLE users;--"), null);
+  assert.equal(cleanClientId(undefined), null);
 });

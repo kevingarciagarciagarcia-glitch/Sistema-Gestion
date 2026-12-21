@@ -73,3 +73,21 @@ export function cleanNote(value, what = 'el motivo') {
   if (text.length > 300) return { error: `${what[0].toUpperCase()}${what.slice(1)} no puede pasar de 300 caracteres.` };
   return { text };
 }
+
+// Registros hechos sin internet: se aceptan hasta 48 h atrás (y 5 min adelante por relojes desfasados).
+export const OFFLINE_MAX_AGE_MS = 48 * 3600 * 1000;
+
+// Hora de la pieza: la que trae el equipo si es válida y reciente; si no, la del servidor.
+export function captureTime(value, nowMs = Date.now()) {
+  if (value === undefined || value === null || value === '') return { ms: nowMs, offline: false };
+  const ms = typeof value === 'number' ? value : Date.parse(String(value));
+  if (!Number.isFinite(ms)) return { ms: nowMs, offline: false };
+  if (ms > nowMs + 5 * 60000 || ms < nowMs - OFFLINE_MAX_AGE_MS) return { error: 'La hora de la pieza guardada sin internet no es válida (más de 48 horas o en el futuro).' };
+  return { ms: Math.min(ms, nowMs), offline: true };
+}
+
+// Identificador que pone el equipo a cada registro guardado sin internet.
+export function cleanClientId(value) {
+  const id = String(value ?? '').trim();
+  return /^[A-Za-z0-9_-]{8,64}$/.test(id) ? id : null;
+}

@@ -8,7 +8,7 @@ import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { employeesWithAreas } from '../jobPositions.js';
 import {
-  canAuthorizeFinish, canEnterOperatorMode, cleanNote, isAdmin, isOperatorOnly, isSupervisor, roleInSlot, allocationPct, OPERATOR_WINDOW
+  canAuthorizeFinish, canEnterOperatorMode, captureTime, cleanClientId, cleanNote, isAdmin, isOperatorOnly, isSupervisor, roleInSlot, allocationPct, OPERATOR_WINDOW
 } from '../operatorMode.js';
 import { STATUS_LABELS } from '../production/dispatch.js';
 import { DispatchError, autoStopMachines, machineHeader, startProduction } from '../production/dispatchStore.js';
@@ -85,14 +85,16 @@ async function personSlotsNow(executor, personId, occ) {
 }
 
 // ¿Puede el usuario registrar en esa máquina ahora? Devuelve el papel y el operador que queda en la pieza.
-async function authorizeMachine(tx, req, machineId) {
+// nowMs: hora de la pieza (la de un registro hecho sin internet), para validar el turno de ese momento.
+async function authorizeMachine(tx, req, machineId, nowMs = Date.now()) {
   await autoStartSlots(tx);
   if (isSupervisor(req.user)) return { operatorId: undefined };
-  const occ = await currentShift(tx);
-  if (!occ) throw new DispatchError('No hay un turno en curso: no se puede registrar producción ahora.');
+  const occ = await currentShift(tx, nowMs);
+  if (!occ) throw new DispatchError(nowMs < Date.now() - 60000 ? 'A la hora en que se pesó la pieza no había un turno.' : 'No hay un turno en curso: no se puede registrar producción ahora.');
   const slot = (await personSlotsNow(tx, req.user.person_id, occ)).find((s) => s.machine_id === machineId);
-  if (!slot) throw new DispatchError('Esta máquina no está asignada a ti en el turno en curso.');
-  if (slot.status === 'cerrado') throw new DispatchError('Tu turno en esta máquina ya está cerrado.');
+  if (!slot) throw new DispatchError('Esta máquina no está asignada a ti en ese turno.');
+  // Un registro hecho sin internet se acepta aunque el turno se haya cerrado mientras tanto.
+  if (slot.status === 'cerrado' && nowMs >= Date.now() - 60000) throw new DispatchError('Tu turno en esta máquina ya está cerrado.');
   // El operador queda como autor de la pieza; el ayudante registra a nombre del operador del turno.
   return { operatorId: roleInSlot(slot, req.user.person_id) === 'operador' ? req.user.person_id : undefined };
 }
@@ -136,6 +138,8 @@ async function activeOrder(machineId) {
   const records = await recordsOf(db, info.id);
   const progress = orderProgress(info, records);
   const slots = pieceSlots(records, progress.expected);
+  const captured = await db.prepare('SELECT id, captured_at FROM production_records WHERE production_order_id = ? AND captured_at IS NOT NULL').all(info.id);
+  const capturedById = Object.fromEntries(captured.map((c) => [c.id, c.captured_at instanceof Date ? c.captured_at.toISOString() : c.captured_at]));
   return {
     id: info.id, code: info.code, process: info.process, product: info.product, client: info.client, order: info.order,
     measure: info.measure, color: info.color, kgPerStop: info.kgPerStop, perBundle: info.perBundle, isManual: info.isManual,
@@ -144,7 +148,7 @@ async function activeOrder(machineId) {
     next: slots.find((s) => s.kind === 'esperando')?.sequence || null,
     records: records.slice(-8).reverse().map((r) => ({
       id: r.id, code: r.code, sequence: r.sequence, piece_type: r.piece_type, net_kg: r.net_kg, gross_kg: r.gross_kg, units: r.units,
-      status: r.status, created_at: r.created_at, operator: r.operator
+      status: r.status, created_at: r.created_at, operator: r.operator, captured_at: capturedById[r.id] || null
     })),
     pendingRolls: (await pendingSourceRolls(db, info)).map((r) => ({ id: r.id, code: r.code, sequence: r.sequence, net_kg: Number(r.net_kg) }))
   };
@@ -315,6 +319,7 @@ router.get('/datos', asyncHandler(async (req, res) => {
 
   res.set('Cache-Control', 'no-store');
   res.json({
+    user_id: req.user.id,
     requests: canAuthorizeFinish(req.user) ? await pendingRequests() : [],
     shift: occ ? { label: occ.label, name: occ.name, date: occ.date, start_time: occ.start_time, end_time: occ.end_time, color: occ.shift.color } : null,
     person, all,
@@ -368,8 +373,16 @@ router.post('/maquina/:id/montar', canAdd, action(async (tx, req) => {
 
 router.post('/maquina/:id/registrar', canAdd, action(async (tx, req) => {
   const machineId = Number(req.params.id) || 0;
-  const { operatorId } = await authorizeMachine(tx, req, machineId);
   const b = req.body || {};
+  // Registro hecho sin internet: trae su identificador (para no duplicarlo) y la hora en que se pesó.
+  const clientId = cleanClientId(b.client_id);
+  if (clientId) {
+    const done = await tx.prepare('SELECT record_id, message FROM operator_offline_ops WHERE client_id = ?').get(clientId);
+    if (done) return { data: { record_id: done.record_id, duplicate: true }, message: done.message || 'Ya estaba registrado.' };
+  }
+  const when = captureTime(clientId ? b.captured_at : null);
+  if (when.error) throw new DispatchError(when.error);
+  const { operatorId } = await authorizeMachine(tx, req, machineId, when.ms);
   // El operador registra con la balanza o el teclado; el peso «manual» queda para el Registro de producción.
   const input = {
     gross: b.gross, tare_apply: Boolean(b.tare_apply), tare_id: b.tare_id, units: b.units, source: 'teclado',
@@ -379,20 +392,26 @@ router.post('/maquina/:id/registrar', canAdd, action(async (tx, req) => {
   const active = await tx.prepare('SELECT production_order_id FROM machine_assignments WHERE machine_id = ? AND queue_position = 0').get(machineId);
   if (active) await heavyCheck(tx, b, active.production_order_id);
   // La orden no termina sola: al cumplir la meta queda esperando la autorización del supervisor.
-  const r = await registerPiece(tx, machineId, input, req.user.id, Date.now(), { autoFinish: false });
+  const r = await registerPiece(tx, machineId, input, req.user.id, when.ms, { autoFinish: false });
+  if (when.offline) await tx.prepare('UPDATE production_records SET captured_at = ? WHERE id = ?').run(new Date(when.ms).toISOString(), r.record.id);
   const m = machineCode(r.machine.type, r.machine.number);
   const piece = `${PIECE_LABELS[r.record.piece_type]} ${r.record.sequence}`;
-  const logs = [`Registró ${piece} (${r.record.code}) de ${r.info.code} en ${m}: ${Number(r.record.net_kg).toFixed(2)} kg neto${r.record.units ? `, ${r.record.units} fundas` : ''} (Modo operador)`];
+  const offlineNote = when.offline && when.ms < Date.now() - 60000 ? `, pesado sin internet a las ${new Date(when.ms).toLocaleTimeString('es-EC', { timeZone: 'America/Guayaquil', hour: '2-digit', minute: '2-digit' })}` : '';
+  const logs = [`Registró ${piece} (${r.record.code}) de ${r.info.code} en ${m}: ${Number(r.record.net_kg).toFixed(2)} kg neto${r.record.units ? `, ${r.record.units} fundas` : ''} (Modo operador${offlineNote})`];
   let extra = '';
   if (r.progress?.reached) {
     const created = await requestFinish(tx, { productionOrderId: r.info.id, machineId, kind: 'meta', reason: 'Meta cumplida', userId: req.user.id });
     if (created) logs.push(`Pidió autorización para terminar ${r.info.code} en ${m}: meta cumplida`);
     extra = ` ✔ Meta cumplida: ${r.info.code} espera la autorización del supervisor para terminar.`;
   }
+  const message = `${piece} de ${r.info.code} registrado: ${Number(r.record.net_kg).toFixed(2)} kg.${extra}`;
+  if (clientId) {
+    await tx.prepare('INSERT INTO operator_offline_ops (client_id, user_id, record_id, message) VALUES (?, ?, ?, ?)').run(clientId, req.user.id, r.record.id, message);
+  }
   return {
     log: logs,
     data: { record_id: r.record.id, code: r.record.code, reached: Boolean(r.progress?.reached) },
-    message: `${piece} registrado: ${Number(r.record.net_kg).toFixed(2)} kg.${extra}`
+    message
   };
 }));
 
