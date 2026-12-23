@@ -336,20 +336,20 @@
 
 <style>
   .shift-list { display: flex; flex-direction: column; gap: 0.7rem; }
-  .shift-form { border: 1px solid var(--border, #e2e8f0); border-left: 6px solid var(--sc); border-radius: 12px; padding: 0.7rem 0.9rem; background: linear-gradient(90deg, color-mix(in srgb, var(--sc) 8%, #fff), #fff 60%); }
+  .shift-form { border: 1px solid var(--border, var(--border)); border-left: 6px solid var(--sc); border-radius: 12px; padding: 0.7rem 0.9rem; background: linear-gradient(90deg, color-mix(in srgb, var(--sc) 8%, var(--card)), var(--card) 60%); }
   .shift-title { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.4rem; }
   .shift-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--sc); }
-  .shift-off { font-size: 0.75rem; font-weight: 700; background: #e2e8f0; color: #475569; border-radius: 999px; padding: 0.05rem 0.5rem; }
+  .shift-off { font-size: 0.75rem; font-weight: 700; background: var(--surface-2, #e2e8f0); color: var(--text-2, #475569); border-radius: 999px; padding: 0.05rem 0.5rem; }
   .shift-fields { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-end; }
   .shift-fields .field { margin: 0; }
   .shift-days { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.5rem; align-items: center; }
   .shift-days label { display: inline-flex; gap: 0.25rem; align-items: center; font-weight: 600; font-size: 0.88rem; }
   .shift-days input { width: auto; }
-  .shift-active { margin-left: 0.8rem; padding-left: 0.8rem; border-left: 1px solid var(--border, #e2e8f0); }
+  .shift-active { margin-left: 0.8rem; padding-left: 0.8rem; border-left: 1px solid var(--border, var(--border)); }
   .shift-actions { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
   .shift-new { margin-top: 0.8rem; }
-  .shift-new summary { cursor: pointer; font-weight: 700; color: #2563eb; margin-bottom: 0.5rem; }
-  .tare-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; padding: 0.5rem 0; border-bottom: 1px dashed var(--border, #e2e8f0); }
+  .shift-new summary { cursor: pointer; font-weight: 700; color: var(--blue-text, #2563eb); margin-bottom: 0.5rem; }
+  .tare-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; padding: 0.5rem 0; border-bottom: 1px dashed var(--border, var(--border)); }
   .tare-fields { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-end; margin: 0; }
   .tare-fields .field { margin: 0; }
   .tare-check { display: inline-flex; gap: 0.3rem; align-items: center; font-weight: 600; font-size: 0.88rem; padding-bottom: 0.5rem; }

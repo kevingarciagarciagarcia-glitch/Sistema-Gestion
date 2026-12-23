@@ -49,7 +49,7 @@
 <% } %>
 
 <div class="card">
-  <form method="post" action="<%= formAction %>" id="order-form"<% if (isProforma) { %> data-doc="proforma" style="--pf-primary: <%= pfTheme.primary || '#2563eb' %>; --pf-accent: <%= pfTheme.accent || pfTheme.primary || '#2563eb' %>; --pf-soft: <%= pfTheme.soft || '#eff6ff' %>; --pf-line: <%= pfTheme.line || '#cbd5e1' %>;"<% } %>>
+  <form method="post" action="<%= formAction %>" id="order-form"<% if (isProforma) { %> data-doc="proforma" style="--pf-primary: <%= pfTheme.primary || '#2563eb' %>; --pf-accent: <%= pfTheme.accent || pfTheme.primary || '#2563eb' %>; --pf-soft: <%= pfTheme.soft || 'var(--blue-bg, #eff6ff)' %>; --pf-line: <%= pfTheme.line || '#cbd5e1' %>;"<% } %>>
     <div id="order-form-error" class="alert error" style="display: none; position: relative; padding-right: 2.5rem;">
       <button type="button" id="order-form-error-close" aria-label="Cerrar"
         style="position: absolute; top: 0.5rem; right: 0.6rem; background: none; border: none; font-size: 1.1rem; line-height: 1; cursor: pointer; color: inherit; opacity: 0.7;">✕</button>
@@ -175,7 +175,7 @@
       </div>
       <div class="field">
         <label for="order_date">Fecha de Pedido</label>
-        <input type="date" id="order_date" value="<%= order?.order_date || today %>" readonly tabindex="-1" style="background: var(--bg, #f1f5f9); cursor: not-allowed;">
+        <input type="date" id="order_date" value="<%= order?.order_date || today %>" readonly tabindex="-1" style="background: var(--bg, var(--surface, #f1f5f9)); cursor: not-allowed;">
         <small class="muted"><%= order ? 'Fecha de registro del pedido' : 'Automática: fecha de hoy' %></small>
       </div>
       <div class="field">
@@ -352,24 +352,24 @@
 <style>
   /* Código inicial editable (primer producto de una categoría nueva). */
   #cm_code.cm-code-first { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: 0.03em; }
-  .cm-code-hint { display: block; margin-top: 0.35rem; font-size: 0.78rem; line-height: 1.35; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 0.4rem 0.55rem; }
+  .cm-code-hint { display: block; margin-top: 0.35rem; font-size: 0.78rem; line-height: 1.35; color: var(--amber-text, #92400e); background: var(--amber-bg, #fffbeb); border: 1px solid var(--amber-border, #fde68a); border-radius: 8px; padding: 0.4rem 0.55rem; }
   .cm-code-hint[hidden] { display: none; }
   .printing-image-box { display: flex; flex-direction: column; gap: 0.5rem; }
   .printing-image-drop {
-    display: flex; align-items: center; gap: 0.6rem; padding: 0.75rem 1rem; border: 2px dashed var(--border, #cbd5e1);
-    border-radius: 10px; cursor: pointer; color: var(--muted, #64748b); font-size: 0.9rem; margin: 0; background: var(--bg, #f8fafc);
+    display: flex; align-items: center; gap: 0.6rem; padding: 0.75rem 1rem; border: 2px dashed var(--border, var(--border-strong, #cbd5e1));
+    border-radius: 10px; cursor: pointer; color: var(--muted, var(--muted-2, #64748b)); font-size: 0.9rem; margin: 0; background: var(--bg, var(--surface, #f8fafc));
     transition: border-color 0.15s, background 0.15s;
   }
   .printing-image-drop span[aria-hidden] { font-size: 1.4rem; }
-  .printing-image-drop:hover, .printing-image-drop.dragging { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+  .printing-image-drop:hover, .printing-image-drop.dragging { border-color: #2563eb; background: var(--blue-bg, #eff6ff); color: var(--blue-text, #1d4ed8); }
   .printing-image-preview { display: flex; gap: 0.75rem; align-items: center; }
   .printing-image-preview[hidden] { display: none; }
   .printing-image-preview img {
-    width: 96px; height: 96px; object-fit: contain; border: 1px solid var(--border, #e2e8f0); border-radius: 8px; background: #fff; display: block;
+    width: 96px; height: 96px; object-fit: contain; border: 1px solid var(--border, var(--border)); border-radius: 8px; background: var(--card); display: block;
   }
   .printing-image-name { font-size: 0.85rem; word-break: break-all; }
-  .printing-image-status { font-size: 0.85rem; color: var(--muted, #64748b); min-height: 1em; }
-  .printing-image-status.error { color: #b91c1c; }
+  .printing-image-status { font-size: 0.85rem; color: var(--muted, var(--muted-2, #64748b)); min-height: 1em; }
+  .printing-image-status.error { color: var(--red-text, #b91c1c); }
 </style>
 
 <div id="custom-item-modal-overlay" class="item-modal-overlay">
@@ -385,7 +385,7 @@
           <input type="text" id="cm_product" placeholder="Nombre del producto">
         </div>
         <div class="field">
-          <label for="cm_category">Categoría <span style="color:#b91c1c">*</span></label>
+          <label for="cm_category">Categoría <span style="color:var(--red-text, #b91c1c)">*</span></label>
           <select data-catalog="subcategorias_terminado" id="cm_category">
             <option value="">Selecciona...</option>
             <% categories.forEach(c => { %>
@@ -394,12 +394,12 @@
           </select>
         </div>
         <div class="field">
-          <label for="cm_code">Código <span id="cm_code_required" style="color:#b91c1c" hidden>*</span></label>
+          <label for="cm_code">Código <span id="cm_code_required" style="color:var(--red-text, #b91c1c)" hidden>*</span></label>
           <input type="text" id="cm_code" readonly placeholder="Selecciona una categoría" maxlength="30" autocomplete="off" spellcheck="false" style="background: var(--bg); cursor: not-allowed;">
           <span id="cm_code_hint" class="cm-code-hint" hidden>✨ Primer producto de esta categoría: escribe el <strong>código inicial</strong> terminado en número (por ejemplo, <strong>BOL-001</strong>). Los siguientes seguirán la secuencia.</span>
         </div>
         <div class="field" id="cm_unit_field">
-          <label for="cm_unit">Unidad de medida <span style="color:#b91c1c">*</span></label>
+          <label for="cm_unit">Unidad de medida <span style="color:var(--red-text, #b91c1c)">*</span></label>
           <select data-catalog="unidades" id="cm_unit">
             <option value="">Selecciona...</option>
             <% units.forEach(u => { %>
@@ -408,7 +408,7 @@
           </select>
         </div>
         <div class="field">
-          <label for="cm_product_type">Tipo de producto <span style="color:#b91c1c">*</span></label>
+          <label for="cm_product_type">Tipo de producto <span style="color:var(--red-text, #b91c1c)">*</span></label>
           <select id="cm_product_type">
             <option value="">Selecciona...</option>
             <% productTypes.forEach((t) => { %>
@@ -418,7 +418,7 @@
         </div>
         <% const cmComposition = locals.compositionOptions || { resina: [], uso: [] }; %>
         <div class="field">
-          <label for="cm_resin">Tipo de resina <span style="color:#b91c1c">*</span></label>
+          <label for="cm_resin">Tipo de resina <span style="color:var(--red-text, #b91c1c)">*</span></label>
           <select id="cm_resin">
             <option value="">Selecciona...</option>
             <% cmComposition.resina.forEach((name) => { %>
@@ -427,7 +427,7 @@
           </select>
         </div>
         <div class="field cm-use-field">
-          <label for="cm_use_type">Tipo de uso <span style="color:#b91c1c">*</span> <small class="muted">(uno = 100 %)</small></label>
+          <label for="cm_use_type">Tipo de uso <span style="color:var(--red-text, #b91c1c)">*</span> <small class="muted">(uno = 100 %)</small></label>
           <%- include('../partials/use-type-picker', { id: 'cm_use_type', options: cmComposition.uso, selected: [], named: false, required: true }) %>
         </div>
         <div class="field">
@@ -593,12 +593,12 @@
   .product-picked-detail .color-swatch { width: 11px; height: 11px; }
   .btn-change-product { font-size: 0.75rem; padding: 0.15rem 0.4rem; margin-top: 0.3rem; }
 
-  .field-error { border: 1px solid var(--danger) !important; background: #fef2f2 !important; border-radius: 6px; }
+  .field-error { border: 1px solid var(--danger) !important; background: var(--red-bg, #fef2f2) !important; border-radius: 6px; }
   td.field-error { padding: 0.4rem; }
   .field-error-message { color: var(--danger); font-size: 0.75rem; margin-top: 0.25rem; }
   .cm-use-field { grid-column: span 2; }
   @media (max-width: 560px) { .cm-use-field { grid-column: 1 / -1; } }
-  .suggestion-close-note { padding: 0.4rem 0.75rem; background: #fffbeb; color: #92400e; font-style: italic; }
+  .suggestion-close-note { padding: 0.4rem 0.75rem; background: var(--amber-bg, #fffbeb); color: var(--amber-text, #92400e); font-style: italic; }
 </style>
 
 <script src="/js/multi-select.js"></script>
@@ -1886,7 +1886,7 @@
   .pf-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; margin-bottom: 1.25rem; }
   .pf-card {
     --pf-c: var(--pf-primary);
-    position: relative; border: 1px solid var(--pf-line); border-radius: 12px; background: #fff;
+    position: relative; border: 1px solid var(--pf-line); border-radius: 12px; background: var(--card);
     padding: 0.7rem 0.9rem 0.8rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); overflow: visible;
   }
   .pf-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; border-radius: 12px 0 0 12px; background: var(--pf-c); }
@@ -1899,7 +1899,7 @@
   .pf-section-title { --pf-c: var(--pf-primary); font-size: 0.9rem; margin: 0.25rem 0 0.6rem; }
   .pf-badge {
     display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 8px;
-    background: color-mix(in srgb, var(--pf-c) 14%, #fff); color: var(--pf-c); flex: 0 0 auto;
+    background: color-mix(in srgb, var(--pf-c) 14%, var(--card)); color: var(--pf-c); flex: 0 0 auto;
   }
   .pf-badge .pf-i { width: 15px; height: 15px; }
   .pf-grid { display: grid; gap: 0.55rem 0.7rem; }
@@ -1932,11 +1932,11 @@
   .pf-hint { display: block; margin-top: 0.2rem; font-size: 0.72rem; color: var(--pf-c); }
   .pf-client-row { display: flex; gap: 0.45rem; }
   .pf-client-row .pf-in { flex: 1; min-width: 0; }
-  .pf-new-client { white-space: nowrap; padding: 0.35rem 0.7rem; color: var(--pf-primary); border-color: var(--pf-line); }
+  .pf-new-client { white-space: nowrap; padding: 0.35rem 0.7rem; color: var(--pf-primary-text, var(--pf-primary)); border-color: var(--pf-line); }
   #order-form[data-doc="proforma"] .btn:not(.secondary):not(.danger) { background: var(--pf-primary); border-color: var(--pf-primary); }
   #order-form[data-doc="proforma"] .btn:not(.secondary):not(.danger):hover { filter: brightness(0.92); }
-  #order-form[data-doc="proforma"] #items-table-wrapper thead th { background: var(--pf-soft); color: var(--pf-primary); }
-  #order-form[data-doc="proforma"] #add-row-btn { color: var(--pf-primary); border-color: var(--pf-line); }
+  #order-form[data-doc="proforma"] #items-table-wrapper thead th { background: var(--pf-soft); color: var(--pf-primary-text, var(--pf-primary)); }
+  #order-form[data-doc="proforma"] #add-row-btn { color: var(--pf-primary-text, var(--pf-primary)); border-color: var(--pf-line); }
   .pf-bottom .pf-card { margin-top: 0.25rem; }
   @media (max-width: 960px) { .pf-cards { grid-template-columns: 1fr; } }
   @media (max-width: 560px) { .pf-cols-2, .pf-cols-3 { grid-template-columns: 1fr; } .pf-span-2 { grid-column: 1 / -1; } }
@@ -1948,10 +1948,10 @@
   .pf-total-row input { width: 4.8rem; padding: 0.25rem 0.4rem; text-align: right; }
   .pf-iva-note { margin: 0.35rem 0 0; font-size: 0.75rem; }
   .discount-cell { white-space: nowrap; }
-  .discount-amount { display: block; margin-top: 0.15rem; font-size: 0.75rem; font-weight: 600; color: #b45309; min-height: 1em; }
+  .discount-amount { display: block; margin-top: 0.15rem; font-size: 0.75rem; font-weight: 600; color: var(--amber-text, #b45309); min-height: 1em; }
   .pf-grand { border-top: 2px solid var(--border); margin-top: 0.3rem; padding-top: 0.55rem; font-size: 1.15rem; }
   .pf-grand > span:first-child { color: var(--text); font-weight: 700; }
-  .pf-grand > strong { color: var(--pf-primary); font-size: 1.25rem; }
+  .pf-grand > strong { color: var(--pf-primary-text, var(--pf-primary)); font-size: 1.25rem; }
   @media (max-width: 860px) { .pf-bottom { grid-template-columns: 1fr; } }
 </style>
 <script>

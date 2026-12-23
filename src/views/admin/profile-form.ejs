@@ -23,7 +23,7 @@
     </div>
 
     <% if (readonly) { %>
-      <div class="alert" style="background:#eef2ff;color:#4338ca;">Este perfil tiene acceso total a todo el sistema y no se puede modificar.</div>
+      <div class="alert" style="background:var(--blue-bg, #eef2ff);color:var(--blue-text, #4338ca);">Este perfil tiene acceso total a todo el sistema y no se puede modificar.</div>
     <% } %>
 
     <% MODULES.forEach(mod => {

@@ -6,6 +6,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
+  <%- include('../partials/theme-head') %>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Nuevo cliente</title>
   <link rel="stylesheet" href="/css/style.css">
@@ -50,7 +51,7 @@
 <% } %>
 
 <form method="post" action="<%= isEdit ? `/personas/${p.id}` : '/personas' %>" id="person-form" class="pc-form pp-form" data-locked-roles="<%= locked ? roles.join(',') : '' %>"
-  style="--pc-primary: <%= ppTheme.primary || '#2563eb' %>; --pc-accent: <%= ppTheme.accent || ppTheme.primary || '#2563eb' %>; --pc-soft: <%= ppTheme.soft || '#eff6ff' %>; --pc-line: <%= ppTheme.line || '#cbd5e1' %>;">
+  style="--pc-primary: <%= ppTheme.primary || '#2563eb' %>; --pc-accent: <%= ppTheme.accent || ppTheme.primary || '#2563eb' %>; --pc-soft: <%= ppTheme.soft || 'var(--blue-bg, #eff6ff)' %>; --pc-line: <%= ppTheme.line || '#cbd5e1' %>;">
   <% if (isModal) { %><input type="hidden" name="modal" value="1"><% } %>
   <div class="pp-cards">
 
@@ -299,24 +300,24 @@
   .pp-form .pp-g6 label { display: block; margin-bottom: 0.2rem; font-size: 0.72rem; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
   .pp-form .pp-g6 :is(input:not([type="checkbox"]):not([type="radio"]), select),
   .pp-form .branch-row :is(input, select), .pp-form .position-row select { padding: 0.38rem 0.55rem; font-size: 0.9rem; min-height: 2.1rem; border-radius: 8px; }
-  .pp-form #role { font-weight: 600; border-color: color-mix(in srgb, var(--pc-primary) 45%, #fff); background: var(--pc-soft); }
-  .pp-warn { display: block; margin-top: 0.25rem; font-size: 0.72rem; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 0.25rem 0.45rem; }
-  .pp-add { border: 0; background: none; padding: 0.15rem 0; margin-top: 0.1rem; font-size: 0.8rem; font-weight: 600; color: var(--pc-primary); cursor: pointer; }
+  .pp-form #role { font-weight: 600; border-color: color-mix(in srgb, var(--pc-primary) 45%, var(--card)); background: var(--pc-soft); }
+  .pp-warn { display: block; margin-top: 0.25rem; font-size: 0.72rem; color: var(--amber-text, #92400e); background: var(--amber-bg, #fffbeb); border: 1px solid var(--amber-border, #fde68a); border-radius: 6px; padding: 0.25rem 0.45rem; }
+  .pp-add { border: 0; background: none; padding: 0.15rem 0; margin-top: 0.1rem; font-size: 0.8rem; font-weight: 600; color: var(--pc-primary-text, var(--pc-primary)); cursor: pointer; }
   .pp-add:hover { text-decoration: underline; }
   .weekday-options { display: flex; flex-wrap: wrap; gap: 0.35rem; }
   .weekday-options label { margin: 0; cursor: pointer; }
   .weekday-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-  .weekday-options span { display: inline-block; padding: 0.25rem 0.6rem; border: 1px solid var(--pc-line); border-radius: 999px; font-size: 0.8rem; font-weight: 600; color: var(--muted); background: #fff; }
+  .weekday-options span { display: inline-block; padding: 0.25rem 0.6rem; border: 1px solid var(--pc-line); border-radius: 999px; font-size: 0.8rem; font-weight: 600; color: var(--muted); background: var(--card); }
   .weekday-options input:checked + span { background: var(--pc-accent); border-color: var(--pc-accent); color: #fff; }
   .weekday-options input:focus-visible + span { outline: 2px solid var(--pc-accent); outline-offset: 2px; }
   .pp-form .pc-grid label { font-size: 0.72rem; }
   .branch-row { border: 1px solid var(--pc-line); border-radius: 10px; padding: 0.55rem 0.75rem; margin-top: 0.55rem; background: var(--pc-soft); }
-  .branch-row h3 { margin: 0 0 0.4rem; font-size: 0.8rem; color: var(--pc-primary); text-transform: uppercase; letter-spacing: 0.04em; }
+  .branch-row h3 { margin: 0 0 0.4rem; font-size: 0.8rem; color: var(--pc-primary-text, var(--pc-primary)); text-transform: uppercase; letter-spacing: 0.04em; }
   .branch-row .pc-grid .field { margin: 0; }
   .position-row { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 0.6rem; align-items: end; margin-bottom: 0.5rem; }
   .position-row .field { margin: 0; }
   .position-row label { display: block; margin-bottom: 0.2rem; font-size: 0.72rem; font-weight: 600; color: var(--muted); }
-  .position-area { font-size: 0.75rem; color: var(--pc-accent); margin-top: 0.2rem; min-height: 1em; }
+  .position-area { font-size: 0.75rem; color: var(--pc-accent-text, var(--pc-accent)); margin-top: 0.2rem; min-height: 1em; }
   .email-row { display: flex; gap: 0.35rem; align-items: center; margin-bottom: 0.35rem; }
   .email-row input { flex: 1; min-width: 0; }
   .email-row .btn { padding: 0.3rem 0.55rem; }

@@ -41,42 +41,42 @@
   .rd-check input { width: auto; }
   .rd-filter-actions { display: flex; gap: 0.5rem; }
   .rd-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.7rem; margin-bottom: 1rem; }
-  .rd-card { background: #fff; border: 1px solid var(--border, #e2e8f0); border-radius: 14px; padding: 0.8rem 0.9rem; border-top: 4px solid var(--c, #2563eb); }
+  .rd-card { background: var(--card); border: 1px solid var(--border, var(--border)); border-radius: 14px; padding: 0.8rem 0.9rem; border-top: 4px solid var(--c, #2563eb); }
   .rd-card .v { font-size: 1.55rem; font-weight: 900; line-height: 1.15; }
-  .rd-card .l { font-size: 0.82rem; color: #475569; }
-  .rd-card .s { font-size: 0.8rem; color: #64748b; margin-top: 0.2rem; }
+  .rd-card .l { font-size: 0.82rem; color: var(--text-2, #475569); }
+  .rd-card .s { font-size: 0.8rem; color: var(--muted-2, #64748b); margin-top: 0.2rem; }
   .rd-section { margin-bottom: 1rem; }
   .rd-section h2 { margin-top: 0; font-size: 1.1rem; }
   .rd-views { display: flex; gap: 0.3rem; flex-wrap: wrap; margin-bottom: 0.7rem; }
-  .rd-view { border: 1px solid var(--border, #e2e8f0); background: #fff; padding: 0.4rem 0.9rem; border-radius: 999px; font-weight: 700; cursor: pointer; color: #475569; }
+  .rd-view { border: 1px solid var(--border, var(--border)); background: var(--card); padding: 0.4rem 0.9rem; border-radius: 999px; font-weight: 700; cursor: pointer; color: var(--text-2, #475569); }
   .rd-view.active { background: #0f172a; color: #fff; border-color: #0f172a; }
-  .rd-chart { display: flex; align-items: flex-end; gap: 6px; height: 180px; padding: 0.5rem 0.2rem 0; border-bottom: 1px solid #cbd5e1; overflow-x: auto; }
+  .rd-chart { display: flex; align-items: flex-end; gap: 6px; height: 180px; padding: 0.5rem 0.2rem 0; border-bottom: 1px solid var(--border-strong, #cbd5e1); overflow-x: auto; }
   .rd-col { flex: 1 0 34px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
   .rd-stack { width: 70%; max-width: 46px; display: flex; flex-direction: column-reverse; border-radius: 4px 4px 0 0; overflow: hidden; }
   .rd-stack span { display: block; }
-  .rd-col .val { font-size: 0.72rem; font-weight: 700; color: #334155; margin-bottom: 2px; }
+  .rd-col .val { font-size: 0.72rem; font-weight: 700; color: var(--text-2, #334155); margin-bottom: 2px; }
   .rd-xlabels { display: flex; gap: 6px; padding: 0.2rem 0.2rem 0; overflow-x: auto; }
-  .rd-xlabels span { flex: 1 0 34px; text-align: center; font-size: 0.72rem; color: #475569; }
+  .rd-xlabels span { flex: 1 0 34px; text-align: center; font-size: 0.72rem; color: var(--text-2, #475569); }
   .rd-legend { display: flex; gap: 1rem; font-size: 0.82rem; margin-top: 0.5rem; flex-wrap: wrap; }
   .rd-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-right: 0.3rem; }
   .rd-table td, .rd-table th { padding: 0.35rem 0.55rem; }
   .rd-table td.num, .rd-table th.num { text-align: right; white-space: nowrap; }
-  .rd-table tr.void td { color: #94a3b8; text-decoration: line-through; }
+  .rd-table tr.void td { color: var(--faint, #94a3b8); text-decoration: line-through; }
   .rd-table tr.void td.keep { text-decoration: none; }
   .rd-pct { font-weight: 800; }
-  .rd-pct.over { color: #0d9488; }
-  .rd-pct.low { color: #b45309; }
-  .rd-tag { display: inline-block; font-size: 0.68rem; font-weight: 800; padding: 0.05rem 0.4rem; border-radius: 999px; background: #fef3c7; color: #92400e; margin-left: 0.25rem; }
-  .rd-tag.void { background: #fee2e2; color: #b91c1c; }
-  .rd-tool { border: 1px solid var(--border, #e2e8f0); background: #fff; border-radius: 8px; padding: 0.15rem 0.45rem; cursor: pointer; font-size: 0.85rem; text-decoration: none; color: inherit; }
+  .rd-pct.over { color: var(--cyan-text, #0d9488); }
+  .rd-pct.low { color: var(--amber-text, #b45309); }
+  .rd-tag { display: inline-block; font-size: 0.68rem; font-weight: 800; padding: 0.05rem 0.4rem; border-radius: 999px; background: var(--amber-bg, #fef3c7); color: var(--amber-text, #92400e); margin-left: 0.25rem; }
+  .rd-tag.void { background: var(--red-bg, #fee2e2); color: var(--red-text, #b91c1c); }
+  .rd-tool { border: 1px solid var(--border, var(--border)); background: var(--card); border-radius: 8px; padding: 0.15rem 0.45rem; cursor: pointer; font-size: 0.85rem; text-decoration: none; color: inherit; }
   .rd-trace { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.4rem; }
-  .rd-trace li { border: 1px solid var(--border, #e2e8f0); border-left: 5px solid var(--c); border-radius: 10px; padding: 0.5rem 0.7rem; }
+  .rd-trace li { border: 1px solid var(--border, var(--border)); border-left: 5px solid var(--c); border-radius: 10px; padding: 0.5rem 0.7rem; }
   .rd-trace li.base { box-shadow: 0 0 0 2px #2563eb; }
   .rd-trace .step { font-size: 0.75rem; font-weight: 800; color: var(--c); text-transform: uppercase; letter-spacing: 0.03em; }
   .rg-modal { position: fixed; inset: 0; z-index: 800; background: rgba(15, 23, 42, 0.5); display: flex; align-items: center; justify-content: center; padding: 1rem; }
   .rg-modal[hidden] { display: none; }
-  .rg-dialog { background: #fff; border-radius: 16px; width: min(620px, 100%); max-height: calc(100vh - 2rem); display: flex; flex-direction: column; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); }
-  .rg-dialog-head { display: flex; justify-content: space-between; align-items: center; padding: 0.9rem 1.1rem; border-bottom: 1px solid var(--border, #e2e8f0); }
+  .rg-dialog { background: var(--card); border-radius: 16px; width: min(620px, 100%); max-height: calc(100vh - 2rem); display: flex; flex-direction: column; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); }
+  .rg-dialog-head { display: flex; justify-content: space-between; align-items: center; padding: 0.9rem 1.1rem; border-bottom: 1px solid var(--border, var(--border)); }
   .rg-dialog-head h2 { margin: 0; font-size: 1.15rem; }
   .rg-x { border: 0; background: transparent; font-size: 1.2rem; cursor: pointer; }
   .rg-dialog-body { padding: 1rem 1.1rem; overflow: auto; }

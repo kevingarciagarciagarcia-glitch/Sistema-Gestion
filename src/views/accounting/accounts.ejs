@@ -203,30 +203,30 @@
   .ac-search-info { margin: 0; padding: 0.5rem 1rem; font-size: 0.85rem; background: var(--bg); }
   .ac-table-wrap { overflow-x: auto; }
   .ac-table { width: 100%; border-collapse: collapse; }
-  .ac-table th { position: sticky; top: 0; background: var(--card, #fff); z-index: 1; }
+  .ac-table th { position: sticky; top: 0; background: var(--card, var(--card)); z-index: 1; }
   .ac-table td, .ac-table th { padding: 0.4rem 0.6rem; font-size: 0.88rem; }
-  .ac-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #334155; white-space: nowrap; }
+  .ac-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text-2, #334155); white-space: nowrap; }
   .ac-name { padding-left: calc(0.4rem + var(--lvl) * 1.15rem) !important; }
   .ac-group .ac-name > span:not(.ac-badge), .ac-group .ac-code { font-weight: 700; }
-  .ac-l1 { background: #eef2ff; } .ac-l1 td { font-size: 0.95rem; }
-  .ac-l2 { background: #f8fafc; }
-  .ac-inactive td { color: #94a3b8; }
+  .ac-l1 { background: var(--blue-bg, #eef2ff); } .ac-l1 td { font-size: 0.95rem; }
+  .ac-l2 { background: var(--surface, #f8fafc); }
+  .ac-inactive td { color: var(--faint, #94a3b8); }
   .ac-inactive .ac-name > span:not(.ac-badge) { text-decoration: line-through; }
-  .ac-focus td { background: #fef9c3 !important; transition: background 1.5s; }
-  .ac-toggle { width: 1.3rem; height: 1.3rem; border: 0; background: none; cursor: pointer; padding: 0; color: #475569; font-size: 0.85rem; transition: transform 0.15s; }
+  .ac-focus td { background: var(--amber-bg, #fef9c3) !important; transition: background 1.5s; }
+  .ac-toggle { width: 1.3rem; height: 1.3rem; border: 0; background: none; cursor: pointer; padding: 0; color: var(--text-2, #475569); font-size: 0.85rem; transition: transform 0.15s; }
   .ac-toggle[aria-expanded="true"] { transform: rotate(90deg); }
   .ac-toggle-space { display: inline-block; width: 1.3rem; }
   .ac-badge { display: inline-block; padding: 0.05rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
-  .ac-badge.mov { background: #dcfce7; color: #15803d; }
-  .ac-badge.ok { background: #e0f2fe; color: #0369a1; }
-  .ac-badge.off { background: #f1f5f9; color: #64748b; }
-  .ac-badge.own { background: #fef3c7; color: #b45309; margin-left: 0.35rem; }
+  .ac-badge.mov { background: var(--green-bg, #dcfce7); color: var(--green-text, #15803d); }
+  .ac-badge.ok { background: var(--blue-bg, #e0f2fe); color: var(--blue-text, #0369a1); }
+  .ac-badge.off { background: var(--surface, #f1f5f9); color: var(--muted-2, #64748b); }
+  .ac-badge.own { background: var(--amber-bg, #fef3c7); color: var(--amber-text, #b45309); margin-left: 0.35rem; }
   .ac-nature { font-size: 0.82rem; }
-  .ac-nature.deudora { color: #1d4ed8; }
-  .ac-nature.acreedora { color: #9333ea; }
+  .ac-nature.deudora { color: var(--blue-text, #1d4ed8); }
+  .ac-nature.acreedora { color: var(--purple-text, #9333ea); }
   .ac-actions { white-space: nowrap; }
   .ac-inline { display: inline; margin: 0; }
-  .ac-btn { border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 0.15rem 0.4rem; cursor: pointer; font-size: 0.85rem; line-height: 1.3; }
+  .ac-btn { border: 1px solid var(--border); background: var(--card); border-radius: 8px; padding: 0.15rem 0.4rem; cursor: pointer; font-size: 0.85rem; line-height: 1.3; }
   .ac-btn:hover { background: var(--bg); }
   .ac-btn.ac-locked { position: relative; opacity: 0.55; }
   .ac-btn.ac-locked::after { content: '🔒'; position: absolute; right: -6px; bottom: -6px; font-size: 0.62rem; }
@@ -237,21 +237,21 @@
   .ac-dialog-body { display: grid; gap: 0.75rem; padding: 1.25rem 1.4rem; }
   .ac-dialog-body label { display: grid; gap: 0.25rem; margin: 0; }
   .ac-dialog-head { display: flex; gap: 0.8rem; align-items: center; margin: -1.25rem -1.4rem 0.2rem; padding: 1rem 1.4rem; border-radius: 16px 16px 0 0; }
-  .ac-dialog-head.add { background: linear-gradient(90deg, #dcfce7, #fff); border-top: 5px solid #16a34a; }
-  .ac-dialog-head.edit { background: linear-gradient(90deg, #dbeafe, #fff); border-top: 5px solid #2563eb; }
+  .ac-dialog-head.add { background: linear-gradient(90deg, var(--green-bg, #dcfce7), var(--card)); border-top: 5px solid #16a34a; }
+  .ac-dialog-head.edit { background: linear-gradient(90deg, var(--blue-bg, #dbeafe), var(--card)); border-top: 5px solid #2563eb; }
   .ac-dialog-head h3 { margin: 0; }
   .ac-dialog-head p { margin: 0.1rem 0 0; color: var(--muted); font-size: 0.88rem; }
-  .ac-dialog-icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #fff; font-size: 1.2rem; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12); }
+  .ac-dialog-icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--card); font-size: 1.2rem; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12); }
   .ac-dialog-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
   .ac-code-preview { background: var(--bg); border-radius: 10px; padding: 0.55rem 0.8rem; font-size: 0.92rem; }
   .ac-code-preview strong { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1rem; }
   .ac-dialog-note { margin: 0; font-size: 0.82rem; }
-  .ac-note-warn { margin: 0; font-size: 0.85rem; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 10px; padding: 0.5rem 0.75rem; }
+  .ac-note-warn { margin: 0; font-size: 0.85rem; background: var(--amber-bg, #fffbeb); border: 1px solid var(--amber-border, #fde68a); color: var(--amber-text, #92400e); border-radius: 10px; padding: 0.5rem 0.75rem; }
   .ac-dialog-foot { display: flex; justify-content: flex-end; gap: 0.5rem; }
   .ac-blocked { width: min(440px, 94vw); border-top: 5px solid #dc2626; }
-  .ac-lock-icon { width: 64px; height: 64px; margin: 0.25rem auto 0.25rem; border-radius: 50%; display: grid; place-items: center; background: #fee2e2; color: #dc2626; box-shadow: 0 0 0 8px #fef2f2; }
+  .ac-lock-icon { width: 64px; height: 64px; margin: 0.25rem auto 0.25rem; border-radius: 50%; display: grid; place-items: center; background: var(--red-bg, #fee2e2); color: var(--red-text, #dc2626); box-shadow: 0 0 0 8px #fef2f2; }
   .ac-blocked-account { margin: 0; color: var(--muted); font-size: 0.88rem; }
-  .ac-blocked-reason { margin: 0; color: #b91c1c; font-weight: 600; }
+  .ac-blocked-reason { margin: 0; color: var(--red-text, #b91c1c); font-weight: 600; }
   .ac-blocked-count { margin: 0; font-size: 0.88rem; }
   @media (max-width: 640px) { .ac-dialog-grid { grid-template-columns: 1fr; } }
 </style>

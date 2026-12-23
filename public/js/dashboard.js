@@ -31,8 +31,29 @@
     var c = hexToRgb(hex);
     return 'rgba(' + c.join(',') + ',' + a + ')';
   }
-  var PALETTE = [theme.primary, theme.accent, tint(theme.primary, 0.7), tint(theme.accent, 0.7), tint(theme.primary, 0.45),
-    tint(theme.accent, 0.45), '#475569', '#0891b2', '#7c3aed', '#db2777'];
+  // Colores de ejes y rejilla según el tema (claro u oscuro).
+  function cssVar(name, fallback) {
+    var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  }
+  var UI = {};
+  function readUi() {
+    var dark = window.screenTheme && window.screenTheme.isDark();
+    UI.grid = dark ? 'rgba(148, 163, 184, 0.14)' : '#eef2f0';
+    UI.tick = dark ? '#96a4b6' : '#64748b';
+    UI.label = dark ? '#e5e9f0' : '#1f2933';
+    UI.slice = cssVar('--card', '#ffffff');
+    UI.goal = dark ? '#94a3b8' : '#64748b';
+    UI.neutral = dark ? '#94a3b8' : '#475569';
+    // En oscuro los colores del logo se aclaran para que las líneas se vean sobre el fondo.
+    UI.primary = dark ? cssVar('--brand-primary-on-dark', theme.primary) : theme.primary;
+    UI.accent = dark ? cssVar('--brand-accent-on-dark', theme.accent) : theme.accent;
+  }
+  readUi();
+  function palette() {
+    return [UI.primary, UI.accent, tint(UI.primary, 0.7), tint(UI.accent, 0.7), tint(UI.primary, 0.45),
+      tint(UI.accent, 0.45), UI.neutral, '#0891b2', '#7c3aed', '#db2777'];
+  }
 
   function formatNumber(value, decimals) {
     var n = Number(value) || 0;
@@ -223,7 +244,7 @@
       delta.appendChild(el('span', null, 'Sin datos para comparar'));
     }
     row.appendChild(delta);
-    var sp = sparkline(w.spark, theme.primary);
+    var sp = sparkline(w.spark, UI.primary);
     if (sp) row.appendChild(sp);
     body.appendChild(row);
     if (w.goal) {
@@ -277,13 +298,13 @@
     var asBar = w.style === 'bar';
     var datasets = [];
     var legendItems = [];
-    var colors = [theme.primary, tint(theme.primary, 0.5)];
-    var prevColors = [theme.accent, tint(theme.accent, 0.55)];
-    if (asBar) colors = [theme.primary, theme.accent];
+    var colors = [UI.primary, tint(UI.primary, 0.5)];
+    var prevColors = [UI.accent, tint(UI.accent, 0.55)];
+    if (asBar) colors = [UI.primary, UI.accent];
     w.series.forEach(function (s, i) {
       var axis = dual && i === 1 ? 'y1' : 'y';
       datasets.push({
-        label: s.label, data: s.current, borderColor: colors[i % 2], backgroundColor: asBar ? colors[i % 2] : alpha(theme.primary, i === 0 && !dual && w.series.length === 1 ? 0.08 : 0),
+        label: s.label, data: s.current, borderColor: colors[i % 2], backgroundColor: asBar ? colors[i % 2] : alpha(UI.primary, i === 0 && !dual && w.series.length === 1 ? 0.08 : 0),
         fill: !asBar && w.series.length === 1, tension: 0.3, cubicInterpolationMode: 'monotone', borderWidth: 2.4, pointRadius: 0, pointHoverRadius: 4, yAxisID: axis,
         _unit: s.unit, _decimals: s.decimals, borderRadius: asBar ? 4 : 0, maxBarThickness: 34
       });
@@ -297,10 +318,10 @@
       }
       if (s.goal) {
         datasets.push({
-          label: 'Meta', data: s.goal, borderColor: '#64748b', borderDash: [2, 4], borderWidth: 1.6, pointRadius: 0, yAxisID: axis,
+          label: 'Meta', data: s.goal, borderColor: UI.goal, borderDash: [2, 4], borderWidth: 1.6, pointRadius: 0, yAxisID: axis,
           type: 'line', _unit: s.unit, _decimals: s.decimals
         });
-        legendItems.push({ label: 'Meta', color: '#64748b', dashed: true });
+        legendItems.push({ label: 'Meta', color: UI.goal, dashed: true });
       }
     });
     body.appendChild(legend(legendItems));
@@ -310,11 +331,11 @@
     body.appendChild(box);
     var opts = baseChartOptions(units[0]);
     opts.scales = {
-      x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12, color: '#64748b' } },
-      y: { beginAtZero: true, grid: { color: '#eef2f0' }, ticks: { color: '#64748b', precision: w.series[0] && w.series[0].decimals ? undefined : 0, callback: function (v) { return compact(v, units[0]); } } }
+      x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12, color: UI.tick } },
+      y: { beginAtZero: true, grid: { color: UI.grid }, ticks: { color: UI.tick, precision: w.series[0] && w.series[0].decimals ? undefined : 0, callback: function (v) { return compact(v, units[0]); } } }
     };
     if (dual) {
-      opts.scales.y1 = { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: '#64748b', precision: w.series[1].decimals ? undefined : 0, callback: function (v) { return compact(v, units[1]); } } };
+      opts.scales.y1 = { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: UI.tick, precision: w.series[1].decimals ? undefined : 0, callback: function (v) { return compact(v, units[1]); } } };
     }
     charts.push(new Chart(canvas, { type: asBar ? 'bar' : 'line', data: { labels: w.labels, datasets: datasets }, options: opts }));
   }
@@ -322,8 +343,8 @@
   function renderBar(body, w, data) {
     if (!w.rows.length) { body.appendChild(el('p', 'db-nodata', 'Sin datos en el rango.')); return; }
     var hasPrev = w.rows.some(function (r) { return r.previous !== null && r.previous !== undefined; });
-    var items = [{ label: 'Actual', color: theme.primary }];
-    if (hasPrev) items.push({ label: data.compare.label, color: tint(theme.accent, 0.6) });
+    var items = [{ label: 'Actual', color: UI.primary }];
+    if (hasPrev) items.push({ label: data.compare.label, color: tint(UI.accent, 0.6) });
     body.appendChild(legend(items));
     var box = el('div', 'db-chart');
     box.style.height = Math.max(150, w.rows.length * (hasPrev ? 40 : 30) + 50) + 'px';
@@ -332,16 +353,16 @@
     body.appendChild(box);
     var datasets = [{
       label: 'Actual', data: w.rows.map(function (r) { return r.current; }),
-      backgroundColor: w.rows.map(function (r) { return r.color || theme.primary; }), borderRadius: 4, maxBarThickness: 26, _unit: w.unit, _decimals: w.decimals
+      backgroundColor: w.rows.map(function (r) { return r.color || UI.primary; }), borderRadius: 4, maxBarThickness: 26, _unit: w.unit, _decimals: w.decimals
     }];
     if (hasPrev) {
-      datasets.push({ label: data.compare.label, data: w.rows.map(function (r) { return r.previous; }), backgroundColor: tint(theme.accent, 0.6), borderRadius: 4, maxBarThickness: 26, _unit: w.unit, _decimals: w.decimals });
+      datasets.push({ label: data.compare.label, data: w.rows.map(function (r) { return r.previous; }), backgroundColor: tint(UI.accent, 0.6), borderRadius: 4, maxBarThickness: 26, _unit: w.unit, _decimals: w.decimals });
     }
     var opts = baseChartOptions(w.unit);
     opts.indexAxis = 'y';
     opts.scales = {
-      x: { beginAtZero: true, grid: { color: '#eef2f0' }, ticks: { color: '#64748b', precision: w.decimals ? undefined : 0, callback: function (v) { return compact(v, w.unit); } } },
-      y: { grid: { display: false }, ticks: { color: '#1f2933', autoSkip: false, callback: function (v) { var l = this.getLabelForValue(v); return l.length > 22 ? l.slice(0, 21) + '…' : l; } } }
+      x: { beginAtZero: true, grid: { color: UI.grid }, ticks: { color: UI.tick, precision: w.decimals ? undefined : 0, callback: function (v) { return compact(v, w.unit); } } },
+      y: { grid: { display: false }, ticks: { color: UI.label, autoSkip: false, callback: function (v) { var l = this.getLabelForValue(v); return l.length > 22 ? l.slice(0, 21) + '…' : l; } } }
     };
     charts.push(new Chart(canvas, { type: 'bar', data: { labels: w.rows.map(function (r) { return r.label; }), datasets: datasets }, options: opts }));
   }
@@ -357,7 +378,7 @@
     center.appendChild(el('small', null, w.unit === 'kg' ? 'kg' : 'total'));
     box.appendChild(center);
     wrap.appendChild(box);
-    var colors = w.rows.map(function (r, i) { return r.color || PALETTE[i % PALETTE.length]; });
+    var colors = w.rows.map(function (r, i) { return r.color || palette()[i % 10]; });
     var list = el('ul', 'db-donut-legend');
     w.rows.forEach(function (r, i) {
       var li = el('li');
@@ -373,7 +394,7 @@
     body.appendChild(wrap);
     charts.push(new Chart(canvas, {
       type: 'doughnut',
-      data: { labels: w.rows.map(function (r) { return r.label; }), datasets: [{ data: w.rows.map(function (r) { return r.value; }), backgroundColor: colors, borderWidth: 2, borderColor: '#fff' }] },
+      data: { labels: w.rows.map(function (r) { return r.label; }), datasets: [{ data: w.rows.map(function (r) { return r.value; }), backgroundColor: colors, borderWidth: 2, borderColor: UI.slice }] },
       options: {
         responsive: true, maintainAspectRatio: false, cutout: '68%',
         plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (c) { return ' ' + c.label + ': ' + formatValue(c.parsed, w.unit, w.unit === 'kg' ? 1 : 0); } } } }
@@ -439,7 +460,9 @@
 
   var RENDER = { kpi: renderKpi, line: renderLine, bar: renderBar, donut: renderDonut, table: renderTable, alert: renderAlert };
 
+  var lastData = null;
   function fill(data) {
+    lastData = data;
     charts.forEach(function (c) { c.destroy(); });
     charts = [];
     data.widgets.forEach(function (w) {
@@ -451,7 +474,7 @@
       var body = card.querySelector('.db-card-body');
       body.innerHTML = '';
       if (w.note) card.title = w.note;
-      if (w.snapshot && w.type !== 'kpi') card.querySelector('.db-card-head h3').appendChild(el('span', 'db-tag', 'Ahora'));
+      if (w.snapshot && w.type !== 'kpi' && !card.querySelector('.db-tag')) card.querySelector('.db-card-head h3').appendChild(el('span', 'db-tag', 'Ahora'));
       if (w.error) {
         body.appendChild(el('p', 'db-error', w.error));
         return;
@@ -553,8 +576,14 @@
   if (window.Chart) {
     Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
     Chart.defaults.font.size = 12;
-    Chart.defaults.color = '#475569';
+    Chart.defaults.color = UI.tick;
   }
+  // Al cambiar el tema se vuelven a dibujar los gráficos con los colores nuevos (sin pedir los datos otra vez).
+  document.addEventListener('themechange', function () {
+    readUi();
+    if (window.Chart) Chart.defaults.color = UI.tick;
+    if (lastData) fill(lastData);
+  });
   window.addEventListener('beforeprint', function () { charts.forEach(function (c) { c.resize(); }); });
   load();
 })();

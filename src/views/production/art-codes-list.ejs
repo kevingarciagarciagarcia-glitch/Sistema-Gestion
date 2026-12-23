@@ -82,12 +82,12 @@
   .art-table .center { text-align: center; }
   .preview-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1rem; }
   .preview-overlay[hidden] { display: none; }
-  .preview-box { background: var(--card, #fff); border-radius: 10px; width: min(1100px, 100%); height: min(92vh, 100%); display: flex; flex-direction: column; padding: 1rem; gap: 0.75rem; }
+  .preview-box { background: var(--card, var(--card)); border-radius: 10px; width: min(1100px, 100%); height: min(92vh, 100%); display: flex; flex-direction: column; padding: 1rem; gap: 0.75rem; }
   .preview-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
   .preview-colors { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; margin-top: 0.4rem; font-size: 0.85rem; }
   .preview-colors span { display: inline-flex; align-items: center; gap: 0.3rem; }
   .preview-colors i { width: 13px; height: 13px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.2); display: inline-block; }
-  #preview-frame { flex: 1; width: 100%; border: 1px solid var(--border); border-radius: 6px; background: #f1f5f9; }
+  #preview-frame { flex: 1; width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--surface, #f1f5f9); }
 </style>
 
 <script>

@@ -12,7 +12,7 @@
 <% if (!hasPermission('ordenes_produccion', 'agregar')) { %><p class="muted">No tienes permiso para crear órdenes de producción.</p><% } %>
 
 <style>
-  .machine-slot { display: block; font-size: 0.72rem; color: #0e7490; margin-top: 0.15rem; white-space: nowrap; }
+  .machine-slot { display: block; font-size: 0.72rem; color: var(--cyan-text, #0e7490); margin-top: 0.15rem; white-space: nowrap; }
   .plan-orders > tbody > tr > td { vertical-align: middle; }
   .plan-complete-icon, .no-production-icon { display: inline-flex; align-items: center; cursor: help; }
   .plan-complete-icon svg, .no-production-icon svg { display: block; transition: transform 0.15s; }
@@ -31,9 +31,9 @@
   .plan-filters select, .plan-filters input[type="date"] { width: auto; }
   .plan-filters label { display: flex; align-items: center; gap: 0.35rem; margin: 0; font-size: 0.85rem; color: var(--muted); font-weight: normal; }
   .stage-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1rem; }
-  .stage-chip { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.75rem; border-radius: 999px; border: 1px solid var(--border, #e2e8f0); background: #fff; color: #334155; font-size: 0.85rem; text-decoration: none; }
-  .stage-chip span { background: #f1f5f9; border-radius: 999px; padding: 0 0.45rem; font-size: 0.75rem; font-weight: 600; }
-  .stage-chip:hover { border-color: #94a3b8; }
+  .stage-chip { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.75rem; border-radius: 999px; border: 1px solid var(--border, var(--border)); background: var(--card); color: var(--text-2, #334155); font-size: 0.85rem; text-decoration: none; }
+  .stage-chip span { background: var(--surface, #f1f5f9); border-radius: 999px; padding: 0 0.45rem; font-size: 0.75rem; font-weight: 600; }
+  .stage-chip:hover { border-color: var(--border-strong, #94a3b8); }
   .stage-chip.active { background: #2563eb; border-color: #2563eb; color: #fff; }
   .stage-chip.active span { background: rgba(255, 255, 255, 0.25); }
   .plan-orders .process-line { font-size: 0.85rem; white-space: nowrap; height: 1.7rem; display: flex; align-items: center; }
@@ -117,7 +117,7 @@
             </tr>
             <tr data-items-row="<%= order.id %>" hidden>
               <td></td>
-              <td colspan="9" style="background: var(--bg, #f8fafc);">
+              <td colspan="9" style="background: var(--bg, var(--surface, #f8fafc));">
                 <table style="margin: 0.25rem 0;">
                   <thead><tr><th>Ítem</th><th>Producto</th><th>Medidas (A × L × E)</th><th>Kg pedido</th><th>Procesos</th><th>Estado</th><th>Avance</th><% if (canReverse || canRollback) { %><th></th><% } %></tr></thead>
                   <tbody>

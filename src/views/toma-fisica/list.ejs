@@ -6,7 +6,7 @@
   <div class="alert error"><%= query.error %></div>
 <% } %>
 <% if (query.ok === '1') { %>
-  <div class="alert" style="background:#dcfce7;color:#16a34a;border:1px solid #bbf7d0;">
+  <div class="alert" style="background:var(--green-bg, #dcfce7);color:var(--green-text, #16a34a);border:1px solid var(--green-border, #bbf7d0);">
     Toma física aplicada correctamente.
     <% if (query.lote_in) { %> · <a href="/inventario/movimientos/lote/<%= query.lote_in %>">Ver lote de incrementos</a><% } %>
     <% if (query.lote_out) { %> · <a href="/inventario/movimientos/lote/<%= query.lote_out %>">Ver lote de disminuciones</a><% } %>
@@ -65,7 +65,7 @@
       <input type="hidden" name="q" value="<%= filters.q %>">
 
       <% if (searchClose) { %>
-        <div class="alert" style="background: #fffbeb; color: #92400e; border: 1px solid #fde68a;">
+        <div class="alert" style="background: var(--amber-bg, #fffbeb); color: var(--amber-text, #92400e); border: 1px solid var(--amber-border, #fde68a);">
           Ningún producto cumple todas las referencias de «<%= filters.q %>». Se muestran los más cercanos.
         </div>
       <% } %>

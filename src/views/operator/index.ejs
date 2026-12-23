@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
+  <%- include('../partials/theme-head') %>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Modo operador</title>
   <link rel="stylesheet" href="/css/style.css">
@@ -142,7 +143,22 @@
   </style>
 </head>
 <body class="op">
-  <script>try { if (localStorage.getItem('opTheme') === 'dark') document.body.classList.add('dark'); } catch (e) {}</script>
+  <script>
+    (() => {
+      // El modo operador sigue el tema de pantalla del usuario (el mismo de todo el sistema).
+      // Una sola vez se respeta la elección antigua del modo operador («opTheme»).
+      try {
+        if (localStorage.getItem('opTheme') === 'dark' && window.screenTheme && window.screenTheme.get() === 'claro') {
+          window.screenTheme.set('oscuro');
+          fetch('/preferencias/tema', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: 'oscuro' }) }).catch(() => {});
+        }
+        localStorage.removeItem('opTheme');
+      } catch (e) {}
+      const sync = () => document.body.classList.toggle('dark', !!(window.screenTheme && window.screenTheme.isDark()));
+      sync();
+      document.addEventListener('themechange', sync);
+    })();
+  </script>
   <header class="op-top">
     <div class="op-brand">👷 Modo operador</div>
     <div class="op-who">
@@ -160,7 +176,7 @@
         </select>
       </label>
     <% } %>
-    <button type="button" class="op-btn op-theme" data-theme title="Cambiar a modo oscuro" aria-label="Cambiar a modo oscuro">🌙</button>
+    <button type="button" class="op-btn op-theme" data-op-theme title="Cambiar a modo oscuro" aria-label="Cambiar a modo oscuro">🌙</button>
     <% if (!notLinked) { %><button type="button" class="op-btn" data-refresh title="Actualizar">↻ Actualizar</button><% } %>
     <% if (!operatorOnly) { %><a href="/">Ir al sistema</a><% } %>
     <form method="post" action="/logout" style="margin: 0;"><button class="op-btn" type="submit">Salir</button></form>
@@ -184,7 +200,7 @@
   <%- include('../partials/app-dialog') %>
   <script>
     (() => {
-      const btn = document.querySelector('[data-theme]');
+      const btn = document.querySelector('[data-op-theme]');
       const paint = () => {
         const dark = document.body.classList.contains('dark');
         btn.textContent = dark ? '☀️' : '🌙';
@@ -192,10 +208,11 @@
         btn.setAttribute('aria-label', btn.title);
       };
       btn.addEventListener('click', () => {
-        document.body.classList.toggle('dark');
-        try { localStorage.setItem('opTheme', document.body.classList.contains('dark') ? 'dark' : 'light'); } catch (e) {}
-        paint();
+        const theme = document.body.classList.contains('dark') ? 'claro' : 'oscuro';
+        if (window.screenTheme) window.screenTheme.set(theme);
+        fetch('/preferencias/tema', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme }) }).catch(() => {});
       });
+      document.addEventListener('themechange', paint);
       paint();
     })();
   </script>

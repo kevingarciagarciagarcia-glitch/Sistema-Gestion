@@ -4,6 +4,7 @@ import db from '../db/index.js';
 import { requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
+import { clearBrandCache } from '../brandTheme.js';
 import { buildTheme, colorsFromLogo, documentColors, isHexColor } from '../pdfTheme.js';
 
 const router = Router();
@@ -295,6 +296,7 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
     await logActivity(req, `Cambió los aprobadores de proformas: ${names}`);
   }
 
+  clearBrandCache();
   await logActivity(req, 'Actualizó la configuración de la empresa');
   res.redirect('/administracion/empresa?saved=1');
 }));

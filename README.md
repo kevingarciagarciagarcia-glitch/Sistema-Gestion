@@ -168,6 +168,14 @@ Registro de **requerimientos, observaciones y errores** del propio sistema, y **
 
 Futuros módulos (compras, etc.) se agregarán como tarjetas nuevas en la pantalla de inicio, cada uno bajo su propio prefijo de URL. Si un perfil no tiene acceso a la página principal de un módulo, su tarjeta abre la primera ventana permitida.
 
+### Modo oscuro
+
+Cada usuario elige su tema de pantalla con el botón de tema junto a su nombre (☀️ Claro → 🌙 Oscuro → 🖥️ Automático, que sigue la configuración del equipo). La elección se guarda en su usuario (`users.theme`) y se aplica en todas las pantallas, incluido el Modo operador, antes de que la página se dibuje, sin parpadeo.
+
+- El modo claro no cambia: los colores de las vistas usan variables (`var(--token, #color-original)`) que solo se redefinen en modo oscuro (`html[data-theme="dark"]` en `public/css/style.css`).
+- Los colores del logo se aclaran automáticamente para que se lean sobre el fondo oscuro (`src/brandTheme.js`); los gráficos del Dashboard se repintan al cambiar de tema.
+- Lo que se imprime (proformas, facturas, etiquetas, hojas de turno) siempre sale en modo claro.
+
 ### Tecnologías
 
 - **Node.js** + **Express** como servidor web.

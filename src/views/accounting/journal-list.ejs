@@ -120,9 +120,9 @@
 </div>
 
 <style>
-  .jl-entry .jl-head td { background: var(--bg, #f8fafc); border-top: 2px solid var(--border, #e2e8f0); }
-  .jl-entry.jl-borrador .jl-head td { background: #fffbeb; }
-  .jl-entry.jl-reversado .jl-head td strong { text-decoration: line-through; text-decoration-color: #b91c1c; }
+  .jl-entry .jl-head td { background: var(--bg, var(--surface, #f8fafc)); border-top: 2px solid var(--border, var(--border)); }
+  .jl-entry.jl-borrador .jl-head td { background: var(--amber-bg, #fffbeb); }
+  .jl-entry.jl-reversado .jl-head td strong { text-decoration: line-through; text-decoration-color: var(--red-text, #b91c1c); }
   .jl-line td { border-top: 0; }
   .jl-credit { padding-left: 2rem !important; }
   .jl-detail { font-size: 0.78rem; }

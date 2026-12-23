@@ -146,7 +146,7 @@
   .dc-add-dept[hidden] { display: none; }
   .dc-table { width: 100%; border-collapse: collapse; }
   .dc-table th { white-space: nowrap; }
-  .dc-dept-row td { background: #f1f5f9; border-top: 1px solid var(--border); font-size: 0.92rem; }
+  .dc-dept-row td { background: var(--surface, #f1f5f9); border-top: 1px solid var(--border); font-size: 0.92rem; }
   .dc-position-row td, .dc-new-row td { border-top: 1px solid var(--border); }
   .dc-table input[type="text"], .dc-table select { width: 100%; min-width: 180px; }
   .dc-toggle { border: 0; background: none; color: var(--primary); font-size: 1.1rem; cursor: pointer; transition: transform 0.15s; padding: 0.2rem 0.4rem; }
@@ -164,7 +164,7 @@
   .dc-menu summary::-webkit-details-marker { display: none; }
   .dc-menu-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; background: var(--card); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12); min-width: 210px; padding: 0.3rem; text-align: left; }
   .dc-menu-list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 0.5rem 0.7rem; border-radius: 6px; cursor: pointer; font: inherit; }
-  .dc-menu-list button:hover { background: #f1f5f9; }
+  .dc-menu-list button:hover { background: var(--surface, #f1f5f9); }
   .dc-menu-list form { margin: 0; }
   .danger-text { color: var(--danger); }
   .dc-saved { font-size: 0.8rem; margin-left: 0.35rem; }

@@ -1,0 +1,50 @@
+<%#
+  Tema de pantalla: se aplica en <head>, antes de pintar, para que no parpadee.
+  data-theme="dark" | "light" en <html>; data-theme-pref = claro | oscuro | sistema.
+  Sin sesión (inicio de sesión) se usa la última preferencia guardada en el equipo.
+%>
+<meta name="color-scheme" content="light dark">
+<script>
+  (function () {
+    var pref = <%- JSON.stringify(locals.screenTheme || null) %>;
+    try {
+      if (pref) localStorage.setItem('screenTheme', pref);
+      else pref = localStorage.getItem('screenTheme') || 'claro';
+    } catch (e) { pref = pref || 'claro'; }
+    var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    var root = document.documentElement;
+    function apply() {
+      var dark = pref === 'oscuro' || (pref === 'sistema' && mq && mq.matches);
+      root.setAttribute('data-theme', dark ? 'dark' : 'light');
+      root.setAttribute('data-theme-pref', pref);
+    }
+    function changed() {
+      try { document.dispatchEvent(new CustomEvent('themechange')); } catch (e) {}
+    }
+    apply();
+    if (mq) {
+      var onSystem = function () { if (pref === 'sistema') { apply(); changed(); } };
+      if (mq.addEventListener) mq.addEventListener('change', onSystem); else if (mq.addListener) mq.addListener(onSystem);
+    }
+    window.screenTheme = {
+      get: function () { return pref; },
+      isDark: function () { return root.getAttribute('data-theme') === 'dark'; },
+      set: function (value) {
+        pref = value;
+        try { localStorage.setItem('screenTheme', value); } catch (e) {}
+        apply();
+        changed();
+      }
+    };
+  })();
+</script>
+<% if (locals.screenBrand) { %>
+<style>
+  :root {
+    --brand-primary: <%= screenBrand.primary %>;
+    --brand-accent: <%= screenBrand.accent %>;
+    --brand-primary-on-dark: <%= screenBrand.primaryOnDark %>;
+    --brand-accent-on-dark: <%= screenBrand.accentOnDark %>;
+  }
+</style>
+<% } %>

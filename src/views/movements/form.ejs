@@ -12,7 +12,7 @@
 <% const errFields = errorFields || []; %>
 
 <% if (importWarnings) { %>
-  <div class="alert" style="background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;">
+  <div class="alert" style="background:var(--blue-bg, #eef2ff);border:1px solid var(--blue-border, #c7d2fe);color:var(--blue-text, #3730a3);">
     Se cargaron <strong><%= existingLines.length %></strong> línea(s) desde el archivo. Revisa los datos, corrige lo que sea necesario y confirma con "Registrar movimiento" para guardarlos.
   </div>
   <% if (importWarnings.length > 0) { %>

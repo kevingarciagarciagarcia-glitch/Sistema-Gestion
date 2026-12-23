@@ -46,7 +46,7 @@
           const inUse = c.product_count + subTotal > 0;
         %>
           <tr>
-            <td><strong><%= c.name %></strong> <% if (c.is_fixed) { %><span class="badge" style="background:#e0e7ff;color:#4338ca;">Fija</span><% } %></td>
+            <td><strong><%= c.name %></strong> <% if (c.is_fixed) { %><span class="badge" style="background:var(--blue-bg, #e0e7ff);color:var(--blue-text, #4338ca);">Fija</span><% } %></td>
             <td><%= c.description || '—' %></td>
             <td><%= c.product_count %></td>
             <td class="actions-cell">

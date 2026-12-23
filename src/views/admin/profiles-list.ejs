@@ -24,7 +24,7 @@
       <tbody>
         <% profiles.forEach(p => { %>
           <tr>
-            <td><strong><%= p.name %></strong> <% if (p.is_fixed) { %><span class="badge" style="background:#e0e7ff;color:#4338ca;">Fijo</span><% } %></td>
+            <td><strong><%= p.name %></strong> <% if (p.is_fixed) { %><span class="badge" style="background:var(--blue-bg, #e0e7ff);color:var(--blue-text, #4338ca);">Fijo</span><% } %></td>
             <td><%= p.description || '—' %></td>
             <td><%= p.user_count %></td>
             <td class="actions-cell">

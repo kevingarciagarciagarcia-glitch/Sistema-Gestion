@@ -56,7 +56,7 @@
       </div>
       <div class="plan-item-side">
         <% if (item.is_inventory) { %>
-          <span class="badge" style="background: #fef3c7; color: #92400e;"><%= inventoryMessage %></span>
+          <span class="badge" style="background: var(--amber-bg, #fef3c7); color: var(--amber-text, #92400e);"><%= inventoryMessage %></span>
         <% } else if (item.plan_id) { %>
           <div style="min-width: 170px;"><%- include('../partials/progress-bar', { progress: item.progress }) %></div>
           <% if (canReverse) { %>
@@ -165,7 +165,7 @@
   .plan-item-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
   .plan-item-head[data-toggle-detail] { cursor: pointer; border-radius: 8px; margin: -0.5rem; padding: 0.5rem; }
   .plan-item-head[data-toggle-detail]:hover { background: rgba(37, 99, 235, 0.05); }
-  .plan-item-arrow { font-size: 0.9rem; line-height: 1.9rem; color: var(--muted, #64748b); }
+  .plan-item-arrow { font-size: 0.9rem; line-height: 1.9rem; color: var(--muted, var(--muted-2, #64748b)); }
   .plan-item-side { display: flex; gap: 0.75rem; align-items: center; flex-shrink: 0; }
   .plan-item-body { margin-top: 0.75rem; }
   .readonly-grid { background: var(--bg); border-radius: 8px; padding: 0.75rem; }
@@ -174,7 +174,7 @@
   .plan-order-head a { margin-left: auto; }
   .plan-recipe { margin-top: 0.75rem; }
   .printing-image-thumb { display: inline-block; margin-top: 0.25rem; }
-  .printing-image-thumb img { max-width: 140px; max-height: 140px; object-fit: contain; border: 1px solid var(--border); border-radius: 6px; background: #fff; display: block; }
+  .printing-image-thumb img { max-width: 140px; max-height: 140px; object-fit: contain; border: 1px solid var(--border); border-radius: 6px; background: var(--card); display: block; }
   @media print {
     .sidebar, .sidebar-open-btn, .toolbar .btn, .no-print { display: none !important; }
     .plan-item { break-inside: avoid; }

@@ -14,7 +14,7 @@
 <div class="toolbar">
   <div>
     <h1 style="margin: 0;">Factura <%= i.number || `borrador #${i.id}` %>
-      <span class="badge" style="vertical-align: middle; color: <%= state.color %>; background: color-mix(in srgb, <%= state.color %> 12%, #fff);"><%= state.label %></span>
+      <span class="badge" style="vertical-align: middle; color: <%= state.color %>; background: color-mix(in srgb, <%= state.color %> 12%, var(--card));"><%= state.label %></span>
     </h1>
     <div class="muted">
       <%= dmy(i.issue_date) %> · <%= i.buyer_name %>

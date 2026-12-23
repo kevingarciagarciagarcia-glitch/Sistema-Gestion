@@ -5,7 +5,7 @@
 <% if (error) { %>
   <div class="alert error"><%= error %></div>
 <% } else if (saved) { %>
-  <div class="alert" style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534;">La configuración de la empresa se guardó correctamente.</div>
+  <div class="alert" style="background: var(--green-bg, #f0fdf4); border: 1px solid var(--green-border, #bbf7d0); color: var(--green-text, #166534);">La configuración de la empresa se guardó correctamente.</div>
 <% } %>
 
 <% const s = settings || {}; %>
@@ -229,7 +229,7 @@
                 <label class="approver-item"><input type="checkbox" name="proforma_approvers" value="<%= u.id %>" <%= chosen.includes(u.id) ? 'checked' : '' %> <%= dis %>> <%= u.full_name || u.username %> <span class="muted">(<%= u.username %>)</span></label>
               <% }) %>
             </div>
-            <% if (!chosen.length) { %><span class="hint" style="color: #b91c1c;">Sin aprobadores, ninguna proforma se puede aprobar.</span><% } %>
+            <% if (!chosen.length) { %><span class="hint" style="color: var(--red-text, #b91c1c);">Sin aprobadores, ninguna proforma se puede aprobar.</span><% } %>
           </td>
         </tr>
         <tr>
@@ -279,11 +279,11 @@
   .approver-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.3rem 1rem; }
   .approver-item { display: flex; align-items: center; gap: 0.4rem; font-weight: 400; margin: 0; }
   .company-table { width: 100%; border-collapse: collapse; }
-  .company-table th { background: #f1f5f9; text-align: left; }
+  .company-table th { background: var(--surface, #f1f5f9); text-align: left; }
   .company-table th, .company-table td { border: 1px solid var(--border); padding: 0.5rem 0.75rem; vertical-align: middle; }
   .company-table td:first-child label { display: inline; color: inherit; font-weight: 600; font-size: 0.9rem; margin: 0; }
   .company-table .hint { display: block; font-size: 0.8rem; color: var(--muted); margin-top: 0.15rem; }
-  .company-table .hint-danger { color: #9f1239; }
+  .company-table .hint-danger { color: var(--red-text, #9f1239); }
   .company-table input[type="text"], .company-table input[type="email"], .company-table textarea { width: 100%; }
   .company-table .short-input { max-width: 230px; }
   .company-table input[type="checkbox"], .company-table input[type="radio"] { width: auto; }
@@ -293,7 +293,7 @@
   .remove-option { margin-top: 0.4rem; color: var(--danger); font-size: 0.85rem; }
   .file-picker { display: flex; align-items: stretch; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
   .file-picker-btn { display: flex; align-items: center; padding: 0.55rem 1rem; color: var(--primary); font-weight: 600; border-right: 1px solid var(--border); cursor: pointer; margin: 0; font-size: 0.9rem; }
-  .file-picker-btn:hover { background: #f8fafc; }
+  .file-picker-btn:hover { background: var(--surface, #f8fafc); }
   .file-picker-name { display: flex; align-items: center; padding: 0.55rem 0.75rem; color: var(--muted); font-size: 0.9rem; }
   .image-preview { margin-bottom: 0.5rem; }
   .image-preview img { max-width: 250px; max-height: 150px; border: 1px solid var(--border); border-radius: 4px; padding: 4px; background: white; }
@@ -303,7 +303,7 @@
   .pdfc-manual { display: flex; gap: 1rem; margin-bottom: 0.5rem; }
   .pdfc-manual label { display: flex; align-items: center; gap: 0.4rem; font-weight: normal; }
   .pdfc-manual input[type="color"] { width: 44px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
-  .pdfc-preview { width: 320px; max-width: 100%; padding: 0.6rem; border: 1px solid var(--border); border-radius: 8px; background: #fff; font-size: 0.7rem; display: grid; gap: 0.3rem; }
+  .pdfc-preview { width: 320px; max-width: 100%; padding: 0.6rem; border: 1px solid var(--border); border-radius: 8px; background: var(--card); font-size: 0.7rem; display: grid; gap: 0.3rem; }
   .pdfc-head { display: flex; justify-content: space-between; align-items: center; }
   .pdfc-company { color: var(--p); font-weight: 700; font-size: 0.85rem; }
   .pdfc-box { padding: 0.25rem 0.6rem; border: 1px solid var(--line); border-radius: 5px; background: var(--soft); color: var(--p); font-weight: 700; }

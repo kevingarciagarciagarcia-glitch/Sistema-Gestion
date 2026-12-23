@@ -99,15 +99,15 @@
 </div>
 
 <style>
-  .needs-dispatch-row { background: #fffbeb; }
+  .needs-dispatch-row { background: var(--amber-bg, #fffbeb); }
   .progress-track { background: var(--bg); border-radius: 999px; height: 8px; overflow: hidden; margin-bottom: 0.2rem; }
   .progress-fill { height: 100%; border-radius: 999px; }
   .progress-fill.pendiente { background: var(--muted); }
   .progress-fill.parcial { background: var(--warning); }
   .progress-fill.completo { background: var(--success); }
-  .badge.pendiente { background: #fee2e2; color: var(--danger); }
-  .badge.parcial { background: #fef3c7; color: var(--warning); }
-  .badge.completo { background: #dcfce7; color: var(--success); }
+  .badge.pendiente { background: var(--red-bg, #fee2e2); color: var(--danger); }
+  .badge.parcial { background: var(--amber-bg, #fef3c7); color: var(--warning); }
+  .badge.completo { background: var(--green-bg, #dcfce7); color: var(--success); }
 </style>
 
 <%- include('../partials/footer') %>

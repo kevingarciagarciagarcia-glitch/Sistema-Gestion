@@ -59,7 +59,7 @@
           <% if (machineSlot) { %>🏭 Máquina: <strong><%= machineSlot %></strong> (Planificar producción)<% } else { %>«Planificado» y «En proceso» se asignan en Planificar producción.<% } %>
         </div>
         <% if (typeof lockedReason !== 'undefined' && lockedReason) { %>
-          <div style="font-size: 0.8rem; margin-top: 0.25rem; color: #475569; font-weight: 700;">🔒 Apagada: <%= lockedReason %></div>
+          <div style="font-size: 0.8rem; margin-top: 0.25rem; color: var(--text-2, #475569); font-weight: 700;">🔒 Apagada: <%= lockedReason %></div>
         <% } %>
       </div>
     </div>
@@ -140,10 +140,10 @@
       <style>
         .rec-summary { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; margin-bottom: 0.6rem; }
         .rec-table td { vertical-align: top; }
-        .rec-void td { color: #94a3b8; text-decoration: line-through; }
+        .rec-void td { color: var(--faint, #94a3b8); text-decoration: line-through; }
         .rec-void td:last-child, .rec-void .rec-tag { text-decoration: none; }
-        .rec-tag { display: inline-block; font-size: 0.7rem; font-weight: 800; padding: 0.05rem 0.4rem; border-radius: 999px; background: #fef3c7; color: #92400e; margin-left: 0.2rem; }
-        .rec-tag.void { background: #fee2e2; color: #b91c1c; }
+        .rec-tag { display: inline-block; font-size: 0.7rem; font-weight: 800; padding: 0.05rem 0.4rem; border-radius: 999px; background: var(--amber-bg, #fef3c7); color: var(--amber-text, #92400e); margin-left: 0.2rem; }
+        .rec-tag.void { background: var(--red-bg, #fee2e2); color: var(--red-text, #b91c1c); }
       </style>
     <% } %>
 

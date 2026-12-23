@@ -84,7 +84,7 @@
             <td><%= inv.buyer_id %></td>
             <td><% if (inv.sales_order_id) { %><a href="/pedidos/<%= inv.sales_order_id %>">#<%= inv.sales_order_id %></a><% } else { %>—<% } %></td>
             <td>
-              <span class="badge" style="color: <%= st.color %>; background: color-mix(in srgb, <%= st.color %> 12%, #fff);"><%= st.label %></span>
+              <span class="badge" style="color: <%= st.color %>; background: color-mix(in srgb, <%= st.color %> 12%, var(--card));"><%= st.label %></span>
               <% if (inv.accounting_error) { %><br><small style="color: var(--warning);">Asiento pendiente</small><% } %>
               <% if (inv.emailed_at) { %><br><small class="muted">Enviada por correo</small><% } %>
             </td>

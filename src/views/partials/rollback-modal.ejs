@@ -27,9 +27,9 @@
 <style>
   .rbk-overlay { position: fixed; inset: 0; z-index: 220; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.55); padding: 1rem; }
   .rbk-overlay[hidden] { display: none; }
-  .rbk-modal { width: min(480px, 100%); background: var(--card, #fff); border-radius: 14px; padding: 1.25rem 1.4rem; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); border-top: 5px solid #dc2626; }
-  .rbk-modal h2 { margin: 0 0 0.5rem; font-size: 1.2rem; color: #b91c1c; }
-  .rbk-modal ul { margin: 0.5rem 0 1rem; padding-left: 1.2rem; font-size: 0.88rem; color: #475569; display: grid; gap: 0.3rem; }
+  .rbk-modal { width: min(480px, 100%); background: var(--card, var(--card)); border-radius: 14px; padding: 1.25rem 1.4rem; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); border-top: 5px solid #dc2626; }
+  .rbk-modal h2 { margin: 0 0 0.5rem; font-size: 1.2rem; color: var(--red-text, #b91c1c); }
+  .rbk-modal ul { margin: 0.5rem 0 1rem; padding-left: 1.2rem; font-size: 0.88rem; color: var(--text-2, #475569); display: grid; gap: 0.3rem; }
   .rbk-modal input { width: 100%; margin-top: 0.3rem; text-transform: uppercase; }
   .rbk-actions { display: flex; gap: 0.6rem; justify-content: flex-end; margin-top: 1rem; }
   .rbk-actions .btn[disabled] { opacity: 0.5; cursor: not-allowed; }

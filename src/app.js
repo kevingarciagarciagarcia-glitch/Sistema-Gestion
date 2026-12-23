@@ -54,6 +54,8 @@ import messagesRouter from './routes/messages.js';
 import operatorRouter from './routes/operator.js';
 import ticketsRouter from './routes/tickets.js';
 import dashboardModuleRouter from './routes/dashboard-module.js';
+import { cachedScreenBrand } from './brandTheme.js';
+import { THEMES, normalizeTheme } from './screenTheme.js';
 import { startTicketReminders } from './ticketReminders.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -85,6 +87,19 @@ app.use((req, res, next) => {
 });
 
 app.use(attachUser);
+
+// Tema de pantalla (claro, oscuro o automático) y colores del logo para el modo oscuro: los usa partials/theme-head.
+app.use(async (req, res, next) => {
+  res.locals.screenTheme = req.user ? normalizeTheme(req.user.theme) : null;
+  res.locals.themes = THEMES;
+  if (req.method !== 'GET') return next();
+  try {
+    res.locals.screenBrand = await cachedScreenBrand(db);
+  } catch {
+    res.locals.screenBrand = null;
+  }
+  next();
+});
 app.use(requestContextMiddleware);
 
 // Pantallas que administran un catálogo: al abrirse avisan a las demás pestañas (catalog-sync.js).
@@ -167,6 +182,16 @@ app.use('/mensajes', requireAuth, messagesRouter);
 app.use('/operador', requireAuth, operatorRouter);
 app.use('/tickets', requireAuth, ticketsRouter);
 app.use('/dashboard', requireAuth, dashboardModuleRouter);
+// Preferencia del tema de pantalla del usuario (botón ☀️ / 🌙 / 🖥️ del menú).
+app.post('/preferencias/tema', requireAuth, express.json({ limit: '2kb' }), async (req, res, next) => {
+  try {
+    const theme = normalizeTheme(req.body?.theme);
+    await db.prepare('UPDATE users SET theme = ? WHERE id = ?').run(theme, req.user.id);
+    res.json({ ok: true, theme });
+  } catch (err) {
+    next(err);
+  }
+});
 
 app.use((err, req, res, next) => {
   console.error(err);

@@ -104,7 +104,7 @@
 
 <style>
   .printing-image-thumb { display: inline-block; margin-top: 0.4rem; }
-  .printing-image-thumb img { max-width: 110px; max-height: 110px; object-fit: contain; border: 1px solid var(--border, #e2e8f0); border-radius: 6px; background: #fff; display: block; }
+  .printing-image-thumb img { max-width: 110px; max-height: 110px; object-fit: contain; border: 1px solid var(--border, var(--border)); border-radius: 6px; background: var(--card); display: block; }
   @media print {
     @page { size: A4 portrait; margin: 8mm; }
     html, body { width: 100%; }

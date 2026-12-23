@@ -1551,6 +1551,8 @@ async function initSchema() {
   // Modo operador: cada usuario operador se enlaza a su persona (empleado) para ver sus turnos de máquina.
   await exec(`
     ALTER TABLE users ADD COLUMN IF NOT EXISTS person_id INTEGER UNIQUE REFERENCES people(id) ON DELETE SET NULL;
+    -- Tema de pantalla de cada usuario: claro, oscuro o sistema (automatico segun el equipo).
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT 'claro';
   `);
   // Perfil «Operador» listo para usar: solo entra al Modo operador. Se crea una vez; después se edita como cualquier perfil.
   const operatorProfile = await prepare("SELECT id FROM profiles WHERE name = 'Operador'").get();

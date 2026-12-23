@@ -106,20 +106,20 @@
   .pf-filters label { display: flex; flex-direction: column; gap: 0.2rem; margin: 0; }
   .pf-filters input[type="date"] { width: auto; }
   .pf-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem; }
-  .pf-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.75rem; border: 1px solid var(--border); border-radius: 999px; background: #fff; color: var(--text); text-decoration: none; font-size: 0.88rem; }
+  .pf-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.75rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--text); text-decoration: none; font-size: 0.88rem; }
   .pf-chip b { color: var(--muted); font-weight: 700; }
-  .pf-chip.active { border-color: var(--primary); background: #eff6ff; color: var(--primary); font-weight: 600; }
+  .pf-chip.active { border-color: var(--primary); background: var(--blue-bg, #eff6ff); color: var(--primary); font-weight: 600; }
   .pf-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
-  .pf-status { display: inline-block; padding: 0.12rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 12%, #fff); white-space: nowrap; }
-  .pf-mine { display: inline-block; margin-top: 0.2rem; font-size: 0.75rem; font-weight: 700; color: #b45309; }
+  .pf-status { display: inline-block; padding: 0.12rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 12%, var(--card)); white-space: nowrap; }
+  .pf-mine { display: inline-block; margin-top: 0.2rem; font-size: 0.75rem; font-weight: 700; color: var(--amber-text, #b45309); }
   .pf-banner { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.6rem; padding: 0.7rem 1rem; border-radius: 12px; text-decoration: none; color: var(--text); font-size: 0.93rem; }
   .pf-banner:hover { filter: brightness(0.98); }
   .pf-banner > span:first-child { font-size: 1.3rem; }
   .pf-banner-go { margin-left: auto; font-weight: 700; white-space: nowrap; }
-  .pf-banner-approve { background: #fffbeb; border: 1px solid #fcd34d; }
-  .pf-banner-approve .pf-banner-go { color: #b45309; }
-  .pf-banner-convert { background: #f0fdfa; border: 1px solid #5eead4; }
-  .pf-banner-convert .pf-banner-go { color: #0f766e; }
+  .pf-banner-approve { background: var(--amber-bg, #fffbeb); border: 1px solid var(--amber-border, #fcd34d); }
+  .pf-banner-approve .pf-banner-go { color: var(--amber-text, #b45309); }
+  .pf-banner-convert { background: var(--cyan-bg, #f0fdfa); border: 1px solid #5eead4; }
+  .pf-banner-convert .pf-banner-go { color: var(--cyan-text, #0f766e); }
 </style>
 
 <%- include('../partials/footer') %>

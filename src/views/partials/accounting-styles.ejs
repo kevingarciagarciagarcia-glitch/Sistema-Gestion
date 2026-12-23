@@ -10,18 +10,18 @@
   .acc-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .acc-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; }
   .acc-status { display: inline-block; padding: 0.1rem 0.6rem; border-radius: 999px; font-size: 0.76rem; font-weight: 700; white-space: nowrap; }
-  .acc-status.borrador { background: #fef3c7; color: #92400e; }
-  .acc-status.contabilizado { background: #dcfce7; color: #15803d; }
-  .acc-status.reversado { background: #fee2e2; color: #b91c1c; }
-  .acc-status.reverso { background: #ede9fe; color: #6d28d9; }
-  .acc-status.cerrado { background: #fee2e2; color: #b91c1c; }
-  .acc-status.abierto { background: #dcfce7; color: #15803d; }
+  .acc-status.borrador { background: var(--amber-bg, #fef3c7); color: var(--amber-text, #92400e); }
+  .acc-status.contabilizado { background: var(--green-bg, #dcfce7); color: var(--green-text, #15803d); }
+  .acc-status.reversado { background: var(--red-bg, #fee2e2); color: var(--red-text, #b91c1c); }
+  .acc-status.reverso { background: var(--purple-bg, #ede9fe); color: var(--purple-text, #6d28d9); }
+  .acc-status.cerrado { background: var(--red-bg, #fee2e2); color: var(--red-text, #b91c1c); }
+  .acc-status.abierto { background: var(--green-bg, #dcfce7); color: var(--green-text, #15803d); }
   .acc-table { width: 100%; border-collapse: collapse; }
   .acc-table th, .acc-table td { padding: 0.4rem 0.55rem; font-size: 0.87rem; vertical-align: top; }
   .acc-table tfoot td { font-weight: 700; border-top: 2px solid var(--text, #0f172a); }
-  .acc-ok { color: #15803d; font-weight: 600; }
-  .acc-bad { color: #b91c1c; font-weight: 600; }
-  .pick-invalid { border-color: var(--danger, #dc2626) !important; background: #fef2f2 !important; }
+  .acc-ok { color: var(--green-text, #15803d); font-weight: 600; }
+  .acc-bad { color: var(--red-text, #b91c1c); font-weight: 600; }
+  .pick-invalid { border-color: var(--danger, #dc2626) !important; background: var(--red-bg, #fef2f2) !important; }
   .acc-link { font-weight: 600; }
   @media print {
     @page { size: A4 portrait; margin: 10mm; }

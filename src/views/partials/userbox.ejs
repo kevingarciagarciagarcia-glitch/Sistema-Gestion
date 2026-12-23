@@ -25,6 +25,12 @@
   <% if (hasPermission('tickets', 'agregar')) { %>
     <script src="/js/ticket-widget.js" defer></script>
   <% } %>
+  <% if (currentUser) { %>
+    <button type="button" class="theme-toggle" id="themeToggle" data-theme-toggle aria-label="Cambiar el tema de la pantalla" title="Tema de la pantalla">
+      <span class="theme-toggle-icon" aria-hidden="true">☀️</span><span class="theme-toggle-text">Tema</span>
+    </button>
+    <script src="/js/theme.js" defer></script>
+  <% } %>
   <span style="font-size: 0.85rem; color: var(--muted); white-space: nowrap;"><%= currentUser?.full_name || currentUser?.username %></span>
   <form method="post" action="/logout" style="margin: 0;">
     <button class="btn secondary" type="submit" style="padding: 0.35rem 0.7rem; font-size: 0.82rem;">Salir</button>

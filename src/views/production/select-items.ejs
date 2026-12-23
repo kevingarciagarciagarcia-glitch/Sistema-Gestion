@@ -40,7 +40,7 @@
         <thead><tr><th>Ítem</th><th>Producto</th><th>Color</th><th>Medidas (A × L × E)</th><th>Kg pedido</th><th>Procesos</th><th>Avance</th><th></th></tr></thead>
         <tbody>
           <% items.forEach((item) => { %>
-            <tr <%= item.is_inventory ? '' : 'data-plan-row' %> data-item-id="<%= item.id %>" <%- item.is_inventory ? 'data-inventory-row style="background: #fffbeb;"' : '' %>>
+            <tr <%= item.is_inventory ? '' : 'data-plan-row' %> data-item-id="<%= item.id %>" <%- item.is_inventory ? 'data-inventory-row style="background: var(--amber-bg, #fffbeb);"' : '' %>>
               <td><strong><%= item.item_number %></strong></td>
               <td>
                 <%= item.product %>
@@ -51,7 +51,7 @@
               <td><%= show(item.total_kg) %></td>
               <td>
                 <% if (item.is_inventory && !item.plan_id) { %>
-                  <span class="badge" style="background: #fef3c7; color: #92400e;">🔒 Bloqueado</span>
+                  <span class="badge" style="background: var(--amber-bg, #fef3c7); color: var(--amber-text, #92400e);">🔒 Bloqueado</span>
                   <div class="muted" style="font-size: 0.85rem; margin-top: 0.25rem;" data-inventory-message><%= inventoryMessage %></div>
                 <% } else if (item.plan_id) { %>
                   <span class="badge">Bloqueado</span>

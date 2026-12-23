@@ -147,26 +147,26 @@
   .nc-toast-row input[type="range"] { width: 150px; accent-color: var(--primary); }
   .nc-toast-row input[type="number"] { width: 4.8rem; }
   .nc-toast-actions { display: flex; gap: 0.4rem; }
-  .nc-toast-preview { flex: none; width: 150px; height: 74px; border-radius: 10px; background: #f1f5f9; position: relative; overflow: hidden; }
+  .nc-toast-preview { flex: none; width: 150px; height: 74px; border-radius: 10px; background: var(--surface, #f1f5f9); position: relative; overflow: hidden; }
   .nc-toast-mini { position: absolute; top: 8px; right: 8px; width: 112px; display: flex; gap: 6px; align-items: center; padding: 6px 7px 8px; border-radius: 8px;
-    background: #fff; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15); border-left: 3px solid var(--mod); font-size: 10px; overflow: hidden; }
+    background: var(--card); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15); border-left: 3px solid var(--mod); font-size: 10px; overflow: hidden; }
   .nc-toast-mini b { display: block; font-weight: 600; white-space: nowrap; }
   .nc-toast-mini i { position: absolute; left: 0; bottom: 0; height: 3px; width: 60%; background: var(--mod); animation: nc-mini 3s linear infinite; }
   @keyframes nc-mini { from { width: 100%; } to { width: 0; } }
   @media (max-width: 860px) { .nc-toast-card { flex-direction: column; align-items: stretch; } .nc-toast-preview { display: none; } .nc-toast-form { grid-template-columns: 1fr; } }
   .nc-tabs { display: flex; gap: 0.35rem; }
-  .nc-tab { padding: 0.4rem 0.8rem; border: 1px solid var(--border); border-radius: 8px; text-decoration: none; color: var(--text); background: #fff; font-size: 0.9rem; }
+  .nc-tab { padding: 0.4rem 0.8rem; border: 1px solid var(--border); border-radius: 8px; text-decoration: none; color: var(--text); background: var(--card); font-size: 0.9rem; }
   .nc-tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
   .nc-user-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1rem; margin-bottom: 1rem; }
   .nc-user-pick label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.2rem; }
   .nc-user-pick select { min-width: 280px; }
   .nc-badges { display: flex; flex-wrap: wrap; gap: 0.35rem; padding-bottom: 0.35rem; }
-  .nc-badge { font-size: 0.78rem; padding: 0.15rem 0.55rem; border-radius: 999px; background: #f1f5f9; color: var(--muted); }
-  .nc-badge.admin { background: #ede9fe; color: #6d28d9; }
-  .nc-badge.seller { background: #dcfce7; color: #15803d; }
-  .nc-badge.none { background: #fef3c7; color: #92400e; }
+  .nc-badge { font-size: 0.78rem; padding: 0.15rem 0.55rem; border-radius: 999px; background: var(--surface, #f1f5f9); color: var(--muted); }
+  .nc-badge.admin { background: var(--purple-bg, #ede9fe); color: var(--purple-text, #6d28d9); }
+  .nc-badge.seller { background: var(--green-bg, #dcfce7); color: var(--green-text, #15803d); }
+  .nc-badge.none { background: var(--amber-bg, #fef3c7); color: var(--amber-text, #92400e); }
   .nc-copy { display: flex; gap: 0.4rem; margin-left: auto; }
-  .nc-hint { font-size: 0.85rem; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 0.45rem 0.7rem; }
+  .nc-hint { font-size: 0.85rem; color: var(--amber-text, #92400e); background: var(--amber-bg, #fffbeb); border: 1px solid var(--amber-border, #fde68a); border-radius: 8px; padding: 0.45rem 0.7rem; }
   .nc-module { border: 1px solid var(--border); border-radius: 12px; padding: 0.6rem 0.9rem; margin-bottom: 0.9rem; }
   .nc-module-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.3rem; }
   .nc-module-title { font-size: 1rem; margin: 0.4rem 0; }
@@ -174,20 +174,20 @@
   .nc-quick { display: flex; gap: 0.3rem; }
   .nc-quick .btn { padding: 0.2rem 0.55rem; font-size: 0.78rem; }
   .nc-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; padding: 0.45rem 0; border-top: 1px solid var(--border); }
-  .nc-row.blocked { background: #fffbeb; margin: 0 -0.9rem; padding: 0.45rem 0.9rem; }
+  .nc-row.blocked { background: var(--amber-bg, #fffbeb); margin: 0 -0.9rem; padding: 0.45rem 0.9rem; }
   .nc-label { flex: 1 1 280px; font-size: 0.92rem; }
-  .nc-tag { margin-left: 0.35rem; font-size: 0.7rem; padding: 0.05rem 0.45rem; border-radius: 999px; background: #e0e7ff; color: #3730a3; vertical-align: middle; }
-  .nc-warn { display: block; font-size: 0.78rem; color: #b45309; margin-top: 0.15rem; }
+  .nc-tag { margin-left: 0.35rem; font-size: 0.7rem; padding: 0.05rem 0.45rem; border-radius: 999px; background: var(--blue-bg, #e0e7ff); color: var(--blue-text, #3730a3); vertical-align: middle; }
+  .nc-warn { display: block; font-size: 0.78rem; color: var(--amber-text, #b45309); margin-top: 0.15rem; }
   .nc-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
   .nc-seg label { margin: 0; cursor: pointer; }
   .nc-seg label + label { border-left: 1px solid var(--border); }
   .nc-seg input { position: absolute; opacity: 0; pointer-events: none; }
-  .nc-seg span { display: block; padding: 0.3rem 0.7rem; font-size: 0.82rem; color: var(--muted); background: #fff; }
+  .nc-seg span { display: block; padding: 0.3rem 0.7rem; font-size: 0.82rem; color: var(--muted); background: var(--card); }
   .nc-seg input:checked + span { background: var(--primary); color: #fff; font-weight: 600; }
   .nc-seg input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: -2px; }
   .nc-seg label.off { cursor: not-allowed; }
-  .nc-seg label.off span { color: #cbd5e1; text-decoration: line-through; }
-  .nc-actions { position: sticky; bottom: 0; background: var(--card, #fff); padding: 0.6rem 0; border-top: 1px solid var(--border); }
+  .nc-seg label.off span { color: var(--faint, #cbd5e1); text-decoration: line-through; }
+  .nc-actions { position: sticky; bottom: 0; background: var(--card, var(--card)); padding: 0.6rem 0; border-top: 1px solid var(--border); }
   .nc-summary { width: 100%; margin-bottom: 0.75rem; }
   .nc-summary td:first-child { width: 40%; }
 </style>

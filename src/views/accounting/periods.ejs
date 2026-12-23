@@ -29,7 +29,7 @@
     </thead>
     <tbody>
       <% months.forEach(m => { const from = m.from; const current = today.slice(0, 7) === from.slice(0, 7); %>
-        <tr <%= current ? 'style="background: #eff6ff;"' : '' %>>
+        <tr <%= current ? 'style="background: var(--blue-bg, #eff6ff);"' : '' %>>
           <td><strong><%= m.name %></strong><% if (current) { %> <span class="muted">(mes actual)</span><% } %></td>
           <td><span class="acc-status <%= m.status %>"><%= m.status === 'cerrado' ? 'Cerrado' : 'Abierto' %></span></td>
           <td class="acc-num">

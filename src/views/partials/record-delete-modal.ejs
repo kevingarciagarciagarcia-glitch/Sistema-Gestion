@@ -104,62 +104,62 @@
   .rdm-overlay { position: fixed; inset: 0; z-index: 230; display: flex; align-items: center; justify-content: center; padding: 1rem;
     background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(3px); animation: rdm-fade 0.15s ease-out; }
   .rdm-overlay[hidden], .rdm-modal section[hidden] { display: none; }
-  .rdm-modal { position: relative; width: min(520px, 100%); max-height: calc(100vh - 2rem); overflow: auto; background: var(--card, #fff);
+  .rdm-modal { position: relative; width: min(520px, 100%); max-height: calc(100vh - 2rem); overflow: auto; background: var(--card, var(--card));
     border-radius: 18px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); animation: rdm-pop 0.18s ease-out; text-align: center; }
   .rdm-close { position: absolute; top: 0.7rem; right: 0.7rem; z-index: 1; width: 30px; height: 30px; display: inline-flex; align-items: center;
-    justify-content: center; border: none; border-radius: 8px; background: rgba(255, 255, 255, 0.75); color: #64748b; cursor: pointer; }
-  .rdm-close:hover { background: #fee2e2; color: #b91c1c; }
-  .rdm-hero { padding: 1.4rem 1rem 0.6rem; background: linear-gradient(180deg, #fff1f2 0%, #fff7ed 70%, rgba(255, 255, 255, 0) 100%); }
-  .rdm-hero-lock { background: linear-gradient(180deg, #eff6ff 0%, #f8fafc 70%, rgba(255, 255, 255, 0) 100%); }
+    justify-content: center; border: none; border-radius: 8px; background: color-mix(in srgb, var(--card) 75%, transparent); color: var(--muted-2, #64748b); cursor: pointer; }
+  .rdm-close:hover { background: var(--red-bg, #fee2e2); color: var(--red-text, #b91c1c); }
+  .rdm-hero { padding: 1.4rem 1rem 0.6rem; background: linear-gradient(180deg, var(--red-bg, #fff1f2) 0%, var(--amber-bg, #fff7ed) 70%, rgba(255, 255, 255, 0) 100%); }
+  .rdm-hero-lock { background: linear-gradient(180deg, var(--blue-bg, #eff6ff) 0%, var(--surface, #f8fafc) 70%, rgba(255, 255, 255, 0) 100%); }
   .rdm-hero svg { display: block; margin: 0 auto; }
-  .rdm-illus { width: 96px; height: 96px; margin: 0 auto; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center;
+  .rdm-illus { width: 96px; height: 96px; margin: 0 auto; border-radius: 50%; background: var(--card); display: flex; align-items: center; justify-content: center;
     box-shadow: 0 0 0 8px #fee2e2, 0 0 0 16px rgba(254, 226, 226, 0.45), 0 8px 18px rgba(220, 38, 38, 0.18); position: relative; }
   .rdm-illus .rdm-badge { position: absolute; right: -4px; bottom: -4px; width: 34px; height: 34px; border-radius: 50%; background: #dc2626; color: #fff;
     display: flex; align-items: center; justify-content: center; font-size: 1rem; box-shadow: 0 0 0 3px #fff; }
   .rdm-modal h2 { margin: 0.35rem 1.4rem 0.2rem; font-size: 1.25rem; }
-  .rdm-lead { margin: 0 1.4rem 0.9rem; color: #475569; font-size: 0.92rem; }
-  .rdm-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; background: #f1f5f9; border-radius: 6px; padding: 0.05rem 0.4rem; }
+  .rdm-lead { margin: 0 1.4rem 0.9rem; color: var(--text-2, #475569); font-size: 0.92rem; }
+  .rdm-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--surface, #f1f5f9); border-radius: 6px; padding: 0.05rem 0.4rem; }
   .rdm-steps { display: flex; justify-content: center; gap: 0.4rem; list-style: none; margin: 0.4rem 0 0.4rem; padding: 0; }
-  .rdm-steps li { font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.65rem; border-radius: 999px; background: #f1f5f9; color: #64748b; }
+  .rdm-steps li { font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.65rem; border-radius: 999px; background: var(--surface, #f1f5f9); color: var(--muted-2, #64748b); }
   .rdm-steps li.active { background: #dc2626; color: #fff; }
-  .rdm-steps li.done { background: #dcfce7; color: #166534; }
-  .rdm-impact { margin: 0 1.4rem 1rem; text-align: left; border: 1px solid #e2e8f0; border-radius: 12px; padding: 0.7rem 0.9rem; background: #f8fafc; }
-  .rdm-impact-title { font-size: 0.85rem; color: #334155; margin-bottom: 0.5rem; }
+  .rdm-steps li.done { background: var(--green-bg, #dcfce7); color: var(--green-text, #166534); }
+  .rdm-impact { margin: 0 1.4rem 1rem; text-align: left; border: 1px solid var(--border); border-radius: 12px; padding: 0.7rem 0.9rem; background: var(--surface, #f8fafc); }
+  .rdm-impact-title { font-size: 0.85rem; color: var(--text-2, #334155); margin-bottom: 0.5rem; }
   .rdm-bars { display: grid; gap: 0.35rem; }
   .rdm-bars > div { display: grid; grid-template-columns: 4.2rem 1fr 8.5rem; align-items: center; gap: 0.5rem; font-size: 0.8rem; }
-  .rdm-bar-label { color: #64748b; }
-  .rdm-bar { height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+  .rdm-bar-label { color: var(--muted-2, #64748b); }
+  .rdm-bar { height: 10px; background: var(--surface-2, #e2e8f0); border-radius: 999px; overflow: hidden; }
   .rdm-bar i { display: block; height: 100%; background: #2563eb; border-radius: 999px; transition: width 0.6s ease; }
   .rdm-bar.after i { background: #f97316; }
-  .rdm-bar-val { text-align: right; font-weight: 600; color: #0f172a; white-space: nowrap; }
+  .rdm-bar-val { text-align: right; font-weight: 600; color: var(--text-strong, #0f172a); white-space: nowrap; }
   .rdm-notes { list-style: none; margin: 0.6rem 0 0; padding: 0; display: grid; gap: 0.35rem; }
-  .rdm-notes li { font-size: 0.8rem; border-radius: 8px; padding: 0.4rem 0.6rem; background: #fffbeb; color: #92400e; }
-  .rdm-notes li.info { background: #eff6ff; color: #1e40af; }
+  .rdm-notes li { font-size: 0.8rem; border-radius: 8px; padding: 0.4rem 0.6rem; background: var(--amber-bg, #fffbeb); color: var(--amber-text, #92400e); }
+  .rdm-notes li.info { background: var(--blue-bg, #eff6ff); color: var(--blue-text, #1e40af); }
   .rdm-label { display: block; text-align: left; margin: 0 1.4rem 0.35rem; font-size: 0.88rem; font-weight: 600; }
-  .rdm-label .req { color: #dc2626; }
+  .rdm-label .req { color: var(--red-text, #dc2626); }
   .rdm-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 1.4rem 0.5rem; }
-  .rdm-chips button { border: 1px solid #e2e8f0; background: #fff; border-radius: 999px; padding: 0.2rem 0.65rem; font-size: 0.78rem; color: #334155; cursor: pointer; }
-  .rdm-chips button:hover { border-color: #f87171; color: #b91c1c; background: #fff1f2; }
+  .rdm-chips button { border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: 0.2rem 0.65rem; font-size: 0.78rem; color: var(--text-2, #334155); cursor: pointer; }
+  .rdm-chips button:hover { border-color: #f87171; color: var(--red-text, #b91c1c); background: var(--red-bg, #fff1f2); }
   .rdm-modal textarea, .rdm-modal input[type="text"] { display: block; width: calc(100% - 2.8rem); margin: 0 1.4rem; }
   .rdm-modal input[type="text"] { text-transform: uppercase; letter-spacing: 0.08em; text-align: center; font-weight: 600; }
-  .rdm-usage { list-style: none; margin: 0 1.4rem 0.8rem; padding: 0; text-align: left; border: 1px solid #fecaca; border-radius: 12px; overflow: hidden; }
+  .rdm-usage { list-style: none; margin: 0 1.4rem 0.8rem; padding: 0; text-align: left; border: 1px solid var(--red-border, #fecaca); border-radius: 12px; overflow: hidden; }
   .rdm-usage li { padding: 0.55rem 0.8rem; font-size: 0.88rem; display: flex; gap: 0.5rem; align-items: center; }
-  .rdm-usage li + li { border-top: 1px solid #fee2e2; }
+  .rdm-usage li + li { border-top: 1px solid var(--red-border, #fee2e2); }
   .rdm-usage li::before { content: '🔗'; }
-  .rdm-hint { margin: 0 1.4rem 0.5rem; font-size: 0.85rem; color: #475569; background: #f0f9ff; border-radius: 9px; padding: 0.5rem 0.7rem; text-align: left; }
+  .rdm-hint { margin: 0 1.4rem 0.5rem; font-size: 0.85rem; color: var(--text-2, #475569); background: var(--blue-bg, #f0f9ff); border-radius: 9px; padding: 0.5rem 0.7rem; text-align: left; }
   .rdm-summary { margin: 0.2rem 1.4rem 0.8rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; text-align: left; }
-  .rdm-summary div { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.45rem 0.6rem; }
+  .rdm-summary div { background: var(--surface, #f8fafc); border: 1px solid var(--border); border-radius: 10px; padding: 0.45rem 0.6rem; }
   .rdm-summary div.full { grid-column: 1 / -1; }
-  .rdm-summary span { display: block; font-size: 0.72rem; color: #64748b; }
-  .rdm-summary strong, .rdm-summary em { font-size: 0.9rem; color: #0f172a; word-break: break-word; }
-  .rdm-warn { margin: 0 1.4rem 0.8rem; font-size: 0.84rem; background: #fef2f2; color: #991b1b; border-radius: 9px; padding: 0.5rem 0.7rem; text-align: left; }
-  .rdm-error { margin: 0.5rem 1.4rem 0; font-size: 0.84rem; color: #b91c1c; background: #fef2f2; border-radius: 8px; padding: 0.45rem 0.6rem; text-align: left; }
-  .rdm-actions { display: flex; gap: 0.6rem; padding: 0.9rem 1.4rem 1.2rem; margin-top: 0.9rem; border-top: 1px solid var(--border, #e2e8f0); }
+  .rdm-summary span { display: block; font-size: 0.72rem; color: var(--muted-2, #64748b); }
+  .rdm-summary strong, .rdm-summary em { font-size: 0.9rem; color: var(--text-strong, #0f172a); word-break: break-word; }
+  .rdm-warn { margin: 0 1.4rem 0.8rem; font-size: 0.84rem; background: var(--red-bg, #fef2f2); color: var(--red-text, #991b1b); border-radius: 9px; padding: 0.5rem 0.7rem; text-align: left; }
+  .rdm-error { margin: 0.5rem 1.4rem 0; font-size: 0.84rem; color: var(--red-text, #b91c1c); background: var(--red-bg, #fef2f2); border-radius: 8px; padding: 0.45rem 0.6rem; text-align: left; }
+  .rdm-actions { display: flex; gap: 0.6rem; padding: 0.9rem 1.4rem 1.2rem; margin-top: 0.9rem; border-top: 1px solid var(--border, var(--border)); }
   .rdm-actions .btn { flex: 1; justify-content: center; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.6rem 1rem; }
   .rdm-actions .btn.danger { background: #dc2626; border-color: #dc2626; color: #fff; font-weight: 600; }
   .rdm-actions .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
-  .rec-del-btn { color: #b91c1c; }
-  .rec-del-btn.locked { color: #94a3b8; }
+  .rec-del-btn { color: var(--red-text, #b91c1c); }
+  .rec-del-btn.locked { color: var(--faint, #94a3b8); }
   @keyframes rdm-fade { from { opacity: 0; } to { opacity: 1; } }
   @keyframes rdm-pop { from { transform: translateY(8px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
   @media (max-width: 520px) { .rdm-summary { grid-template-columns: 1fr 1fr; } .rdm-bars > div { grid-template-columns: 3.6rem 1fr 6.5rem; } }
