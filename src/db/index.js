@@ -672,6 +672,15 @@ async function initSchema() {
         ('uso', 'Material Virgen', 1), ('uso', 'Material Reciclado', 2)
     `);
   }
+  // Tipo de sellado del producto terminado (uno por producto): opciones iniciales Lateral y Fondo.
+  await exec(`
+    ALTER TABLE product_attribute_options DROP CONSTRAINT IF EXISTS product_attribute_options_kind_check;
+    ALTER TABLE product_attribute_options ADD CONSTRAINT product_attribute_options_kind_check CHECK (kind IN ('resina', 'uso', 'sellado'));
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS sealing_type TEXT;
+    INSERT INTO product_attribute_options (kind, name, position)
+      SELECT v.kind, v.name, v.position FROM (VALUES ('sellado', 'Lateral', 1), ('sellado', 'Fondo', 2)) AS v(kind, name, position)
+      WHERE NOT EXISTS (SELECT 1 FROM product_attribute_options WHERE kind = 'sellado');
+  `);
 
   // Personas: tipo Extranjero, ciudad, datos comerciales y detalles de entrega del cliente.
   await exec(`

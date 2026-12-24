@@ -2,13 +2,15 @@
 //   · Tipo de resina (Alta Densidad, Baja Densidad…): se elige una sola.
 //   · Tipo de uso (Material Virgen, Material Reciclado…): uno o varios; con uno es el 100 %,
 //     con varios cada uno lleva su porcentaje y deben sumar 100 %.
+//   · Tipo de sellado (Lateral, Fondo…): se elige uno solo.
 // Las opciones se configuran en Producción › Configuración › Composición del producto.
 // En el producto se guarda el nombre: quitar una opción no cambia los productos que ya la usan.
 import { MAX_OPTION_NAME_LENGTH, cleanOptionName } from './production/extrusionOptions.js';
 
 export const ATTRIBUTE_KINDS = {
   resina: { label: 'Tipo de resina', singular: 'tipo de resina', defaults: ['Alta Densidad', 'Baja Densidad'] },
-  uso: { label: 'Tipo de uso', singular: 'tipo de uso', defaults: ['Material Virgen', 'Material Reciclado'] }
+  uso: { label: 'Tipo de uso', singular: 'tipo de uso', defaults: ['Material Virgen', 'Material Reciclado'] },
+  sellado: { label: 'Tipo de sellado', singular: 'tipo de sellado', defaults: ['Lateral', 'Fondo'] }
 };
 export { MAX_OPTION_NAME_LENGTH, cleanOptionName };
 
@@ -29,16 +31,23 @@ export function useTypesTotal(useTypes) {
   return Math.round(useTypes.reduce((sum, u) => sum + Number(u.percent), 0) * 100) / 100;
 }
 
-// Lee resin_type (uno solo) y use_type[] / use_pct[] del formulario.
-// allowed: { resina: [...], uso: [...] } con las opciones activas y las que el producto ya tenía.
-// required: en producto terminado hay que elegir el tipo de resina y al menos un tipo de uso.
-// Devuelve { resinType, useTypes: [{ name, percent }] } o { error }.
+// Lee resin_type (uno solo), use_type[] / use_pct[] y sealing_type (uno solo) del formulario.
+// allowed: { resina: [...], uso: [...], sellado: [...] } con las opciones activas y las que el producto ya tenía.
+// required: en producto terminado hay que elegir el tipo de resina, al menos un tipo de uso y el tipo de sellado.
+// Devuelve { resinType, useTypes: [{ name, percent }], sealingType } o { error }.
 export function parseComposition(body, allowed, { required = false } = {}) {
   let resinType = null;
   const resinRaw = String(body.resin_type ?? '').trim();
   if (resinRaw) {
     resinType = findAllowed(allowed.resina, resinRaw);
     if (!resinType) return { error: `El tipo de resina «${resinRaw}» no está en la lista.` };
+  }
+
+  let sealingType = null;
+  const sealingRaw = String(body.sealing_type ?? '').trim();
+  if (sealingRaw) {
+    sealingType = findAllowed(allowed.sellado || [], sealingRaw);
+    if (!sealingType) return { error: `El tipo de sellado «${sealingRaw}» no está en la lista.` };
   }
 
   const names = asList(body.use_type).map((n) => String(n).trim()).filter(Boolean);
@@ -64,7 +73,8 @@ export function parseComposition(body, allowed, { required = false } = {}) {
   }
   if (required && !resinType) return { error: 'Selecciona el tipo de resina.' };
   if (required && !useTypes.length) return { error: 'Selecciona el tipo de uso.' };
-  return { resinType, useTypes: useTypes.map(({ name, percent }) => ({ name, percent })) };
+  if (required && !sealingType) return { error: 'Selecciona el tipo de sellado.' };
+  return { resinType, useTypes: useTypes.map(({ name, percent }) => ({ name, percent })), sealingType };
 }
 
 // «Material Virgen 70 % · Material Reciclado 30 %»
@@ -86,8 +96,9 @@ export function useTypesFromAgg(text) {
 export async function getAttributeOptions(executor, kind) {
   return executor.prepare(`
     SELECT o.id, o.kind, o.name,
-      (CASE WHEN o.kind = 'resina'
-        THEN (SELECT COUNT(*) FROM products p WHERE lower(p.resin_type) = lower(o.name))
+      (CASE o.kind
+        WHEN 'resina' THEN (SELECT COUNT(*) FROM products p WHERE lower(p.resin_type) = lower(o.name))
+        WHEN 'sellado' THEN (SELECT COUNT(*) FROM products p WHERE lower(p.sealing_type) = lower(o.name))
         ELSE (SELECT COUNT(DISTINCT u.product_id) FROM product_use_types u WHERE lower(u.name) = lower(o.name))
       END)::int AS used
     FROM product_attribute_options o
@@ -100,20 +111,26 @@ export async function getAttributeOptions(executor, kind) {
 export async function compositionChoices(executor, current = {}) {
   const resina = (await getAttributeOptions(executor, 'resina')).map((o) => o.name);
   const uso = (await getAttributeOptions(executor, 'uso')).map((o) => o.name);
+  const sellado = (await getAttributeOptions(executor, 'sellado')).map((o) => o.name);
   if (current.resinType && !findAllowed(resina, current.resinType)) resina.push(current.resinType);
   (current.useTypes || []).forEach((u) => { if (!findAllowed(uso, u.name)) uso.push(u.name); });
-  return { resina, uso };
+  if (current.sealingType && !findAllowed(sellado, current.sealingType)) sellado.push(current.sealingType);
+  return { resina, uso, sellado };
 }
 
 export async function getProductComposition(executor, productId) {
-  if (!productId) return { resinType: null, useTypes: [] };
-  const product = await executor.prepare('SELECT resin_type FROM products WHERE id = ?').get(productId);
+  if (!productId) return { resinType: null, useTypes: [], sealingType: null };
+  const product = await executor.prepare('SELECT resin_type, sealing_type FROM products WHERE id = ?').get(productId);
   const rows = await executor.prepare('SELECT name, percent FROM product_use_types WHERE product_id = ? ORDER BY position').all(productId);
-  return { resinType: product?.resin_type || null, useTypes: rows.map((r) => ({ name: r.name, percent: Number(r.percent) })) };
+  return {
+    resinType: product?.resin_type || null,
+    useTypes: rows.map((r) => ({ name: r.name, percent: Number(r.percent) })),
+    sealingType: product?.sealing_type || null
+  };
 }
 
-export async function saveProductComposition(executor, productId, { resinType, useTypes }) {
-  await executor.prepare('UPDATE products SET resin_type = ? WHERE id = ?').run(resinType || null, productId);
+export async function saveProductComposition(executor, productId, { resinType, useTypes, sealingType }) {
+  await executor.prepare('UPDATE products SET resin_type = ?, sealing_type = ? WHERE id = ?').run(resinType || null, sealingType || null, productId);
   await executor.prepare('DELETE FROM product_use_types WHERE product_id = ?').run(productId);
   for (let i = 0; i < useTypes.length; i++) {
     await executor.prepare('INSERT INTO product_use_types (product_id, position, name, percent) VALUES (?, ?, ?, ?)')

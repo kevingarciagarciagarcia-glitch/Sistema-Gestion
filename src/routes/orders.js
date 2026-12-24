@@ -145,7 +145,7 @@ function inventoryItemFromProduct(p, colorHexByName) {
     has_printing: p.has_printing, printing_type: p.printing_type, printing_side: p.printing_side,
     printing_colors: p.printing_colors, printing_colors_text: p.printing_colors_text, printing_reference: p.printing_reference,
     printing_image_id: p.printing_image_id, printing_image_name: p.printing_image_name,
-    resin_type: p.resin_type || null, use_types: useTypesFromAgg(p.use_types_agg)
+    resin_type: p.resin_type || null, use_types: useTypesFromAgg(p.use_types_agg), sealing_type: p.sealing_type || null
   };
   const medida = (p.width != null || p.length != null) ? `${p.width ?? ''}x${p.length ?? ''}` : '';
   return {

@@ -258,10 +258,10 @@ async function parseTerminadoData(body) {
   return { data: { product_type: productType, label_id: labelId } };
 }
 
-// Tipo de resina y tipo de uso: obligatorios en Producto Terminado (en otras categorías se vacían).
+// Tipo de resina, tipo de uso y tipo de sellado: obligatorios en Producto Terminado (en otras categorías se vacían).
 async function parseCompositionData(body, productId = null) {
   const windowKey = await getWindowKeyForCategory(body.category_id);
-  if (windowKey !== 'terminado') return { composition: { resinType: null, useTypes: [] } };
+  if (windowKey !== 'terminado') return { composition: { resinType: null, useTypes: [], sealingType: null } };
   const parsed = parseComposition(body, await compositionChoices(db, await getProductComposition(db, productId)), { required: true });
   return parsed.error ? { error: parsed.error } : { composition: parsed };
 }
@@ -458,7 +458,7 @@ router.get('/new', requireProductPermission('agregar'), asyncHandler(async (req,
     productTypes: PRODUCT_TYPES,
     compositionOptions: await compositionChoices(db),
     theme: await brandTheme(db),
-    composition: { resinType: null, useTypes: [] }
+    composition: { resinType: null, useTypes: [], sealingType: null }
   });
 }));
 

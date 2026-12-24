@@ -1226,6 +1226,7 @@ router.get('/configuracion', requirePermission('config_produccion', 'consultar')
     additives: await getAdditives(db),
     materials: await getMaterials(db),
     resinOptions: await getAttributeOptions(db, 'resina'),
+    sealingOptions: await getAttributeOptions(db, 'sellado'),
     useOptions: await getAttributeOptions(db, 'uso'),
     maxOptionNameLength: MAX_OPTION_NAME_LENGTH,
     shifts: shifts.map((s) => ({ ...s, crosses: crossesMidnight(s) })),
@@ -1376,7 +1377,7 @@ router.post('/configuracion/materiales/:id/delete', requirePermission('config_pr
   res.redirect(`/produccion/configuracion?ok=${encodeURIComponent(`Material «${material.name}» quitado. Las recetas que ya lo usan lo conservan.`)}#materiales`);
 }));
 
-// Composición del producto terminado: opciones de «Tipo de resina» y «Tipo de uso».
+// Composición del producto terminado: opciones de «Tipo de resina», «Tipo de uso» y «Tipo de sellado».
 // Quitar una solo la oculta: los productos que ya la usan la conservan.
 router.post('/configuracion/composicion', requirePermission('config_produccion', 'modificar'), asyncHandler(async (req, res) => {
   const back = '/produccion/configuracion';

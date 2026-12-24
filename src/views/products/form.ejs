@@ -85,8 +85,8 @@
   };
   const pcIcon = (name) => `<span class="pc-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PC_ICONS[name]}</svg></span>`;
   const pcTheme = locals.theme || {};
-  const comp = locals.composition || { resinType: null, useTypes: [] };
-  const compOptions = locals.compositionOptions || { resina: [], uso: [] };
+  const comp = locals.composition || { resinType: null, useTypes: [], sealingType: null };
+  const compOptions = locals.compositionOptions || { resina: [], uso: [], sellado: [] };
 %>
 <form method="post" action="<%= product?.id ? `/inventario/productos/${product.id}` : '/inventario/productos' %>" class="pc-form"
   style="--pc-primary: <%= pcTheme.primary || '#2563eb' %>; --pc-accent: <%= pcTheme.accent || pcTheme.primary || '#2563eb' %>; --pc-soft: <%= pcTheme.soft || 'var(--blue-bg, #eff6ff)' %>; --pc-line: <%= pcTheme.line || '#cbd5e1' %>;">
@@ -172,6 +172,15 @@
           </select>
         </div>
         <div class="field">
+          <label for="sealing_type">Tipo de sellado <span class="pc-req">*</span></label>
+          <select id="sealing_type" name="sealing_type">
+            <option value="">Selecciona...</option>
+            <% (compOptions.sellado || []).forEach((name) => { %>
+              <option value="<%= name %>" <%= comp.sealingType && comp.sealingType.toLowerCase() === name.toLowerCase() ? 'selected' : '' %>><%= name %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="field">
           <label for="use_type_select">Tipo de uso <span class="pc-req">*</span> <small class="pc-note">(uno = 100 %; varios: % de cada uno)</small></label>
           <%- include('../partials/use-type-picker', { id: 'use_type_select', options: compOptions.uso, selected: comp.useTypes, named: true, required: true }) %>
         </div>
@@ -179,7 +188,7 @@
       <div class="pc-label">
         <%- include('../partials/label-picker', { idPrefix: 'product', labels, createUrl: '/inventario/productos/etiquetas', checked: Boolean(product?.label_id), selectedId: product?.label_id, toggleName: 'has_label', selectName: 'label_id' }) %>
       </div>
-      <% if (!compOptions.resina.length || !compOptions.uso.length) { %><small class="pc-note">Las opciones de resina y de uso se configuran en Producción › Configuración › Composición del producto terminado.</small><% } %>
+      <% if (!compOptions.resina.length || !compOptions.uso.length || !(compOptions.sellado || []).length) { %><small class="pc-note">Las opciones de resina, de uso y de sellado se configuran en Producción › Configuración › Composición del producto terminado.</small><% } %>
     </section>
 
     <section class="pc-card">
@@ -395,8 +404,8 @@
       });
     })();
 
-    // Producto terminado (tipo de producto, resina, tipo de uso y etiqueta): solo para Producto Terminado;
-    // el tipo de producto, la resina y el tipo de uso son obligatorios ahí.
+    // Producto terminado (tipo de producto, resina, sellado, tipo de uso y etiqueta): solo para Producto Terminado;
+    // el tipo de producto, la resina, el sellado y el tipo de uso son obligatorios ahí.
     (function () {
       const category = document.getElementById('category_id');
       const box = document.getElementById('terminado-fields');
@@ -407,6 +416,7 @@
         box.style.display = on ? '' : 'none';
         type.required = on;
         document.getElementById('resin_type').required = on;
+        document.getElementById('sealing_type').required = on;
         box.querySelectorAll('input, select, button').forEach((el) => { el.disabled = !on; });
         const useSelect = usePicker?.querySelector('select');
         useSelect?._multi?.refresh();

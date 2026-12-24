@@ -1339,7 +1339,7 @@ input.is-locked { background: var(--bg); color: var(--muted); cursor: not-allowe
 .pc-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pc-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pc-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.pc-cols-terminado { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); align-items: start; }
+.pc-cols-terminado { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); align-items: start; }
 .pc-span { grid-column: 1 / -1; }
 .pc-span-2 { grid-column: span 2; }
 .pc-span-3 { grid-column: span 3; }
@@ -1383,7 +1383,7 @@ input.is-locked { background: var(--bg); color: var(--muted); cursor: not-allowe
 }
 
 /* Producción › Configuración: composición del producto terminado (resina y tipo de uso) */
-.composition-config { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; max-width: 980px; }
+.composition-config { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; max-width: 1280px; }
 @media (max-width: 760px) { .composition-config { grid-template-columns: 1fr; } }
 
 /* ================================================================ Dashboard */

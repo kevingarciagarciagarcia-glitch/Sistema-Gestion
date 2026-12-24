@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseComposition, parsePercent, useTypesFromAgg, useTypesText } from '../src/productComposition.js';
 
-const allowed = { resina: ['Alta Densidad', 'Baja Densidad'], uso: ['Material Virgen', 'Material Reciclado'] };
+const allowed = { resina: ['Alta Densidad', 'Baja Densidad'], uso: ['Material Virgen', 'Material Reciclado'], sellado: ['Lateral', 'Fondo'] };
 
 test('nothing chosen is fine (both optional)', () => {
-  assert.deepEqual(parseComposition({}, allowed), { resinType: null, useTypes: [] });
+  assert.deepEqual(parseComposition({}, allowed), { resinType: null, useTypes: [], sealingType: null });
 });
 
 test('resin type: only one, from the list (case ignored)', () => {
@@ -46,6 +46,14 @@ test('finished product: resin type and use type are required', () => {
   const required = { required: true };
   assert.equal(parseComposition({ use_type: 'Material Virgen' }, allowed, required).error, 'Selecciona el tipo de resina.');
   assert.equal(parseComposition({ resin_type: 'Alta Densidad' }, allowed, required).error, 'Selecciona el tipo de uso.');
-  assert.deepEqual(parseComposition({ resin_type: 'Baja Densidad', use_type: 'Material Virgen' }, allowed, required),
-    { resinType: 'Baja Densidad', useTypes: [{ name: 'Material Virgen', percent: 100 }] });
+  assert.equal(parseComposition({ resin_type: 'Baja Densidad', use_type: 'Material Virgen' }, allowed, required).error, 'Selecciona el tipo de sellado.');
+  assert.deepEqual(parseComposition({ resin_type: 'Baja Densidad', use_type: 'Material Virgen', sealing_type: 'Fondo' }, allowed, required),
+    { resinType: 'Baja Densidad', useTypes: [{ name: 'Material Virgen', percent: 100 }], sealingType: 'Fondo' });
+});
+
+test('tipo de sellado: uno solo y de la lista', () => {
+  assert.equal(parseComposition({ sealing_type: ' lateral ' }, allowed).sealingType, 'Lateral');
+  assert.match(parseComposition({ sealing_type: 'Superior' }, allowed).error, /tipo de sellado «Superior» no está en la lista/);
+  // Si llegan varios, no coincide con ninguna opción: se rechaza en lugar de elegir uno.
+  assert.ok(parseComposition({ sealing_type: ['Lateral', 'Fondo'] }, allowed).error);
 });
