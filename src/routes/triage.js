@@ -6,7 +6,7 @@ import { todayInEcuador } from '../orderDetails.js';
 import { logActivity } from '../activityLog.js';
 import { PROVINCES } from '../ecuadorCities.js';
 import {
-  DELIVERED_DAYS, PAGE_SECONDS, STALLED_DAYS, TRIAGE_LEVELS, agoText, cityKey, compareByTriage, countByTriage, groupByCity, levelsFor, parseLimits, parsePageSeconds, parseProvinceDays, provinceOf, recentlyDelivered, summarize
+  DELIVERED_DAYS, PAGE_SECONDS, STALLED_DAYS, TRIAGE_LEVELS, agoText, cityKey, compareByTriage, countByTriage, groupByProvince, levelsFor, parseLimits, parsePageSeconds, parseProvinceDays, provinceOf, recentlyDelivered, summarize
 } from '../orderTriage.js';
 import {
   complianceByCity, complianceBySeller, complianceOf, dueInMonth, monthLabel, parseMonth, shiftMonth, summarizeCompliance
@@ -59,7 +59,8 @@ async function minutesSinceLogistics() {
 
 // Pantalla de presentación: solo pedidos con saldo por despachar, lo más urgente primero.
 // ?vista=entregados: en su lugar, los despachados por completo en los últimos días · ?vista=cumplimiento&mes=<AAAA-MM>:
-// entregas a tiempo del mes · ?vista=ciudad: una línea por ciudad · ?ciudad=<clave>: solo los pedidos de esa ciudad · ?color=<nivel>: solo ese color.
+// entregas a tiempo del mes · ?vista=provincia: una línea por provincia · ?provincia=<clave>: solo los pedidos de esa provincia ·
+// ?color=<nivel>: solo ese color.
 router.get('/', requirePermission('triage', 'consultar'), asyncHandler(async (req, res) => {
   const today = todayInEcuador();
   const dates = await completionDates();
@@ -71,18 +72,19 @@ router.get('/', requirePermission('triage', 'consultar'), asyncHandler(async (re
   const isDelivered = req.query.vista === 'entregados';
   const isCompliance = req.query.vista === 'cumplimiento';
   const isQueue = !isDelivered && !isCompliance;
-  const city = (isQueue && groupByCity(pending).find((c) => c.key === req.query.ciudad)) || null;
+  const province = (isQueue && groupByProvince(pending).find((p) => p.key === req.query.provincia)) || null;
   const color = (isQueue && TRIAGE_LEVELS.find((l) => l.key === req.query.color)) || null;
   // Los totales y los cuadros de color cuentan todos los pedidos de la vista; el color solo filtra las líneas.
-  const inView = city ? city.orders : pending;
+  const inView = province ? province.orders : pending;
   const orders = color ? inView.filter((o) => o.triage.key === color.key) : inView;
-  const byCity = !req.query.ciudad && req.query.vista === 'ciudad';
-  const allInView = city ? all.filter((o) => (cityKey(o.city) || 'sin_ciudad') === city.key) : all;
+  // «ciudad»: direcciones guardadas de cuando la vista era por ciudad.
+  const byProvince = !province && ['provincia', 'ciudad'].includes(req.query.vista);
+  const allInView = province ? all.filter((o) => (cityKey(provinceOf(o.city, o.client_province)) || 'sin_provincia') === province.key) : all;
   const summary = summarize(allInView, await ordersDispatchedOn(today));
   // Enlace a la pantalla con los filtros actuales, cambiando los que se indiquen ('' lo quita). Desde «Entregados»,
   // el total y los colores llevan a los pedidos por entregar.
   const urlWith = (changes) => {
-    const filters = { vista: byCity ? 'ciudad' : '', ciudad: city?.key || '', color: color?.key || '', ...changes };
+    const filters = { vista: byProvince ? 'provincia' : '', provincia: province?.key || '', color: color?.key || '', ...changes };
     const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
     return params.size ? `/triage?${params}` : '/triage';
   };
@@ -104,8 +106,8 @@ router.get('/', requirePermission('triage', 'consultar'), asyncHandler(async (re
     lastLogistics: agoText(await minutesSinceLogistics()),
     compliance, monthCompliance: summarizeCompliance(dueInMonth(allInView, thisMonth)), monthName: monthLabel(thisMonth).split(' ')[0].toLowerCase(),
     delivered: isDelivered ? recentlyDelivered(all, today) : null, DELIVERED_DAYS, pageSeconds: limits.pageSeconds,
-    summary, orders, cities: groupByCity(orders), city, color, byCity, urlWith, STALLED_DAYS, triageCounts: countByTriage(inView),
-    TRIAGE_LEVELS: levelsFor(city ? limits.of(city.label, city.orders[0]?.client_province) : limits.general), ownLimits: !city && limits.provinceDays.size > 0
+    summary, orders, provinces: groupByProvince(orders), province, color, byProvince, urlWith, STALLED_DAYS, triageCounts: countByTriage(inView),
+    TRIAGE_LEVELS: levelsFor(province ? limits.ofProvince(province.label) : limits.general), ownLimits: !province && limits.provinceDays.size > 0
   });
 }));
 

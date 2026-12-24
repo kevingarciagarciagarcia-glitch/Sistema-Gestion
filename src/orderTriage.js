@@ -210,17 +210,25 @@ export function provinceOf(city, clientProvince) {
   return candidates.length === 1 ? candidates[0] : null;
 }
 
-// Una entrada por ciudad con sus pedidos ya clasificados (order.triage), de la más urgente a la menos.
-export function groupByCity(orders) {
+// Agrupa los pedidos ya clasificados (order.triage), del grupo más urgente al menos. labelOf: nombre del grupo del pedido,
+// o vacío si no tiene; esos van juntos en el grupo empty ({ key, label }).
+function groupOrders(orders, labelOf, empty) {
   const groups = new Map();
   for (const o of [...orders].sort(compareByTriage)) {
-    const key = cityKey(o.city);
-    if (!groups.has(key)) groups.set(key, { key: key || 'sin_ciudad', label: key ? o.city.trim() : 'Sin ciudad', orders: [] });
+    const label = (labelOf(o) || '').trim();
+    const key = cityKey(label) || empty.key;
+    if (!groups.has(key)) groups.set(key, { key, label: label || empty.label, orders: [] });
     groups.get(key).orders.push(o);
   }
-  // Los pedidos van ordenados: el primero de cada ciudad es el más urgente y da el color y la fecha.
+  // Los pedidos van ordenados: el primero de cada grupo es el más urgente y da el color y la fecha.
   return [...groups.values()].map((g) => ({
     ...g, triage: g.orders[0].triage, delivery_date: g.orders[0].delivery_date, counts: countByTriage(g.orders),
     stalled: g.orders.filter((o) => o.stalledDays).length
   }));
 }
+
+// Una entrada por ciudad: «Quito», «QUITO » y «quíto» van juntas (filtro de ciudad de Logística).
+export const groupByCity = (orders) => groupOrders(orders, (o) => o.city, { key: 'sin_ciudad', label: 'Sin ciudad' });
+
+// Una entrada por provincia (vista «Por provincia» de la pantalla). La provincia sale de provinceOf.
+export const groupByProvince = (orders) => groupOrders(orders, (o) => provinceOf(o.city, o.client_province), { key: 'sin_provincia', label: 'Sin provincia' });

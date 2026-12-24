@@ -61,7 +61,7 @@
   }
 
   const loadCurrent = (keepScroll = false) => load(window.location.href, keepScroll);
-  // Filtros (color, ciudad y vista): cambian la dirección, para poder guardarla o volver atrás.
+  // Filtros (color, provincia y vista): cambian la dirección, para poder guardarla o volver atrás.
   document.addEventListener('click', (event) => {
     const link = event.target.closest('a[data-ts-nav]');
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;

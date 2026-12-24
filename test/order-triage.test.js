@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STALLED_DAYS, agoText, cityKey, compareByTriage, countByTriage, groupByCity, levelsFor, limitsForRedDays, parseLimits, parseProvinceDays, provinceOf, parsePageSeconds, recentlyDelivered, stalledDaysOf, summarize, triageOf } from '../src/orderTriage.js';
+import { STALLED_DAYS, agoText, cityKey, compareByTriage, countByTriage, groupByCity, groupByProvince, levelsFor, limitsForRedDays, parseLimits, parseProvinceDays, provinceOf, parsePageSeconds, recentlyDelivered, stalledDaysOf, summarize, triageOf } from '../src/orderTriage.js';
 
 const TODAY = '2026-12-24';
 const triage = (delivery_date, status = 'pendiente') => triageOf({ delivery_date, status }, TODAY);
@@ -128,6 +128,20 @@ test('provinceOf saca la provincia de la ciudad del pedido y, si no alcanza, de 
   assert.equal(provinceOf('', 'Azuay'), 'Azuay');
   assert.equal(provinceOf('Recinto La Unión'), null);
   assert.equal(provinceOf('Quito', 'Narnia'), 'Pichincha');
+});
+
+test('groupByProvince junta los pedidos de las ciudades de una provincia', () => {
+  const orders = [
+    { id: 1, city: 'Guayaquil', delivery_date: '2026-12-30' },
+    { id: 2, city: 'Quito', delivery_date: '2027-01-20' },
+    { id: 3, city: 'Cayambe', delivery_date: '2026-12-24' },
+    { id: 4, city: 'Recinto X', client_province: 'Guayas', delivery_date: '2027-02-01' },
+    { id: 5, city: 'Bolívar', delivery_date: null }
+  ].map((o) => ({ ...o, status: 'pendiente', triage: triageOf({ ...o, status: 'pendiente' }, TODAY) }));
+  const groups = groupByProvince(orders);
+  assert.deepEqual(groups.map((g) => [g.key, g.label, g.orders.map((o) => o.id)]),
+    [['pichincha', 'Pichincha', [3, 2]], ['guayas', 'Guayas', [1, 4]], ['sin_provincia', 'Sin provincia', [5]]]);
+  assert.equal(groups[0].triage.key, 'rojo');
 });
 
 test('agoText dice hace cuánto en minutos, horas o días', () => {
