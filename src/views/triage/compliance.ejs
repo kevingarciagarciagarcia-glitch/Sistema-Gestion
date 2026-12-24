@@ -1,0 +1,38 @@
+<%# Contenido del tablero de /triage?vista=cumplimiento. compliance: { label, prev, next, summary, cities, sellers }. %>
+<% const s = compliance.summary; %>
+<div class="cu-month" data-page-seconds="<%= pageSeconds %>">
+  <a data-ts-nav href="<%= urlWith({ vista: 'cumplimiento', mes: compliance.prev }) %>" aria-label="Mes anterior">‹</a>
+  <span><%= compliance.label %></span>
+  <% if (compliance.next !== null) { %><a data-ts-nav href="<%= urlWith({ vista: 'cumplimiento', mes: compliance.next }) %>" aria-label="Mes siguiente">›</a><% } %>
+</div>
+<div class="cu-top">
+  <div class="cu-main">
+    <strong><%= s.pct === null ? '—' : `${s.pct} %` %></strong>
+    <span>Entregados a tiempo<small><%= s.total ? `${s.onTime} de ${s.total} pedido${s.total === 1 ? '' : 's'} del mes` : 'Sin pedidos por medir' %></small></span>
+  </div>
+  <div class="ts-level triage-verde"><strong><%= s.onTime %></strong><span>A tiempo<small>Completos en su fecha o antes</small></span></div>
+  <div class="ts-level triage-naranja"><strong><%= s.late %></strong><span>Tarde<small>Completos después de su fecha</small></span></div>
+  <div class="ts-level triage-rojo"><strong><%= s.overdue %></strong><span>Vencidos<small>Pasó su fecha y siguen pendientes</small></span></div>
+</div>
+<% if (s.total === 0) { %>
+  <p class="ts-empty">No hay pedidos por medir en este mes.</p>
+<% } else { %>
+  <div class="cu-cols">
+    <% [['Por ciudad', compliance.cities], ['Por vendedor', compliance.sellers]].forEach(([title, groups]) => { %>
+      <section class="cu-card ts-scroll" tabindex="0" aria-label="<%= title %>">
+        <h2><%= title %></h2>
+        <ul>
+          <% groups.forEach((g) => { %>
+            <li class="cu-row">
+              <span class="cu-name"><%= g.label %><small><%= g.onTime %> de <%= g.total %> a tiempo</small></span>
+              <span class="ts-track ts-split" role="img" aria-label="<%= g.onTime %> a tiempo, <%= g.late %> tarde, <%= g.overdue %> vencidos">
+                <% [['verde', g.onTime], ['naranja', g.late], ['rojo', g.overdue]].forEach(([color, n]) => { if (n) { %><span class="triage-<%= color %>" style="flex: <%= n %>;"><%= n %></span><% } }) %>
+              </span>
+              <strong class="cu-pct"><%= g.pct %> %</strong>
+            </li>
+          <% }) %>
+        </ul>
+      </section>
+    <% }) %>
+  </div>
+<% } %>

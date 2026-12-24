@@ -77,3 +77,8 @@ test('expired proforma notice: text depends on whether the client accepted', () 
   assert.equal(defaultScope('pf_vencida', { isSeller: true }), 'mine');
   assert.equal(defaultScope('pf_vencida', { isAdmin: true }), 'all');
 });
+
+test('stalled order notice says since when and its delivery date', () => {
+  const item = describeNotification('pedido_sin_movimiento', { order_id: 7, client: 'ACME', city: 'Quito', last_move: '2026-12-20', delivery_date: '2026-12-26' });
+  assert.deepEqual(item, { title: 'Pedido #7 · ACME', text: 'Sin moverse desde el 20/12/2026 (Quito). Fecha de entrega: 26/12/2026.', tone: 'warning' });
+});

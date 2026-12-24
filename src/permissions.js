@@ -121,6 +121,17 @@ export const MODULES = [
     ]
   },
   {
+    key: 'triage',
+    label: 'Triage',
+    icon: '🚦',
+    description: 'Pantalla de pedidos por despachar, con el color de su urgencia y su porcentaje de avance.',
+    homeUrl: '/triage',
+    windows: [
+      { key: 'triage', label: 'Pantalla de triage', url: '/triage', actions: ['consultar'] },
+      { key: 'triage_config', label: 'Configuración (días de entrega por ciudad)', url: '/triage/configuracion', actions: ['consultar', 'modificar'] }
+    ]
+  },
+  {
     key: 'personas',
     label: 'Personas',
     icon: '👤',

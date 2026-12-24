@@ -17,6 +17,8 @@
       var dark = pref === 'oscuro' || (pref === 'sistema' && mq && mq.matches);
       root.setAttribute('data-theme', dark ? 'dark' : 'light');
       root.setAttribute('data-theme-pref', pref);
+      // Los controles del navegador (casillas, listas, barras) siguen el tema elegido, no el del equipo.
+      root.style.colorScheme = dark ? 'dark' : 'light';
     }
     function changed() {
       try { document.dispatchEvent(new CustomEvent('themechange')); } catch (e) {}

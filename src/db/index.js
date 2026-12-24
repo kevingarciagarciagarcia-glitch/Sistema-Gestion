@@ -7,6 +7,7 @@ import { ORDER_EVENTS_SQL } from './orderEventsSchema.js';
 import { NOTIFICATIONS_CLEANUP_SQL, NOTIFICATIONS_SQL } from './notificationsSchema.js';
 import { TICKETS_SQL } from './ticketsSchema.js';
 import { DASHBOARD_SQL } from './dashboardSchema.js';
+import { TRIAGE_SQL } from './triageSchema.js';
 import { NOTIFICATION_TYPES } from '../notificationTypes.js';
 
 const { Pool } = pg;
@@ -1493,6 +1494,7 @@ async function initSchema() {
     CREATE INDEX IF NOT EXISTS invoice_events_invoice_idx ON invoice_events (invoice_id);
   `);
   await exec(ORDER_EVENTS_SQL);
+  await exec(TRIAGE_SQL);
   // Avisos por usuario (campana): tablas, catálogo de tipos y limpieza de los leídos viejos.
   await exec(NOTIFICATIONS_SQL);
   for (const t of NOTIFICATION_TYPES) {

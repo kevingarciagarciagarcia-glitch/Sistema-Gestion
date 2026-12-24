@@ -1,0 +1,70 @@
+<%- include('../partials/triage-header', { currentPage: 'triage_config' }) %>
+<% const canEdit = hasPermission('triage_config', 'modificar'); const off = canEdit ? '' : 'disabled'; %>
+
+<h1>Triage · Configuración</h1>
+
+<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+
+<form method="post" action="/triage/configuracion" id="triageConfig">
+  <div class="card">
+    <h2 style="margin-top: 0;">Plazo general</h2>
+    <p class="muted">Se usa en todas las provincias que no tengan días propios. Son los días que faltan para la entrega.</p>
+    <div class="form-grid">
+      <% [['red', 'Rojo hasta', 'rojo'], ['orange', 'Naranja hasta', 'naranja'], ['blue', 'Azul hasta', 'azul']].forEach(([field, label, color]) => { %>
+        <div class="field triage-<%= color %>" style="margin-bottom: 0;">
+          <label for="<%= field %>"><%= label %> (días)</label>
+          <input class="days-input" type="number" id="<%= field %>" name="<%= field %>" min="0" max="365" step="1" required value="<%= general[field] %>" <%= off %>>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top: 0;">Cambio de página</h2>
+    <p class="muted">Cuando no caben todos los pedidos, la pantalla pasa sola a los siguientes.</p>
+    <div class="field" style="margin-bottom: 0;">
+      <label for="page_seconds">Segundos por página (de <%= PAGE_SECONDS.min %> a <%= PAGE_SECONDS.max %>)</label>
+      <input class="seconds-input" type="number" id="page_seconds" name="page_seconds" min="<%= PAGE_SECONDS.min %>" max="<%= PAGE_SECONDS.max %>" step="1" required value="<%= pageSeconds %>" <%= off %>>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top: 0;">Días de entrega por provincia</h2>
+    <p class="muted">
+      Escribe con cuántos días de anticipación el pedido pasa a <strong>rojo</strong> en cada provincia; los demás colores se corren igual.
+      Déjalo vacío para usar el plazo general. La provincia sale de la ciudad del pedido y, si la ciudad no se reconoce, de la ficha del cliente.
+    </p>
+    <% if (unknown) { %>
+      <p class="muted">⚠️ <%= unknown === 1 ? '1 pedido por entregar no tiene una provincia reconocible y usa' : `${unknown} pedidos por entregar no tienen una provincia reconocible y usan` %> el plazo general.</p>
+    <% } %>
+    <% if (canEdit) { %><div class="config-bar"><button class="btn" type="submit">Guardar cambios</button></div><% } %>
+    <div style="overflow-x: auto;">
+    <table>
+      <thead><tr><th>Provincia</th><th>Por entregar</th><th>Rojo hasta (días)</th><th>Demás colores (días)</th></tr></thead>
+      <tbody>
+        <% provinces.forEach((p) => { %>
+          <tr data-province>
+            <td><strong><%= p.province %></strong></td>
+            <td><%= p.pending || '—' %></td>
+            <td class="triage-rojo">
+              <input class="days-input" type="number" name="d:<%= p.key %>" min="0" max="365" step="1" value="<%= p.days ?? '' %>" aria-label="Días para rojo en <%= p.province %>" <%= off %>>
+            </td>
+            <td class="muted" data-rest></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</form>
+
+<style>
+  .seconds-input { max-width: 8rem; }
+  .days-input { max-width: 8rem; border-left: 6px solid var(--triage) !important; }
+  .own-days td:first-child { box-shadow: inset 4px 0 0 var(--primary); }
+  .config-bar { position: sticky; top: 0; z-index: 5; display: flex; gap: 0.75rem; padding: 0.6rem 0; background: var(--card); }
+</style>
+<script src="/js/triage-config.js"></script>
+
+<%- include('../partials/footer') %>

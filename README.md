@@ -4,7 +4,7 @@ Proyecto personal para practicar programación: una aplicación web modular cons
 
 ## Estado
 
-✅ Funcional — módulos implementados: **Inventario**, **Pedidos**, **Producción**, **Logística**, **Personas**, **Contabilidad**, **Mensajería**, **Tickets**, **Administración** y el **Modo operador**.
+✅ Funcional — módulos implementados: **Inventario**, **Pedidos**, **Producción**, **Logística**, **Triage**, **Personas**, **Contabilidad**, **Mensajería**, **Tickets**, **Administración** y el **Modo operador**.
 
 ## Descripción
 
@@ -66,7 +66,7 @@ Tableros de **indicadores y gráficos por área**, calculados con los datos que 
 - **Estado e historial del pedido**: el detalle muestra la etapa de **producción** (Sin producción, Procesos definidos, Planificado, En producción, Producción terminada) y la de **despacho** (Por despachar, Despacho parcial, Despachado), y un **Historial de estados** con cada proceso de cada ítem que se define, cambia de estado o se quita, cada despacho registrado o eliminado, la fecha y quién lo hizo. Lo registra la base de datos con triggers (`src/db/orderEventsSchema.js`), así que se guarda desde cualquier pantalla (planificar, turnos, registro de producción, reversar, retroceso total, Logística).
 - **Avisos** (🔔 en el menú lateral, `/notificaciones`): cada usuario recibe solo los avisos que le tocan, separados por módulo:
   - **Proformas:** el cliente aceptó y firmó, aprobada o sin aprobación, pasada a pedido o reversada, **vencida** sin cerrarse y, si se activa, el cliente abrió el enlace. La revisión de proformas vencidas corre sola cada hora: avisa una vez por proforma en borrador, enviada o aceptada sin aprobar cuya validez pasó (si se amplía la validez y vuelve a vencer, avisa otra vez).
-  - **Órdenes de pedido:** registrada o eliminada.
+  - **Órdenes de pedido:** registrada, eliminada o con días sin moverse.
   - **Producción:** avance de etapa o retroceso.
   - **Despachos al cliente:** parcial, completo o eliminado. Son solo para el vendedor del pedido.
   - **Facturación:** autorizada, devuelta o no autorizada por el SRI, anulada o descartada, y correo al cliente que falló.
@@ -113,7 +113,20 @@ Tableros de **indicadores y gráficos por área**, calculados con los datos que 
 ### Módulo: Logística (`/logistica`)
 
 - **Despachos**: lista de órdenes de pedido con su avance (pendiente, parcial, completo) y saldo por despachar. En cada orden se registra un despacho por líneas, eligiendo la unidad de cada una.
+- **Triage de pedidos** (inspirado en el triage de Manchester, `src/orderTriage.js`): cada pedido con saldo por despachar lleva un color según los días que faltan para su fecha de entrega: **rojo** (vencido o hasta 1 día), **naranja** (2 a 3), **azul** (4 a 7) y **verde** (más de 7). Cada provincia puede tener otros plazos (módulo Triage). Sin fecha de entrega queda **Sin clasificar**. La lista sale con lo más urgente primero, muestra cuántos hay por color y se filtra por color. Es un dato aparte del estado del despacho y se calcula con la fecha de Ecuador. La lista también muestra la ciudad del pedido y se filtra por ciudad.
+- **Pedidos sin moverse**: un pedido por despachar se marca cuando pasan 3 días o más (`STALLED_DAYS` en `src/orderTriage.js`) desde su último movimiento: su registro, un cambio en sus procesos de producción, un peso de producción registrado o un despacho. Además se envía el aviso «El pedido lleva días sin moverse» (`src/orderStalled.js`): una revisión cada hora avisa una vez, y otra si el pedido se mueve y vuelve a detenerse.
 - Cada despacho genera automáticamente una **hoja de salida (egreso)** de inventario desde la bodega de despacho configurada en Config. Empresa. Si alguna línea no tiene stock suficiente, no se registra el despacho. Los ítems personalizados se despachan sin egreso. Las hojas generadas por un despacho no se pueden editar ni eliminar desde Movimientos.
+
+### Módulo: Triage (`/triage`)
+
+- Pantalla para un televisor o proyector con los pedidos por despachar de Logística: una línea por pedido pintada de su color de urgencia (ver **Triage de pedidos** en Logística), la barra del porcentaje ya despachado y los días que faltan. Se actualiza sola cada minuto y, si no caben todos los pedidos, cambia de página cada 12 segundos (se cambia en Configuración). Los despachados por completo salen de la pantalla.
+- Arriba se ve el total de pedidos por entregar (y cuántos ya tienen una entrega parcial) y los entregados hoy, con los completos y los parciales por separado. Un pedido con entrega parcial sigue por entregar hasta despacharse completo; cuenta la fecha del despacho en Logística.
+- Al hacer clic en un color se ven solo sus pedidos (`?color=rojo`), y en el total por entregar se vuelve a ver todos. El filtro se combina con la ciudad, se mantiene al actualizarse y no sale de la pantalla completa.
+- Cada línea muestra la ciudad, el vendedor y los días sin moverse. La vista **Por ciudad** (`/triage?vista=ciudad`) resume cada ciudad en una línea: cuántos pedidos tiene de cada color y la fecha de entrega del más urgente; al hacer clic en la ciudad se ven solo sus pedidos. La vista **Entregados** (`/triage?vista=entregados`) lista los pedidos despachados por completo en los últimos 7 días (`DELIVERED_DAYS` en `src/orderTriage.js`; no se borra nada), del más reciente al más antiguo.
+- **Cumplimiento** (`/triage?vista=cumplimiento`): porcentaje de pedidos entregados a tiempo en el mes, en total, por ciudad y por vendedor. Compara la fecha de entrega vigente con el día en que se completó el despacho; no cuentan los pedidos sin fecha ni los pendientes que aún están a tiempo. El porcentaje del mes también sale en la pantalla principal.
+- Arriba dice hace cuánto fue la **última actualización de Logística**: el último despacho registrado o eliminado, de todos los pedidos.
+- **Configuración** (`/triage/configuracion`, permiso propio): plazo general y, en la lista de las provincias, con cuántos días de anticipación pasa a rojo cada una (vacío = general); naranja y azul se corren igual. La provincia del pedido sale de su ciudad (catálogo de ciudades del Ecuador) y, si la ciudad no se reconoce o está en dos provincias, de la ficha del cliente; si tampoco se sabe, usa el plazo general. También los segundos por página de la pantalla (12 al inicio). Se guarda en `triage_settings` y `triage_province_days` y se usa también en Logística. Los pedidos se ordenan por color y luego por días.
+- Tiene su propio permiso (**Triage › Pantalla de triage**, Consultar): un usuario puede ver la pantalla sin tener acceso a Logística.
 
 ### Módulo: Personas (`/personas`)
 
@@ -238,6 +251,10 @@ src/
     journalStore.js      # Asientos en la base: crear, contabilizar, reversar, postFromSource y enlaces al documento
   requestContext.js      # Usuario de la petición en curso, para que los triggers sepan quién hizo el cambio
   orderEvents.js, orderStatus.js # Historial de estados de los pedidos: consultas y textos
+  orderCompliance.js     # Cumplimiento de entregas: a tiempo, tarde o vencido, por mes
+  triageStore.js         # Configuración del triage en la base: plazo general y días por provincia
+  orderStalled.js        # Aviso de pedidos que llevan días sin moverse (revisión cada hora)
+  orderTriage.js         # Triage de pedidos: color de urgencia según los días para la entrega
   notifications.js, notificationTypes.js # Avisos por usuario: emitir, listar, configuración; tipos por módulo y textos
   einvoice/              # Factura electrónica del SRI
     catalogs.js          # Tablas del SRI: tarifas de IVA, formas de pago, identificación y estados
@@ -297,6 +314,7 @@ src/
     production-records.js                       # Producción › Registro de producción y Producción realizada ("/produccion/registro")
     tare-settings.js                            # Configuración › Taras ("/produccion/configuracion/taras")
     logistics.js                                # Módulo Logística → Despachos con egreso automático ("/logistica")
+    triage.js                                   # Módulo Triage: pantalla de presentación ("/triage")
     transports.js                               # Módulo Personas → Transporte ("/personas/transportes")
     people.js                                   # Módulo Personas, incluida la carga masiva de clientes ("/personas")
     accounts.js                                 # Módulo Contabilidad → Plan de cuentas ("/contabilidad/plan-cuentas")

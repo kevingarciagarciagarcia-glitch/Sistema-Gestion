@@ -6,6 +6,9 @@ import { logActivity } from '../activityLog.js';
 import { getColorHexMap } from '../colorPalette.js';
 import { statusInfo } from '../einvoice/catalogs.js';
 import { invoiceLock, orderBilling } from '../einvoice/invoiceStore.js';
+import { todayInEcuador } from '../orderDetails.js';
+import { LAST_MOVE_SQL, TRIAGE_LEVELS, cityKey, compareByTriage, countByTriage, groupByCity, levelsFor, stalledDaysOf, triageOf } from '../orderTriage.js';
+import { loadTriageLimits } from '../triageStore.js';
 import { adjustWarehouseStock, getWarehouseStock, findConversionFactor, reverseLineEffect } from './movements.js';
 
 const router = Router();
@@ -14,11 +17,13 @@ function round(num) {
   return Math.round(num * 100) / 100;
 }
 
-async function getOrdersWithProgress() {
+// La usa también el módulo Triage (routes/triage.js).
+export async function getOrdersWithProgress() {
   const orders = await db.prepare(`
-    SELECT o.*, s.name AS seller_name
+    SELECT o.*, s.name AS seller_name, cp.province AS client_province, ${LAST_MOVE_SQL} AS last_move
     FROM sales_orders o
     LEFT JOIN sellers s ON s.id = o.seller_id
+    LEFT JOIN people cp ON cp.id = o.client_id
     ORDER BY o.id DESC
   `).all();
 
@@ -39,6 +44,8 @@ async function getOrdersWithProgress() {
     itemsByOrder[it.order_id].push(it);
   });
 
+  const today = todayInEcuador();
+  const limits = await loadTriageLimits();
   orders.forEach((o) => {
     const orderItems = itemsByOrder[o.id] || [];
     const totalRequested = round(orderItems.reduce((s, it) => s + it.quantity, 0));
@@ -53,6 +60,8 @@ async function getOrdersWithProgress() {
     o.pendingBalance = round(Math.max(0, totalRequested - totalDispatched));
     o.progressPct = totalRequested > 0 ? Math.min(100, round((totalDispatched / totalRequested) * 100)) : 0;
     o.status = !anyDispatched ? 'pendiente' : (allComplete ? 'completo' : 'parcial');
+    o.triage = triageOf(o, today, limits.of(o.city, o.client_province));
+    o.stalledDays = stalledDaysOf(o, today);
   });
 
   return orders;
@@ -92,13 +101,17 @@ async function getUnitOptionsByProduct(productIds) {
 
 router.get('/', requirePermission('logistica', 'consultar'), asyncHandler(async (req, res) => {
   const { estado, cliente, from, to, q } = req.query;
+  const urgencia = TRIAGE_LEVELS.some((l) => l.key === req.query.urgencia) ? req.query.urgencia : '';
   const search = q?.trim().toLowerCase() || '';
 
   const allOrders = await getOrdersWithProgress();
   let orders = allOrders;
+  const cities = groupByCity(allOrders).map((c) => ({ key: c.key, label: c.label })).sort((a, b) => a.label.localeCompare(b.label, 'es'));
+  const ciudad = cities.some((c) => c.key === req.query.ciudad) ? req.query.ciudad : '';
 
   if (estado) orders = orders.filter((o) => o.status === estado);
   if (cliente?.trim()) orders = orders.filter((o) => o.client.toLowerCase().includes(cliente.trim().toLowerCase()));
+  if (ciudad) orders = orders.filter((o) => (cityKey(o.city) || 'sin_ciudad') === ciudad);
   if (from) orders = orders.filter((o) => o.order_date && o.order_date >= from);
   if (to) orders = orders.filter((o) => o.order_date && o.order_date <= to);
   if (search) {
@@ -109,6 +122,11 @@ router.get('/', requirePermission('logistica', 'consultar'), asyncHandler(async 
     });
   }
 
+  // Cuántos pedidos hay por color con los demás filtros aplicados, y luego el filtro de color.
+  const triageCounts = countByTriage(orders);
+  if (urgencia) orders = orders.filter((o) => o.triage?.key === urgencia);
+  orders = [...orders].sort(compareByTriage);
+
   const kpis = {
     pendiente: allOrders.filter((o) => o.status === 'pendiente').length,
     parcial: allOrders.filter((o) => o.status === 'parcial').length,
@@ -116,7 +134,16 @@ router.get('/', requirePermission('logistica', 'consultar'), asyncHandler(async 
     conSaldo: allOrders.filter((o) => o.status !== 'completo').length
   };
 
-  res.render('logistics/list', { orders, kpis, filters: { estado, cliente: cliente || '', from: from || '', to: to || '', q: q || '' }, STATUS_LABELS });
+  const filters = { estado: estado || '', cliente: cliente || '', from: from || '', to: to || '', q: q || '', urgencia, ciudad };
+  const triageUrl = (key) => {
+    const params = new URLSearchParams(Object.entries({ ...filters, urgencia: key }).filter(([, value]) => value));
+    return params.size ? `/logistica?${params}` : '/logistica';
+  };
+  // Los textos de los plazos son los de la provincia de la ciudad elegida o los generales.
+  const limits = await loadTriageLimits();
+  const cityOrder = ciudad ? allOrders.find((o) => (cityKey(o.city) || 'sin_ciudad') === ciudad) : null;
+  const levels = levelsFor(cityOrder ? limits.of(cityOrder.city, cityOrder.client_province) : limits.general);
+  res.render('logistics/list', { TRIAGE_LEVELS: levels, ownLimits: !ciudad && limits.provinceDays.size > 0, orders, kpis, filters, STATUS_LABELS, triageCounts, cities, triageUrl });
 }));
 
 router.get('/:id', requirePermission('logistica', 'consultar'), asyncHandler(async (req, res) => {

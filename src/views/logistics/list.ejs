@@ -25,6 +25,17 @@
   </div>
 </div>
 
+<div class="triage-filters">
+  <% TRIAGE_LEVELS.forEach((level) => { const active = filters.urgencia === level.key; %>
+    <a class="triage-filter triage-<%= level.key %> <%= active ? 'active' : '' %>" href="<%= triageUrl(active ? '' : level.key) %>"
+       <%- active ? 'aria-current="true"' : '' %> title="<%= active ? 'Quitar este filtro' : 'Ver solo estos pedidos' %>">
+      <strong><%= triageCounts[level.key] %></strong> <%= level.label %>
+      <small><%= level.range %></small>
+    </a>
+  <% }) %>
+</div>
+<% if (ownLimits) { %><p class="muted" style="margin-top: -0.75rem;">Algunas provincias tienen días propios (Triage › Configuración).</p><% } %>
+
 <div class="card">
   <form method="get" action="/logistica" class="form-grid" style="align-items: end;">
     <div class="field" style="margin-bottom: 0;">
@@ -42,6 +53,20 @@
         <option value="pendiente" <%= filters.estado === 'pendiente' ? 'selected' : '' %>>Pendiente</option>
         <option value="parcial" <%= filters.estado === 'parcial' ? 'selected' : '' %>>Parcial</option>
         <option value="completo" <%= filters.estado === 'completo' ? 'selected' : '' %>>Completo</option>
+      </select>
+    </div>
+    <div class="field" style="margin-bottom: 0;">
+      <label for="urgencia">Urgencia</label>
+      <select id="urgencia" name="urgencia">
+        <option value="">Todas</option>
+        <% TRIAGE_LEVELS.forEach((level) => { %><option value="<%= level.key %>" <%= filters.urgencia === level.key ? 'selected' : '' %>><%= level.label %> (<%= level.range.toLowerCase() %>)</option><% }) %>
+      </select>
+    </div>
+    <div class="field" style="margin-bottom: 0;">
+      <label for="ciudad">Ciudad</label>
+      <select id="ciudad" name="ciudad">
+        <option value="">Todas</option>
+        <% cities.forEach((c) => { %><option value="<%= c.key %>" <%= filters.ciudad === c.key ? 'selected' : '' %>><%= c.label %></option><% }) %>
       </select>
     </div>
     <div class="field" style="margin-bottom: 0;">
@@ -66,15 +91,16 @@
     <table>
       <thead>
         <tr>
-          <th>N° OP</th><th>Cliente</th><th>Fecha Pedido</th><th>Fecha Entrega</th>
+          <th>N° OP</th><th>Urgencia</th><th>Cliente</th><th>Fecha Pedido</th><th>Fecha Entrega</th>
           <th>Pedido</th><th>Despachado</th><th>Saldo</th><th>Avance</th><th>Estado</th><th></th>
         </tr>
       </thead>
       <tbody>
         <% orders.forEach(o => { %>
-          <tr class="<%= o.status !== 'completo' ? 'needs-dispatch-row' : '' %>">
+          <tr class="<%= o.triage ? `triage-row triage-${o.triage.key}` : '' %>">
             <td><strong>#<%= o.id %></strong></td>
-            <td><%= o.client %></td>
+            <td><%- include('../partials/triage-badge', { triage: o.triage, stalledDays: o.stalledDays }) %></td>
+            <td><%= o.client %><% if (o.city) { %><br><span class="muted" style="font-size: 0.78rem;"><%= o.city %></span><% } %></td>
             <td><%= o.order_date || '—' %></td>
             <td><%= o.delivery_date || '—' %></td>
             <td><%= o.totalRequested %></td>
@@ -99,7 +125,6 @@
 </div>
 
 <style>
-  .needs-dispatch-row { background: var(--amber-bg, #fffbeb); }
   .progress-track { background: var(--bg); border-radius: 999px; height: 8px; overflow: hidden; margin-bottom: 0.2rem; }
   .progress-fill { height: 100%; border-radius: 999px; }
   .progress-fill.pendiente { background: var(--muted); }

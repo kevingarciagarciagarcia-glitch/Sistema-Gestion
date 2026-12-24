@@ -42,6 +42,7 @@ export const NOTIFICATION_TYPES = [
   { key: 'pf_enlace_abierto', module: 'proformas', label: 'El cliente abrió el enlace de la proforma', forSeller: false, allowAll: true },
   { key: 'pedido_creado', module: 'pedidos', label: 'Orden de pedido registrada', forSeller: true, allowAll: true },
   { key: 'pedido_eliminado', module: 'pedidos', label: 'Orden de pedido eliminada', forSeller: true, allowAll: true },
+  { key: 'pedido_sin_movimiento', module: 'pedidos', label: 'El pedido lleva días sin moverse', forSeller: true, allowAll: true },
   { key: 'produccion_avance', module: 'produccion', label: 'Avance de producción (procesos, planificado, en producción, terminada)', forSeller: true, allowAll: true },
   { key: 'produccion_retroceso', module: 'produccion', label: 'La producción retrocedió o se reversó', forSeller: true, allowAll: true },
   { key: 'despacho_avance', module: 'despachos', label: 'Despacho parcial o completo', forSeller: true, allowAll: false },
@@ -135,6 +136,11 @@ export function describeNotification(type, data = {}) {
       return { title: withClient(order, d.client), text: d.proforma ? `Se registró la orden de pedido desde la proforma ${d.proforma}.` : 'Se registró la orden de pedido.', tone: 'info' };
     case 'pedido_eliminado':
       return { title: withClient(order, d.client), text: 'Se eliminó la orden de pedido.', tone: 'warning' };
+    case 'pedido_sin_movimiento': {
+      const date = (value) => String(value || '').slice(0, 10).split('-').reverse().join('/');
+      const due = d.delivery_date ? ` Fecha de entrega: ${date(d.delivery_date)}.` : '';
+      return { title: withClient(order, d.client), text: `Sin moverse desde el ${date(d.last_move)}${d.city ? ` (${d.city})` : ''}.${due}`, tone: 'warning' };
+    }
     case 'produccion_avance':
     case 'produccion_retroceso': {
       const to = stage(PRODUCTION_STAGE_LABELS, d.to);

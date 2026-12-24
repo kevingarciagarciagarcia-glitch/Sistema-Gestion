@@ -1583,3 +1583,25 @@ a.db-alert-text:hover { color: var(--pc-primary-text, var(--pc-primary)); }
   .db-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .content-area { margin: 0 !important; }
 }
+
+/* ================================================================ Triage de pedidos (orderTriage.js) */
+.triage-rojo { --triage: #dc2626; }
+.triage-naranja { --triage: #fb923c; --triage-ink: #431407; }
+.triage-azul { --triage: #2563eb; }
+.triage-verde { --triage: #15803d; }
+.triage-sin_fecha { --triage: #64748b; }
+.triage-badge {
+  display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; background: var(--triage); color: var(--triage-ink, #fff);
+  font-size: 0.78rem; font-weight: 600; white-space: nowrap;
+}
+.stalled-tag { display: inline-block; padding: 0 0.45em; border: 1px solid currentColor; border-radius: 4px; color: var(--text); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.triage-row > td:first-child { box-shadow: inset 4px 0 0 var(--triage); }
+.triage-filters { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1.25rem; }
+.triage-filter {
+  flex: 1 1 150px; padding: 0.6rem 0.9rem; border: 1px solid var(--border); border-left: 6px solid var(--triage);
+  border-radius: 8px; background: var(--card); color: var(--text); text-decoration: none;
+}
+.triage-filter:hover, .triage-filter.active { border-color: var(--triage); }
+.triage-filter.active { box-shadow: 0 0 0 1px var(--triage); }
+.triage-filter strong { font-size: 1.25rem; }
+.triage-filter small { display: block; color: var(--muted); }

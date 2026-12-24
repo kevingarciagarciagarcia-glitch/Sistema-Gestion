@@ -1,0 +1,119 @@
+<%# Pantalla de presentación del triage (televisor o proyector): una línea por pedido con saldo por despachar. %>
+<% const dateText = (o) => (o.triage.days === null ? '' : o.delivery_date.slice(0, 10).split('-').reverse().join('/')); %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <%- include('../partials/theme-head') %>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Triage de pedidos</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/triage-screen.css">
+</head>
+<body class="ts-body">
+  <header class="ts-header">
+    <div class="ts-head" id="tsHead">
+      <h1><%= compliance ? 'Cumplimiento' : delivered ? `Pedidos entregados · ${delivered.length}` : 'Triage de pedidos' %><% if (city) { %> · <%= city.label %><% } %></h1>
+      <nav class="ts-views" aria-label="Vista">
+        <a data-ts-nav href="<%= urlWith({ vista: '', ciudad: '' }) %>" class="<%= !byCity && !city && !delivered && !compliance ? 'active' : '' %>">Por pedido</a>
+        <a data-ts-nav href="<%= urlWith({ vista: 'ciudad', ciudad: '' }) %>" class="<%= byCity ? 'active' : '' %>">Por ciudad</a>
+        <a data-ts-nav href="<%= urlWith({ vista: 'entregados', ciudad: '', color: '' }) %>" class="<%= delivered ? 'active' : '' %>">Entregados</a>
+        <a data-ts-nav href="<%= urlWith({ vista: 'cumplimiento', ciudad: '', color: '' }) %>" class="<%= compliance ? 'active' : '' %>">Cumplimiento</a>
+      </nav>
+    </div>
+    <div class="ts-tools">
+      <span class="ts-status" id="tsStatus" role="status"></span>
+      <span class="ts-clock" id="tsClock"></span>
+      <button type="button" class="btn secondary" id="tsFullscreen">Pantalla completa</button>
+      <% if (hasPermission('triage_config', 'consultar')) { %><a class="btn secondary" href="/triage/configuracion">Configuración</a><% } %>
+      <a class="btn secondary" href="/">Volver</a>
+    </div>
+  </header>
+
+  <div id="tsBoard" class="ts-board">
+    <% if (compliance) { %><%- include('compliance') %><% } else { %>
+    <div class="ts-summary" data-page-seconds="<%= pageSeconds %>">
+      <a data-ts-nav class="ts-total <%= color || delivered ? '' : 'active' %>" href="<%= urlWith({ color: '' }) %>" title="Ver todos los pedidos" <%- color || delivered ? '' : 'aria-current="true"' %>>
+        <strong><%= summary.pending %></strong>
+        <span><%= summary.pending === 1 ? 'Pedido' : 'Pedidos' %> por entregar<small><%= color || delivered ? 'Ver todos los pedidos' : (summary.pendingPartial ? `${summary.pendingPartial} con entrega parcial` : 'Todos los pedidos') %></small></span>
+      </a>
+      <a data-ts-nav class="ts-total ts-compliance" href="<%= urlWith({ vista: 'cumplimiento', ciudad: '', color: '' }) %>" title="Pedidos con fecha de entrega en <%= monthName %> entregados completos en su fecha o antes">
+        <strong><%= monthCompliance.pct === null ? '—' : `${monthCompliance.pct} %` %></strong>
+        <span>Entregados a tiempo<small><%= monthCompliance.total ? `${monthCompliance.onTime} de ${monthCompliance.total} en ${monthName}` : `Sin pedidos por medir en ${monthName}` %></small></span>
+      </a>
+      <p class="ts-last" title="Último despacho registrado o eliminado en Logística, de todos los pedidos">Última actualización de Logística <strong><%= lastLogistics %></strong></p>
+      <div class="ts-today">
+        <div class="ts-box"><strong><%= summary.completeToday %></strong><span>Completos<small>entregados hoy</small></span></div>
+        <div class="ts-box"><strong><%= summary.partialToday %></strong><span>Parciales<small>entregados hoy</small></span></div>
+      </div>
+    </div>
+    <div class="ts-legend">
+      <% TRIAGE_LEVELS.forEach((level) => { %>
+        <a data-ts-nav class="ts-level triage-<%= level.key %> <%= color ? (color.key === level.key ? 'active' : 'dim') : '' %>"
+           href="<%= urlWith({ color: color?.key === level.key ? '' : level.key }) %>" title="<%= color?.key === level.key ? 'Ver todos los pedidos' : 'Ver solo estos pedidos' %>"
+           <%- color?.key === level.key ? 'aria-current="true"' : '' %>>
+          <strong><%= triageCounts[level.key] %></strong>
+          <span><%= level.label %><small><%= level.range %></small></span>
+        </a>
+      <% }) %>
+    </div>
+
+    <% if (delivered && delivered.length === 0) { %>
+      <p class="ts-empty">No hay pedidos entregados completos en los últimos <%= DELIVERED_DAYS %> días.</p>
+    <% } else if (delivered) { %>
+      <ul class="ts-rows ts-scroll" tabindex="0" aria-label="Pedidos entregados">
+        <% delivered.forEach((o) => { %>
+          <li class="ts-row ts-delivered">
+            <span class="ts-id">#<%= o.id %></span>
+            <span class="ts-client"><%= o.client %><small><%= o.city || 'Sin ciudad' %></small></span>
+            <span class="ts-seller"><small>Vendedor</small><%= o.seller_name || 'Sin vendedor' %></span>
+            <span class="ts-progress"><span class="ts-track"><span class="ts-fill" style="width: 100%;"></span></span><span class="ts-pct">100 %</span></span>
+            <span class="ts-due"><strong><%= o.deliveredOn.split('-').reverse().join('/') %></strong><small>Entregado</small></span>
+          </li>
+        <% }) %>
+      </ul>
+    <% } else if (orders.length === 0) { %>
+      <p class="ts-empty"><%= color ? `No hay pedidos en «${color.label}».` : 'No hay pedidos por despachar.' %></p>
+    <% } else if (byCity) { %>
+      <ul class="ts-rows">
+        <% cities.forEach((c) => { %>
+          <li class="ts-row ts-row-city triage-<%= c.triage.key %>">
+            <span class="ts-id"><%= c.orders.length %><small>pedido<%= c.orders.length === 1 ? '' : 's' %></small></span>
+            <span class="ts-client"><a data-ts-nav href="<%= urlWith({ vista: '', ciudad: c.key }) %>"><%= c.label %></a><% if (c.stalled) { %><small><span class="stalled-tag"><%= c.stalled %> sin moverse</span></small><% } %></span>
+            <span class="ts-progress">
+              <span class="ts-track ts-split" role="img" aria-label="<%= TRIAGE_LEVELS.filter((l) => c.counts[l.key]).map((l) => `${c.counts[l.key]} ${l.label}`).join(', ') %>">
+                <% TRIAGE_LEVELS.forEach((l) => { if (c.counts[l.key]) { %><span class="triage-<%= l.key %>" style="flex: <%= c.counts[l.key] %>;"><%= c.counts[l.key] %></span><% } }) %>
+              </span>
+            </span>
+            <span class="ts-due"><strong><%= c.triage.text %></strong><% if (dateText(c)) { %><small><%= dateText(c) %></small><% } %></span>
+          </li>
+        <% }) %>
+      </ul>
+    <% } else { %>
+      <ul class="ts-rows">
+        <% orders.forEach((o) => { const pct = Math.floor(o.progressPct); %>
+          <li class="ts-row triage-<%= o.triage.key %>">
+            <span class="ts-id">#<%= o.id %></span>
+            <span class="ts-client"><%= o.client %><small><%= o.city || 'Sin ciudad' %><% if (o.stalledDays) { %> <span class="stalled-tag"><%= o.stalledDays %> días sin moverse</span><% } %></small></span>
+            <span class="ts-seller"><small>Vendedor</small><%= o.seller_name || 'Sin vendedor' %></span>
+            <span class="ts-progress">
+              <span class="ts-track" role="progressbar" aria-label="Despachado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<%= pct %>">
+                <span class="ts-fill" style="width: <%= o.progressPct %>%;"></span>
+              </span>
+              <span class="ts-pct"><%= pct %> %</span>
+            </span>
+            <span class="ts-due"><strong><%= o.triage.text %></strong><% if (dateText(o)) { %><small><%= dateText(o) %></small><% } %></span>
+          </li>
+        <% }) %>
+      </ul>
+    <% } %>
+    <% } %>
+  </div>
+  <footer class="ts-footer"><span id="tsNote">
+    <% if (compliance) { %>El mes es el de la fecha de entrega. Primero sale el cumplimiento más bajo. No cuentan los pedidos sin fecha de entrega ni los que aún están a tiempo de entregarse.<% } else if (delivered) { %>Pedidos despachados por completo en los últimos <%= DELIVERED_DAYS %> días, del más reciente al más antiguo. La fecha es la del despacho que lo completó.<% } else if (byCity) { %>La barra muestra cuántos pedidos hay de cada color. La fecha es la del pedido más urgente de la ciudad.<% } else { %>La barra muestra el porcentaje ya despachado de cada pedido.<% } %>
+    <% if (!delivered && !compliance) { %>«Sin moverse»: <%= STALLED_DAYS %> días o más sin avance de producción ni despachos. <% } %>«Entregado»: despachado en Logística.
+    <% if (ownLimits && !compliance) { %>Algunas provincias tienen días propios.<% } %>
+  </span><span id="tsPage"></span></footer>
+  <script src="/js/triage-screen.js"></script>
+</body>
+</html>

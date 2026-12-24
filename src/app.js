@@ -28,6 +28,7 @@ import adminCompanyRouter from './routes/admin-company.js';
 import adminNotificationsRouter from './routes/admin-notifications.js';
 import ordersRouter from './routes/orders.js';
 import logisticsRouter from './routes/logistics.js';
+import triageRouter from './routes/triage.js';
 import transportsRouter from './routes/transports.js';
 import sellersRouter from './routes/sellers.js';
 import peopleRouter from './routes/people.js';
@@ -57,6 +58,7 @@ import dashboardModuleRouter from './routes/dashboard-module.js';
 import { cachedScreenBrand } from './brandTheme.js';
 import { THEMES, normalizeTheme } from './screenTheme.js';
 import { startTicketReminders } from './ticketReminders.js';
+import { startStalledOrdersCheck } from './orderStalled.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -170,6 +172,7 @@ app.use('/logistica/transportes', (req, res) => {
   res.redirect(req.method === 'GET' ? 301 : 308, '/personas/transportes' + req.url.replace(/^\/(?=\?|$)/, ''));
 });
 app.use('/logistica', requireAuth, logisticsRouter);
+app.use('/triage', requireAuth, triageRouter);
 app.use('/personas/transportes', requireAuth, transportsRouter);
 app.use('/personas/departamentos', requireAuth, departmentsRouter);
 app.use('/personas', requireAuth, peopleRouter);
@@ -205,6 +208,7 @@ ready
     startWorker();
     startProformaExpiryCheck();
     startTicketReminders();
+    startStalledOrdersCheck();
     app.listen(PORT, () => {
       console.log(`Sistema escuchando en http://localhost:${PORT}`);
     });

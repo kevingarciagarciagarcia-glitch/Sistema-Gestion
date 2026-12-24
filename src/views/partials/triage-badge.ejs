@@ -1,0 +1,2 @@
+<%# Color de urgencia del pedido (orderTriage.js). triage: resultado de triageOf, o null si ya se despachó. stalledDays: días sin moverse, o null. %>
+<% if (triage) { %><span class="triage-badge triage-<%= triage.key %>"><%= triage.label %></span><br><span class="muted" style="font-size: 0.78rem;"><%= triage.text %></span><% if (stalledDays) { %><br><span class="stalled-tag"><%= stalledDays %> días sin moverse</span><% } %><% } else { %>—<% } %>
