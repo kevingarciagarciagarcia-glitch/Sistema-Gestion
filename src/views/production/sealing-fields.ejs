@@ -3,10 +3,11 @@
     <label for="seal_type">Tipo de sello</label>
     <select id="seal_type" name="seal_type" required <%= canModify ? '' : 'disabled' %>>
       <option value="">Selecciona un tipo de sello</option>
-      <option value="lateral" <%= order.seal_type === 'lateral' ? 'selected' : '' %>>Lateral</option>
-      <option value="fondo" <%= order.seal_type === 'fondo' ? 'selected' : '' %>>Fondo</option>
-      <option value="solo_corte" <%= order.seal_type === 'solo_corte' ? 'selected' : '' %>>Solo corte</option>
+      <% sealTypes.forEach((s) => { %><option value="<%= s %>" <%= (order.seal_type || '').toLowerCase() === s.toLowerCase() ? 'selected' : '' %>><%= s %></option><% }) %>
     </select>
+    <% if (locals.productSealingType) { %>
+      <small class="muted">Tipo de sellado del producto: <strong><%= productSealingType %></strong><% if ((order.seal_type || '').toLowerCase() !== productSealingType.toLowerCase()) { %> · esta orden usa otro<% } %>.</small>
+    <% } %>
   </div>
   <div class="field">
     <label for="sack_type">Tipo de saco</label>

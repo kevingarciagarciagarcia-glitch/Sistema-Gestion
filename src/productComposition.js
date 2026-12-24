@@ -138,5 +138,21 @@ export async function saveProductComposition(executor, productId, { resinType, u
   }
 }
 
+// ---------------------------------------------------------------- Orden de Sellado
+
+// El tipo de sello de la orden de Sellado usa las opciones del tipo de sellado del producto, más «Solo corte»
+// (la máquina solo corta, no sella), que es propio del proceso y no del producto.
+export const SEAL_ONLY_CUT = 'Solo corte';
+
+// Opciones para la orden: las activas, «Solo corte» y la que ya tienen la orden o el producto (aunque se haya quitado).
+export async function sealTypeChoices(executor, ...current) {
+  const names = (await getAttributeOptions(executor, 'sellado')).map((o) => o.name);
+  [SEAL_ONLY_CUT, ...current].forEach((name) => { if (name && !findAllowed(names, name)) names.push(name); });
+  return names;
+}
+
+// Nombre de la lista que corresponde a lo elegido (sin distinguir mayúsculas), o null.
+export const matchSealType = (choices, value) => (String(value ?? '').trim() ? findAllowed(choices, value) || null : null);
+
 // SQL: subconsulta con los tipos de uso de un producto en una sola cadena (ver useTypesFromAgg).
 export const USE_TYPES_AGG_SQL = `(SELECT string_agg(u.name || ':' || (u.percent::float8)::text, '|' ORDER BY u.position) FROM product_use_types u WHERE u.product_id = p.id)`;

@@ -253,10 +253,10 @@
       </div>
 
       <h2>Datos técnicos de Sellado</h2>
-      <%- include('sealing-fields', { order, canModify, sackTypes }) %>
+      <%- include('sealing-fields', { order, canModify, sackTypes, sealTypes, productSealingType: locals.productSealingType }) %>
     <% } else { %>
       <h2>Datos técnicos de Sellado</h2>
-      <%- include('sealing-fields', { order, canModify, sackTypes }) %>
+      <%- include('sealing-fields', { order, canModify, sackTypes, sealTypes, productSealingType: locals.productSealingType }) %>
     <% } %>
 
     <% if (canModify) { %>

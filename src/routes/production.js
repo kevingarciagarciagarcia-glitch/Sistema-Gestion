@@ -39,7 +39,7 @@ import {
   MAX_OPTION_NAME_LENGTH, RecipeStockError, attachRawMaterials, cleanOptionName, extrusionChoices,
   getAdditives, getMaterials, kgVsOrder, materialKeyFromName, materialLabels, parseAdditives, rawMaterialOptions
 } from '../production/extrusionOptions.js';
-import { ATTRIBUTE_KINDS, getAttributeOptions } from '../productComposition.js';
+import { ATTRIBUTE_KINDS, getAttributeOptions, matchSealType, sealTypeChoices } from '../productComposition.js';
 import { ART_MACHINES, ART_SIDES, MAX_ART_COLORS, MAX_DESIGN_BYTES, parseArtForm } from '../production/artFields.js';
 
 const router = Router();
@@ -47,7 +47,6 @@ const router = Router();
 const artDesignUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_DESIGN_BYTES }, defParamCharset: 'utf8' });
 const PROCESS_LABELS = { extrusion: 'Extrusión', impresion: 'Impresión', sellado: 'Sellado' };
 const PROCESS_SEQUENCE = { extrusion: 1, impresion: 2, sellado: 3 };
-const SEAL_TYPES = ['lateral', 'fondo', 'solo_corte'];
 const ROLL_WIDTH_SOURCES = ['ancho', 'largo', 'manual'];
 const PROCESS_LIST_TITLES = {
   extrusion: 'Órdenes de Extrusión',
@@ -101,6 +100,15 @@ function parseExtrusionInput(input = {}, choices = { additives: [], materials: [
   };
 }
 
+// Tipo de sellado del producto de una línea de pedido (o null).
+async function productSealingType(salesOrderItemId) {
+  if (!salesOrderItemId) return null;
+  const row = await db.prepare(`
+    SELECT p.sealing_type FROM sales_order_items soi JOIN products p ON p.id = soi.product_id WHERE soi.id = ?
+  `).get(salesOrderItemId);
+  return row?.sealing_type || null;
+}
+
 // Nombres de los tipos de saco configurados (y el de la orden, aunque ya no esté en la lista).
 async function allowedSackTypes(currentSackType = null) {
   const names = (await getSackTypes(db)).map((sack) => sack.name);
@@ -108,10 +116,10 @@ async function allowedSackTypes(currentSackType = null) {
   return names;
 }
 
-function parseSealingInput(input = {}, sackTypes = []) {
-  const sealType = String(input.seal_type || '');
+function parseSealingInput(input = {}, sackTypes = [], sealTypes = []) {
+  const sealType = matchSealType(sealTypes, input.seal_type);
   const sackType = String(input.sack_type || '');
-  if (!SEAL_TYPES.includes(sealType) || !sackTypes.includes(sackType)) {
+  if (!sealType || !sackTypes.includes(sackType)) {
     return { error: 'Selecciona un tipo de sello y tipo de saco válidos.' };
   }
   const strokesPerMinute = numberOrNull(input.strokes_per_minute);
@@ -526,7 +534,7 @@ router.get('/pedidos/:orderId', requirePermission('ordenes_produccion', 'agregar
   if (!order) return errorRedirect(res, '/produccion/pedidos', 'No se encontró la orden de pedido.');
 
   const items = await db.prepare(`
-    SELECT soi.*, plan.id AS plan_id,
+    SELECT soi.*, plan.id AS plan_id, prod.sealing_type AS product_sealing_type,
       COALESCE(
         array_agg(DISTINCT po.process) FILTER (WHERE po.process IS NOT NULL),
         ARRAY[]::TEXT[]
@@ -534,8 +542,9 @@ router.get('/pedidos/:orderId', requirePermission('ordenes_produccion', 'agregar
     FROM sales_order_items soi
     LEFT JOIN production_item_plans plan ON plan.sales_order_item_id = soi.id
     LEFT JOIN production_orders po ON po.sales_order_item_id = soi.id
+    LEFT JOIN products prod ON prod.id = soi.product_id
     WHERE soi.order_id = ?
-    GROUP BY soi.id, plan.id
+    GROUP BY soi.id, plan.id, prod.sealing_type
     ORDER BY soi.item_number
   `).all(req.params.orderId);
 
@@ -566,6 +575,7 @@ router.get('/pedidos/:orderId', requirePermission('ordenes_produccion', 'agregar
     materials: choices.materials,
     rawMaterials: await rawMaterialOptions(db),
     sackTypes: await getSackTypes(db),
+    sealTypes: await sealTypeChoices(db, ...items.map((item) => item.product_sealing_type)),
     inventoryMessage: INVENTORY_MESSAGE
   });
 }));
@@ -605,7 +615,7 @@ router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produc
 
   let sealing = null;
   if (processes.includes('sellado')) {
-    sealing = parseSealingInput(req.body.sellado, await allowedSackTypes());
+    sealing = parseSealingInput(req.body.sellado, await allowedSackTypes(), await sealTypeChoices(db));
     if (sealing.error) return errorRedirect(res, back, `Sellado: ${sealing.error}`);
   }
 
@@ -689,14 +699,14 @@ router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produc
 }));
 
 router.get('/sellado/manual', requirePermission('ordenes_produccion', 'agregar'), asyncHandler(async (req, res) => {
-  res.render('production/manual-sealing', { order: null, sackTypes: await getSackTypes(db) });
+  res.render('production/manual-sealing', { order: null, sackTypes: await getSackTypes(db), sealTypes: await sealTypeChoices(db) });
 }));
 
 router.post('/sellado/manual', requirePermission('ordenes_produccion', 'agregar'), asyncHandler(async (req, res) => {
   const client = String(req.body.manual_client || '').trim();
   const product = String(req.body.manual_product || '').trim();
   const quantity = numberOrNull(req.body.manual_quantity);
-  const sealType = String(req.body.seal_type || '');
+  const sealType = matchSealType(await sealTypeChoices(db), req.body.seal_type);
   const sackType = String(req.body.sack_type || '');
   const optionalNumbers = [
     numberOrNull(req.body.manual_total_kg),
@@ -715,7 +725,7 @@ router.post('/sellado/manual', requirePermission('ordenes_produccion', 'agregar'
   if (!validOptionalNonNegativeNumbers(optionalNumbers)) {
     return errorRedirect(res, '/produccion/sellado/manual', 'Los campos numéricos opcionales deben ser valores iguales o mayores que cero.');
   }
-  if (!SEAL_TYPES.includes(sealType) || !(await allowedSackTypes()).includes(sackType)) {
+  if (!sealType || !(await allowedSackTypes()).includes(sackType)) {
     return errorRedirect(res, '/produccion/sellado/manual', 'Selecciona un tipo de sello y tipo de saco válidos.');
   }
 
@@ -1062,6 +1072,8 @@ router.get('/ordenes/:id', requirePermission('ordenes_produccion', 'consultar'),
     lockedReason: gate?.enabled === false ? gate.reason : null,
     statusLabels: STATUS_LABELS,
     sackTypes: order.process === 'sellado' ? await allowedSackTypes(order.sack_type) : [],
+    sealTypes: order.process === 'sellado' ? await sealTypeChoices(db, order.seal_type) : [],
+    productSealingType: order.process === 'sellado' && !order.is_manual ? await productSealingType(order.sales_order_item_id) : null,
     canModify: req.user.profile?.is_fixed || req.user.permissions?.has('ordenes_produccion:modificar')
   });
 }));
@@ -1120,7 +1132,7 @@ router.post('/ordenes/:id', requirePermission('ordenes_produccion', 'modificar')
     const client = String(req.body.manual_client || '').trim();
     const product = String(req.body.manual_product || '').trim();
     const quantity = numberOrNull(req.body.manual_quantity);
-    const sealType = String(req.body.seal_type || '');
+    const sealType = matchSealType(await sealTypeChoices(db, order.seal_type), req.body.seal_type);
     const sackType = String(req.body.sack_type || '');
     const optionalNumbers = [
       numberOrNull(req.body.manual_total_kg),
@@ -1139,7 +1151,7 @@ router.post('/ordenes/:id', requirePermission('ordenes_produccion', 'modificar')
     if (!validOptionalNonNegativeNumbers(optionalNumbers)) {
       return errorRedirect(res, `/produccion/ordenes/${order.production_id}`, 'Los campos numéricos opcionales deben ser valores iguales o mayores que cero.');
     }
-    if (!SEAL_TYPES.includes(sealType) || !(await allowedSackTypes(order.sack_type)).includes(sackType)) {
+    if (!sealType || !(await allowedSackTypes(order.sack_type)).includes(sackType)) {
       return errorRedirect(res, `/produccion/ordenes/${order.production_id}`, 'Selecciona un tipo de sello y tipo de saco válidos.');
     }
     const tx = await db.beginTransaction();
@@ -1175,7 +1187,7 @@ router.post('/ordenes/:id', requirePermission('ordenes_produccion', 'modificar')
     }
     await logActivity(req, `Actualizó la orden manual de Sellado #${order.sellado_number}`);
   } else {
-    const sealing = parseSealingInput(req.body, await allowedSackTypes(order.sack_type));
+    const sealing = parseSealingInput(req.body, await allowedSackTypes(order.sack_type), await sealTypeChoices(db, order.seal_type));
     if (sealing.error) return errorRedirect(res, `/produccion/ordenes/${order.production_id}`, sealing.error);
     const tx = await db.beginTransaction();
     try {

@@ -499,6 +499,13 @@ async function initSchema() {
     ALTER TABLE sellado_orders ALTER COLUMN seal_type DROP NOT NULL;
     ALTER TABLE sellado_orders ALTER COLUMN sack_type DROP NOT NULL;
   `);
+  // El tipo de sello de la orden de Sellado usa las mismas opciones que el «Tipo de sellado» del producto
+  // (Producción › Configuración), más «Solo corte»: se guarda el nombre, ya no una clave fija.
+  await exec(`
+    ALTER TABLE sellado_orders DROP CONSTRAINT IF EXISTS sellado_orders_seal_type_check;
+    UPDATE sellado_orders SET seal_type = CASE seal_type WHEN 'lateral' THEN 'Lateral' WHEN 'fondo' THEN 'Fondo' ELSE 'Solo corte' END
+      WHERE seal_type IN ('lateral', 'fondo', 'solo_corte');
+  `);
 
   // sales_orders se crea antes que people en este script, así que el vínculo
   // a la persona (cliente) se agrega aquí, de forma idempotente.

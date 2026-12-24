@@ -249,13 +249,13 @@
           <p class="muted" style="margin-top: 0;">N° de orden y fecha se asignan automáticamente al guardar.</p>
           <div class="form-grid">
             <div class="field">
+              <% const productSeal = item.product_sealing_type ? sealTypes.find((s) => s.toLowerCase() === item.product_sealing_type.toLowerCase()) : null; %>
               <label>Tipo de sello</label>
               <select name="sellado[seal_type]" required>
                 <option value="">Selecciona un tipo de sello</option>
-                <option value="lateral">Lateral</option>
-                <option value="fondo">Fondo</option>
-                <option value="solo_corte">Solo corte</option>
+                <% sealTypes.forEach((s) => { %><option value="<%= s %>" <%= s === productSeal ? 'selected' : '' %>><%= s %></option><% }) %>
               </select>
+              <% if (productSeal) { %><small class="muted">Tomado del producto (tipo de sellado: <%= productSeal %>).</small><% } else { %><small class="muted">El producto no tiene tipo de sellado: elígelo aquí.</small><% } %>
             </div>
             <div class="field">
               <label>Tipo de saco</label>

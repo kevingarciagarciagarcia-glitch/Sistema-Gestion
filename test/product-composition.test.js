@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseComposition, parsePercent, useTypesFromAgg, useTypesText } from '../src/productComposition.js';
+import { SEAL_ONLY_CUT, matchSealType, parseComposition, parsePercent, sealTypeChoices, useTypesFromAgg, useTypesText } from '../src/productComposition.js';
 
 const allowed = { resina: ['Alta Densidad', 'Baja Densidad'], uso: ['Material Virgen', 'Material Reciclado'], sellado: ['Lateral', 'Fondo'] };
 
@@ -56,4 +56,15 @@ test('tipo de sellado: uno solo y de la lista', () => {
   assert.match(parseComposition({ sealing_type: 'Superior' }, allowed).error, /tipo de sellado «Superior» no está en la lista/);
   // Si llegan varios, no coincide con ninguna opción: se rechaza en lugar de elegir uno.
   assert.ok(parseComposition({ sealing_type: ['Lateral', 'Fondo'] }, allowed).error);
+});
+
+test('orden de Sellado: las opciones del producto, más «Solo corte» y las que ya se usan', async () => {
+  const executor = { prepare: () => ({ all: async () => [{ name: 'Lateral' }, { name: 'Fondo' }] }) };
+  assert.deepEqual(await sealTypeChoices(executor), ['Lateral', 'Fondo', SEAL_ONLY_CUT]);
+  assert.deepEqual(await sealTypeChoices(executor, 'fondo', 'Superior', null), ['Lateral', 'Fondo', SEAL_ONLY_CUT, 'Superior']);
+  const choices = ['Lateral', 'Fondo', 'Solo corte'];
+  assert.equal(matchSealType(choices, 'solo corte'), 'Solo corte');
+  assert.equal(matchSealType(choices, 'lateral'), 'Lateral');
+  assert.equal(matchSealType(choices, 'Superior'), null);
+  assert.equal(matchSealType(choices, ''), null);
 });
