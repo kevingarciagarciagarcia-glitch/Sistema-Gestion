@@ -9,7 +9,7 @@ import {
   DELIVERED_DAYS, PAGE_SECONDS, STALLED_DAYS, TRIAGE_LEVELS, agoText, cityKey, compareByTriage, countByTriage, groupByProvince, levelsFor, parseLimits, parsePageSeconds, parseProvinceDays, provinceOf, recentlyDelivered, summarize
 } from '../orderTriage.js';
 import {
-  complianceByCity, complianceBySeller, complianceOf, dueInMonth, monthLabel, parseMonth, shiftMonth, summarizeCompliance
+  complianceByProvince, complianceBySeller, complianceOf, dueInMonth, monthLabel, parseMonth, shiftMonth, summarizeCompliance
 } from '../orderCompliance.js';
 import { loadTriageLimits, saveTriageLimits } from '../triageStore.js';
 import { getOrdersWithProgress } from './logistics.js';
@@ -99,7 +99,7 @@ router.get('/', requirePermission('triage', 'consultar'), asyncHandler(async (re
       label: monthLabel(month), prev: shiftMonth(month, -1),
       // Sin mes en la dirección, la pantalla sigue siempre el mes actual. null: no hay mes siguiente.
       next: month === thisMonth ? null : (next === thisMonth ? '' : next),
-      summary: summarizeCompliance(due), cities: complianceByCity(due), sellers: complianceBySeller(due)
+      summary: summarizeCompliance(due), provinces: complianceByProvince(due), sellers: complianceBySeller(due)
     };
   }
   res.render('triage/index', {

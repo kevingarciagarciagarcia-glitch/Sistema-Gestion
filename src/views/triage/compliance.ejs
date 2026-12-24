@@ -1,4 +1,4 @@
-<%# Contenido del tablero de /triage?vista=cumplimiento. compliance: { label, prev, next, summary, cities, sellers }. %>
+<%# Contenido del tablero de /triage?vista=cumplimiento. compliance: { label, prev, next, summary, provinces, sellers }. %>
 <% const s = compliance.summary; %>
 <div class="cu-month" data-page-seconds="<%= pageSeconds %>">
   <a data-ts-nav href="<%= urlWith({ vista: 'cumplimiento', mes: compliance.prev }) %>" aria-label="Mes anterior">‹</a>
@@ -18,7 +18,7 @@
   <p class="ts-empty">No hay pedidos por medir en este mes.</p>
 <% } else { %>
   <div class="cu-cols">
-    <% [['Por ciudad', compliance.cities], ['Por vendedor', compliance.sellers]].forEach(([title, groups]) => { %>
+    <% [['Por provincia', compliance.provinces], ['Por vendedor', compliance.sellers]].forEach(([title, groups]) => { %>
       <section class="cu-card ts-scroll" tabindex="0" aria-label="<%= title %>">
         <h2><%= title %></h2>
         <ul>

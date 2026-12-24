@@ -7,7 +7,7 @@ import { getColorHexMap } from '../colorPalette.js';
 import { statusInfo } from '../einvoice/catalogs.js';
 import { invoiceLock, orderBilling } from '../einvoice/invoiceStore.js';
 import { todayInEcuador } from '../orderDetails.js';
-import { LAST_MOVE_SQL, TRIAGE_LEVELS, cityKey, compareByTriage, countByTriage, groupByCity, levelsFor, stalledDaysOf, triageOf } from '../orderTriage.js';
+import { LAST_MOVE_SQL, TRIAGE_LEVELS, cityKey, compareByTriage, countByTriage, groupByProvince, levelsFor, provinceOf, stalledDaysOf, triageOf } from '../orderTriage.js';
 import { loadTriageLimits } from '../triageStore.js';
 import { adjustWarehouseStock, getWarehouseStock, findConversionFactor, reverseLineEffect } from './movements.js';
 
@@ -106,12 +106,14 @@ router.get('/', requirePermission('logistica', 'consultar'), asyncHandler(async 
 
   const allOrders = await getOrdersWithProgress();
   let orders = allOrders;
-  const cities = groupByCity(allOrders).map((c) => ({ key: c.key, label: c.label })).sort((a, b) => a.label.localeCompare(b.label, 'es'));
-  const ciudad = cities.some((c) => c.key === req.query.ciudad) ? req.query.ciudad : '';
+  // Provincias con pedidos: la de la ciudad del pedido o, si no alcanza, la de la ficha del cliente.
+  const provinceKey = (o) => cityKey(provinceOf(o.city, o.client_province)) || 'sin_provincia';
+  const provinces = groupByProvince(allOrders).map((p) => ({ key: p.key, label: p.label })).sort((a, b) => a.label.localeCompare(b.label, 'es'));
+  const provincia = provinces.some((p) => p.key === req.query.provincia) ? req.query.provincia : '';
 
   if (estado) orders = orders.filter((o) => o.status === estado);
   if (cliente?.trim()) orders = orders.filter((o) => o.client.toLowerCase().includes(cliente.trim().toLowerCase()));
-  if (ciudad) orders = orders.filter((o) => (cityKey(o.city) || 'sin_ciudad') === ciudad);
+  if (provincia) orders = orders.filter((o) => provinceKey(o) === provincia);
   if (from) orders = orders.filter((o) => o.order_date && o.order_date >= from);
   if (to) orders = orders.filter((o) => o.order_date && o.order_date <= to);
   if (search) {
@@ -134,16 +136,15 @@ router.get('/', requirePermission('logistica', 'consultar'), asyncHandler(async 
     conSaldo: allOrders.filter((o) => o.status !== 'completo').length
   };
 
-  const filters = { estado: estado || '', cliente: cliente || '', from: from || '', to: to || '', q: q || '', urgencia, ciudad };
+  const filters = { estado: estado || '', cliente: cliente || '', from: from || '', to: to || '', q: q || '', urgencia, provincia };
   const triageUrl = (key) => {
     const params = new URLSearchParams(Object.entries({ ...filters, urgencia: key }).filter(([, value]) => value));
     return params.size ? `/logistica?${params}` : '/logistica';
   };
-  // Los textos de los plazos son los de la provincia de la ciudad elegida o los generales.
+  // Los textos de los plazos son los de la provincia elegida o los generales.
   const limits = await loadTriageLimits();
-  const cityOrder = ciudad ? allOrders.find((o) => (cityKey(o.city) || 'sin_ciudad') === ciudad) : null;
-  const levels = levelsFor(cityOrder ? limits.of(cityOrder.city, cityOrder.client_province) : limits.general);
-  res.render('logistics/list', { TRIAGE_LEVELS: levels, ownLimits: !ciudad && limits.provinceDays.size > 0, orders, kpis, filters, STATUS_LABELS, triageCounts, cities, triageUrl });
+  const levels = levelsFor(provincia ? limits.ofProvince(provinces.find((p) => p.key === provincia).label) : limits.general);
+  res.render('logistics/list', { TRIAGE_LEVELS: levels, ownLimits: !provincia && limits.provinceDays.size > 0, orders, kpis, filters, STATUS_LABELS, triageCounts, provinces, triageUrl });
 }));
 
 router.get('/:id', requirePermission('logistica', 'consultar'), asyncHandler(async (req, res) => {

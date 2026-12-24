@@ -63,10 +63,10 @@
       </select>
     </div>
     <div class="field" style="margin-bottom: 0;">
-      <label for="ciudad">Ciudad</label>
-      <select id="ciudad" name="ciudad">
+      <label for="provincia">Provincia</label>
+      <select id="provincia" name="provincia">
         <option value="">Todas</option>
-        <% cities.forEach((c) => { %><option value="<%= c.key %>" <%= filters.ciudad === c.key ? 'selected' : '' %>><%= c.label %></option><% }) %>
+        <% provinces.forEach((p) => { %><option value="<%= p.key %>" <%= filters.provincia === p.key ? 'selected' : '' %>><%= p.label %></option><% }) %>
       </select>
     </div>
     <div class="field" style="margin-bottom: 0;">

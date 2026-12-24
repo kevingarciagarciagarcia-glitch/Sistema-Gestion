@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { complianceByCity, complianceBySeller, complianceOf, dueInMonth, monthLabel, parseMonth, shiftMonth, summarizeCompliance } from '../src/orderCompliance.js';
+import { complianceByProvince, complianceBySeller, complianceOf, dueInMonth, monthLabel, parseMonth, shiftMonth, summarizeCompliance } from '../src/orderCompliance.js';
 
 const TODAY = '2026-12-24';
 
@@ -22,15 +22,16 @@ test('summarizeCompliance calcula el porcentaje y no redondea a 100', () => {
   assert.equal(summarizeCompliance([]).pct, null);
 });
 
-test('por ciudad y por vendedor, primero el cumplimiento más bajo', () => {
+test('por provincia y por vendedor, primero el cumplimiento más bajo', () => {
   const orders = [
     { city: 'Quito', seller_id: 1, seller_name: 'Ana', compliance: 'a_tiempo' },
-    { city: 'QUITO ', seller_id: null, compliance: 'a_tiempo' },
+    { city: 'Cayambe', seller_id: null, compliance: 'a_tiempo' },
     { city: 'Loja', seller_id: 1, seller_name: 'Ana', compliance: 'tarde' },
-    { city: 'Cuenca', seller_id: 1, seller_name: 'Ana', compliance: null }
+    { city: 'Cuenca', seller_id: 1, seller_name: 'Ana', compliance: null },
+    { city: 'Recinto X', seller_id: 1, seller_name: 'Ana', compliance: 'a_tiempo' }
   ];
-  assert.deepEqual(complianceByCity(orders).map((g) => [g.label, g.pct]), [['Loja', 0], ['Quito', 100]]);
-  assert.deepEqual(complianceBySeller(orders).map((g) => [g.label, g.pct]), [['Ana', 50], ['Sin vendedor', 100]]);
+  assert.deepEqual(complianceByProvince(orders).map((g) => [g.label, g.pct]), [['Loja', 0], ['Pichincha', 100], ['Sin provincia', 100]]);
+  assert.deepEqual(complianceBySeller(orders).map((g) => [g.label, g.pct]), [['Ana', 67], ['Sin vendedor', 100]]);
 });
 
 test('meses', () => {

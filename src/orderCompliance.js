@@ -1,7 +1,7 @@
 // Cumplimiento de entregas (Triage › Cumplimiento): la fecha de entrega vigente de cada pedido contra el día en que
 // Logística terminó de despacharlo. Si se cambia la fecha del pedido, se mide con la nueva.
 import { MONTH_NAMES } from './accounting/journalRules.js';
-import { cityKey, dayNumber } from './orderTriage.js';
+import { cityKey, dayNumber, provinceOf } from './orderTriage.js';
 
 // order: { delivery_date, status, deliveredOn }; deliveredOn: día en que se completó. Devuelve 'a_tiempo', 'tarde'
 // (completo después de su fecha), 'vencido' (pasó su fecha y sigue pendiente) o null si no se mide: sin fecha de
@@ -37,7 +37,8 @@ function groupCompliance(orders, keyOf, labelOf) {
     .sort((a, b) => a.onTime / a.total - b.onTime / b.total || b.total - a.total || a.label.localeCompare(b.label, 'es'));
 }
 
-export const complianceByCity = (orders) => groupCompliance(orders, (o) => cityKey(o.city), (o) => (o.city || '').trim() || 'Sin ciudad');
+// La provincia sale de la ciudad del pedido o, si no alcanza, de la ficha del cliente (provinceOf).
+export const complianceByProvince = (orders) => groupCompliance(orders, (o) => cityKey(provinceOf(o.city, o.client_province)), (o) => provinceOf(o.city, o.client_province) || 'Sin provincia');
 export const complianceBySeller = (orders) => groupCompliance(orders, (o) => o.seller_id ?? null, (o) => o.seller_name || 'Sin vendedor');
 
 // Pedidos cuya fecha de entrega cae en el mes («AAAA-MM»).
