@@ -13,7 +13,8 @@ window.MobileCards = [
   // ---- Producción
   { si: ['Proceso', 'N° Orden', 'N° Pedido'], titulo: ['N° Orden', 'N° Pedido'], derecha: ['Entrega máx.'], abajo: ['Ítem / Cliente'], estado: 'Estado' },
   { si: ['N° OP', 'Por planificar'], titulo: ['N° OP'], derecha: ['Entrega máx.'], abajo: ['Cliente'] },
-  { si: ['Ítem', 'Kg pedido', 'Procesos'], titulo: ['Ítem', 'Producto'], derecha: ['Estado'], abajo: ['Medidas'], abajoDerecha: ['Kg pedido'] },
+  { si: ['Ítem', 'Kg pedido', 'Procesos'], titulo: ['Ítem', 'Producto'], derecha: ['Avance'], abajo: ['Medidas'], abajoDerecha: ['Kg pedido'] },
+  { si: ['Proceso', 'Prefijo', 'Próximo código'], titulo: ['Proceso'], derecha: ['Próximo código'] },
   { si: ['Código', 'Referencia', 'Rodillo'], titulo: ['Código', 'Referencia'], abajo: ['Cliente'] },
   { si: ['Código', 'Operador', 'Neto'], titulo: ['Código'], derecha: ['Neto'], abajo: ['Fecha'], abajoDerecha: ['Máquina'] },
   { si: ['Pieza', 'Neto'], titulo: ['Pieza'], derecha: ['Neto'], abajo: ['Hora'] },

@@ -382,7 +382,7 @@ router.post('/pedidos/:orderId/items/:itemId/reversar', requirePermission('rever
     const plan = await tx.prepare('SELECT id FROM production_item_plans WHERE sales_order_item_id = ?').get(itemId);
     if (!plan) {
       await tx.rollback();
-      return errorRedirect(res, back, `Pedido #${orderId}, ítem ${item.item_number}: no tiene planificación.`);
+      return errorRedirect(res, back, `Pedido OP${orderId}, ítem ${item.item_number}: no tiene planificación.`);
     }
     processes = await tx.prepare(`
       SELECT id, process, status FROM production_orders WHERE sales_order_item_id = ? ORDER BY sequence FOR UPDATE
@@ -397,16 +397,16 @@ router.post('/pedidos/:orderId/items/:itemId/reversar', requirePermission('rever
     `).get(processes.map((p) => p.id)) : null;
     if (recorded) {
       await tx.rollback();
-      return errorRedirect(res, back, `Pedido #${orderId}, ítem ${item.item_number}: No se puede reversar, ya tiene rollos o bultos registrados en Registro de producción.`);
+      return errorRedirect(res, back, `Pedido OP${orderId}, ítem ${item.item_number}: No se puede reversar, ya tiene rollos o bultos registrados en Registro de producción.`);
     }
     if (producedInShift) {
       await tx.rollback();
-      return errorRedirect(res, back, `Pedido #${orderId}, ítem ${item.item_number}: No se puede reversar, ya tiene producción registrada en un turno.`);
+      return errorRedirect(res, back, `Pedido OP${orderId}, ítem ${item.item_number}: No se puede reversar, ya tiene producción registrada en un turno.`);
     }
     if (started.length > 0) {
       await tx.rollback();
       const detail = started.map((p) => `${PROCESS_LABELS[p.process]} (${STATUS_LABELS[p.status]})`).join(', ');
-      return errorRedirect(res, back, `Pedido #${orderId}, ítem ${item.item_number}: No se puede reversar, mantiene producciones en proceso (${detail}).`);
+      return errorRedirect(res, back, `Pedido OP${orderId}, ítem ${item.item_number}: No se puede reversar, mantiene producciones en proceso (${detail}).`);
     }
 
     // Las OP «Planificado» se sacan primero de las colas de sus máquinas.
@@ -421,7 +421,7 @@ router.post('/pedidos/:orderId/items/:itemId/reversar', requirePermission('rever
 
   const labels = processes.map((p) => PROCESS_LABELS[p.process]).join(', ') || 'sin órdenes';
   await logActivity(req, `Reversó la planificación del ítem ${item.item_number} del pedido #${orderId} ("${item.client}"): ${labels}`);
-  res.redirect(`${back}&ok=${encodeURIComponent(`Pedido #${orderId}, ítem ${item.item_number}: se reversó la planificación. Ya se puede volver a planificar.`)}`);
+  res.redirect(`${back}&ok=${encodeURIComponent(`Pedido OP${orderId}, ítem ${item.item_number}: se reversó la planificación. Ya se puede volver a planificar.`)}`);
 }));
 
 // Retroceso total de un ítem (permiso especial «Eliminar historial de producción»): borra su
@@ -452,7 +452,7 @@ router.post('/pedidos/:orderId/items/:itemId/retroceso', requirePermission('elim
   await logActivity(req, `Eliminó el historial de producción del ítem ${item.item_number} del pedido #${orderId} ("${item.client}"): ${labels}; ${records} rollos/bultos y ${allocations} asignaciones de turno borrados`);
   // El detalle ya no existe si el pedido se quedó sin planificación: se vuelve a la lista.
   const target = back.includes('/detalle') ? `/produccion/pedidos?abrir=${orderId}` : back;
-  res.redirect(`${target}&ok=${encodeURIComponent(`Pedido #${orderId}, ítem ${item.item_number}: se eliminó su historial de producción (${records} rollos/bultos). Ya se puede volver a planificar.`)}`);
+  res.redirect(`${target}&ok=${encodeURIComponent(`Pedido OP${orderId}, ítem ${item.item_number}: se eliminó su historial de producción (${records} rollos/bultos). Ya se puede volver a planificar.`)}`);
 }));
 
 // Detalle de solo lectura de lo ya planificado en un pedido (permiso especial).

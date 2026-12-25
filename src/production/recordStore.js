@@ -67,7 +67,7 @@ export async function orderInfos(executor, ids) {
       sealSourceProcess: r.process === 'sellado' && !r.is_manual ? (r.seal_print_po ? 'impresion' : r.seal_ext_po ? 'extrusion' : null) : null,
       client: r.client || '', product: r.product || '', measure, color: r.color || '',
       rollWidth: r.roll_width, thickness: r.thickness,
-      order: r.is_manual ? 'Sellado manual' : r.sales_order_id ? `Pedido #${r.sales_order_id} · Ítem ${r.item_number}` : ''
+      order: r.is_manual ? 'Sellado manual' : r.sales_order_id ? `OP${r.sales_order_id}-${r.item_number}` : ''
     }];
   }));
 }

@@ -21,7 +21,7 @@ export async function rollbackItem(tx, orderId, itemId) {
     FOR UPDATE OF soi
   `).get(itemId, orderId);
   if (!item) fail('El ítem no pertenece a esta orden de pedido.');
-  const label = `Pedido #${orderId}, ítem ${item.item_number}`;
+  const label = `Pedido OP${orderId}, ítem ${item.item_number}`;
 
   const plan = await tx.prepare('SELECT id FROM production_item_plans WHERE sales_order_item_id = ?').get(itemId);
   if (!plan) fail(`${label}: no tiene planificación ni producción que eliminar.`);

@@ -1,7 +1,6 @@
 // Avance de producción de los ítems de una orden de pedido (sin acceso a la base).
 import { orderNumberFrom } from '../orderDetails.js';
 
-
 // Cuánto aporta cada estado de una orden de producción al avance del ítem.
 export const STATUS_WEIGHT = { pendiente: 0, planificado: 0, en_proceso: 0.5, terminada: 1 };
 

@@ -243,6 +243,7 @@ html[data-app] table.m-cards > tbody > tr.triage-row > td.m-sum { box-shadow: in
 .m-face-side { grid-column: 2; grid-row: 1; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .m-face-side small { color: var(--muted); font-weight: 400; }
 .m-face-state { display: inline-block; width: 10px; height: 10px; margin-right: 0.4rem; border-radius: 50%; }
+html[data-app] .rg-machines { position: static; }
 .status-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; margin: 0 0 0.6rem; color: var(--muted); font-size: 0.8rem; }
 .status-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 0.35rem; border-radius: 50%; }
 .m-face-sub { grid-column: 1; grid-row: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.82rem; }
