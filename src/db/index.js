@@ -8,6 +8,7 @@ import { NOTIFICATIONS_CLEANUP_SQL, NOTIFICATIONS_SQL } from './notificationsSch
 import { TICKETS_SQL } from './ticketsSchema.js';
 import { DASHBOARD_SQL } from './dashboardSchema.js';
 import { TRIAGE_SQL } from './triageSchema.js';
+import { SYNC_CLEANUP_SQL, SYNC_SQL } from './syncSchema.js';
 import { NOTIFICATION_TYPES } from '../notificationTypes.js';
 
 const { Pool } = pg;
@@ -1619,6 +1620,10 @@ async function initSchema() {
       received_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+
+  // Al final: necesita que existan todas las tablas que vigila.
+  await exec(SYNC_SQL);
+  await exec(SYNC_CLEANUP_SQL);
 
   const { n: userCount } = await prepare('SELECT COUNT(*) AS n FROM users').get();
   if (Number(userCount) === 0) {

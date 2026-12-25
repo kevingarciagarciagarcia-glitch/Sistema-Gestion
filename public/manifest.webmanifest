@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "Sistema de Gestión",
+  "short_name": "Gestión",
+  "description": "Ventas, producción, inventario y logística de la empresa, en línea.",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f6f8",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "/icons/app-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/app-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/app-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Órdenes de pedido", "url": "/pedidos" },
+    { "name": "Stock", "url": "/inventario/stock" },
+    { "name": "Triage", "url": "/triage" }
+  ]
+}

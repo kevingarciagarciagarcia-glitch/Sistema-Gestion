@@ -1,0 +1,25 @@
+<%# App del celular: instalable (manifest) y con su propia capa de estilos hasta 860 px. El escritorio no cambia. %>
+<link rel="stylesheet" href="/css/mobile.css" media="screen and (max-width: 860px)">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/app-192.png">
+<link rel="apple-touch-icon" href="/icons/app-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gestión">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff" id="metaThemeColor">
+<script>
+  (function () {
+    var root = document.documentElement;
+    root.setAttribute('data-app', '');
+    // La barra del sistema toma el color de la barra superior de la app.
+    function paint() {
+      document.getElementById('metaThemeColor').content = root.getAttribute('data-theme') === 'dark' ? '#161d27' : '#ffffff';
+    }
+    paint();
+    document.addEventListener('themechange', paint);
+    // Se guarda por si el navegador ofrece la instalación antes de que cargue mobile-app.js.
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.appInstallPrompt = e; });
+    if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  })();
+</script>
