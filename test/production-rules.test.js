@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   defaultKgToProduce,
   kgForRecipeMaterial,
+  orderListDetails,
   parseRecipe,
   productionDescription,
   productionFuelleMeasures,
@@ -66,4 +67,21 @@ test('roll measure is shown as width + FL + FF + FS x thickness', () => {
   );
   assert.equal(rollMeasureLabel({ width: 60, lateral: 0, fondo: 0, superior: 0, thickness: 0.05 }), '60 × 0.05');
   assert.equal(rollMeasureLabel({ width: 60 }), '60 × —');
+});
+
+test('order list details show what each process needs, always with the bag measure', () => {
+  const text = (order, recipe) => Object.fromEntries(orderListDetails(order, recipe).map((d) => [d.label, d.value]));
+  const item = { width: 14, length: 20, thickness: 1.5, has_fuelle: 1, fuelle_type: 'lateral', fuelle_measure_1: 3 };
+
+  assert.deepEqual(text({ ...item, process: 'extrusion', roll_width: 40, additives: ['UV', 'OXO'] }, [{ label: 'Baja', percentage: 70 }, { label: 'Lineal', percentage: 30 }]), {
+    'Medida de la funda': '14 × 20 × 1.5 · FL 3', 'Tipo de resina': 'Baja 70 % · Lineal 30 %', 'Ancho del rollo': '40', Aditivos: 'UV, OXO'
+  });
+  const print = text({ ...item, process: 'impresion', art_code: 'ART-1', art_reference: 'Logo' });
+  assert.equal(print['Referencia de impresión'], 'Logo');
+  assert.equal(print['Medida de la funda'], '14 × 20 × 1.5 · FL 3');
+  const seal = text({ ...item, process: 'sellado', quantity: 20, seal_type: 'Lateral', qty_per_bundle: 500, qty_per_package: null });
+  assert.deepEqual([seal['Cantidad (millares)'], seal['Tipo de sello'], seal['Fundas por bulto'], seal['Fundas por paquete']], ['20', 'Lateral', '500', 'Sin definir']);
+  const manual = text({ process: 'sellado', is_manual: 1, manual_roll_width: 40, manual_thickness: 2, manual_quantity: 5 });
+  assert.equal(manual['Medida de la funda'], 'Ancho 40 · Espesor 2');
+  assert.equal(manual['Cantidad (millares)'], '5');
 });

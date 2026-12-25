@@ -1,0 +1,86 @@
+<%# Barra superior, barra inferior y paneles de la app del celular. Ocultos en escritorio (style.css). %>
+<%
+  const nav = mobileNav();
+  const onHome = nav.path.split('?')[0] === '/';
+  const canChat = hasPermission('mensajes', 'consultar');
+  const isAt = (key) => Boolean(nav.current && nav.current.key === key);
+  const userName = currentUser.full_name || currentUser.username;
+%>
+<div class="m-app">
+  <header class="m-bar">
+    <% if (onHome) { %>
+      <span class="m-bar-logo" aria-hidden="true">🏢</span>
+      <span class="m-bar-title">Sistema de Gestión</span>
+    <% } else { %>
+      <a class="m-icon-btn" id="mBack" href="<%= nav.current ? nav.current.homeUrl : '/' %>" aria-label="Volver">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </a>
+      <span class="m-bar-title"><%= nav.current ? nav.current.label : 'Sistema de Gestión' %></span>
+    <% } %>
+    <span class="m-sync" id="mSync" role="status">En línea</span>
+    <button type="button" class="m-avatar" data-m-open="mAccount" aria-label="Mi cuenta"><%= userName.trim().charAt(0).toUpperCase() %></button>
+  </header>
+
+  <nav class="m-tabs" aria-label="Navegación principal">
+    <a href="/" class="m-tab<%= onHome ? ' active' : '' %>"<% if (onHome) { %> aria-current="page"<% } %>>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Inicio</span>
+    </a>
+    <button type="button" class="m-tab<%= !onHome && nav.current && !isAt('avisos') && !isAt('mensajeria') ? ' active' : '' %>" data-m-open="mModules">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span>Módulos</span>
+    </button>
+    <% if (nav.actions.length) { %>
+      <button type="button" class="m-tab m-tab-add" data-m-open="mCreate">
+        <span class="m-add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span>Crear</span>
+      </button>
+    <% } %>
+    <a href="/notificaciones" class="m-tab<%= isAt('avisos') ? ' active' : '' %>"<% if (isAt('avisos')) { %> aria-current="page"<% } %>>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20.5h4"/></svg><span>Avisos</span>
+      <span class="m-count" id="mNotifCount" hidden></span>
+    </a>
+    <% if (canChat) { %>
+      <a href="/mensajes" class="m-tab<%= isAt('mensajeria') ? ' active' : '' %>"<% if (isAt('mensajeria')) { %> aria-current="page"<% } %>>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-4 4v-4H4z"/></svg><span>Mensajes</span>
+        <span class="m-count msg-badge-total" hidden></span>
+      </a>
+    <% } %>
+  </nav>
+
+  <dialog class="m-sheet" id="mModules" aria-label="Módulos">
+    <div class="m-sheet-head"><strong>Módulos</strong><button type="button" class="m-icon-btn" data-m-close aria-label="Cerrar">✕</button></div>
+    <input type="search" id="mSearch" placeholder="Buscar una ventana: kardex, facturas…" aria-label="Buscar una ventana" autocomplete="off">
+    <div class="m-grid" id="mModuleGrid">
+      <% nav.modules.forEach((mod) => { %>
+        <a class="m-tile<%= isAt(mod.key) ? ' active' : '' %>" href="<%= mod.homeUrl %>"><span class="m-tile-icon" aria-hidden="true"><%= mod.icon %></span><%= mod.label %></a>
+      <% }) %>
+    </div>
+    <ul class="m-results" id="mResults" hidden>
+      <% nav.windows.forEach((win) => { %>
+        <li><a href="<%= win.url %>"><span aria-hidden="true"><%= win.icon %></span><span><%= win.label %><small><%= win.module %></small></span></a></li>
+      <% }) %>
+      <li class="m-none" hidden>No hay ventanas con ese nombre.</li>
+    </ul>
+  </dialog>
+
+  <dialog class="m-sheet" id="mCreate" aria-label="Crear">
+    <div class="m-sheet-head"><strong>Crear</strong><button type="button" class="m-icon-btn" data-m-close aria-label="Cerrar">✕</button></div>
+    <div class="m-grid">
+      <% nav.actions.forEach((a) => { %>
+        <a class="m-tile" href="<%= a.url === '/tickets/nuevo' ? `/tickets/nuevo?desde=${encodeURIComponent(nav.path)}` : a.url %>"><span class="m-tile-icon" aria-hidden="true"><%= a.icon %></span><%= a.label %></a>
+      <% }) %>
+    </div>
+  </dialog>
+
+  <dialog class="m-sheet" id="mAccount" aria-label="Mi cuenta">
+    <div class="m-sheet-head"><strong><%= userName %></strong><button type="button" class="m-icon-btn" data-m-close aria-label="Cerrar">✕</button></div>
+    <div class="m-list">
+      <button type="button" data-theme-toggle><span class="theme-toggle-icon" aria-hidden="true">☀️</span>Tema: <span class="theme-toggle-text">Claro</span></button>
+      <button type="button" id="mInstall" hidden><span aria-hidden="true">📲</span>Instalar la app en este celular</button>
+      <p class="m-hint" id="mInstallIos" hidden>Para instalar la app: toca <strong>Compartir</strong> y luego <strong>Agregar a inicio</strong>.</p>
+      <form method="post" action="/logout"><button type="submit"><span aria-hidden="true">🚪</span>Salir</button></form>
+    </div>
+  </dialog>
+</div>
+<div class="sync-pill" id="syncPill" role="status" hidden><span id="syncPillText"></span><button type="button" id="syncPillBtn">Actualizar</button></div>
+<script src="/js/mobile-cards.js"></script>
+<script src="/js/mobile-app.js"></script>
+<script src="/js/live-sync.js"></script>

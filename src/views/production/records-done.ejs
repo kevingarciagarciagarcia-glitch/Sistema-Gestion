@@ -16,7 +16,7 @@
   <div class="field"><label for="f-area">Área</label><select id="f-area" name="area"><option value="">Todas</option><% areas.forEach((a) => { %><option value="<%= a.key %>" <%= filters.area === a.key ? 'selected' : '' %>><%= a.label %></option><% }) %></select></div>
   <div class="field"><label for="f-maquina">Máquina</label><select id="f-maquina" name="maquina"><option value="">Todas</option><% machines.forEach((m) => { %><option value="<%= m.id %>" <%= filters.machine === m.id ? 'selected' : '' %>><%= m.code %><%= m.name ? ` · ${m.name}` : '' %></option><% }) %></select></div>
   <div class="field"><label for="f-operador">Operador</label><select id="f-operador" name="operador"><option value="">Todos</option><% employees.forEach((p) => { %><option value="<%= p.id %>" <%= filters.operator === p.id ? 'selected' : '' %>><%= p.name %></option><% }) %></select></div>
-  <div class="field"><label for="f-orden">OP o pedido</label><input id="f-orden" name="orden" value="<%= filters.order %>" placeholder="OE-00056 o n.º de pedido"></div>
+  <div class="field"><label for="f-orden">OP o pedido</label><input id="f-orden" name="orden" value="<%= filters.order %>" placeholder="OE-00056 u OP7"></div>
   <div class="field"><label for="f-cliente">Cliente</label><input id="f-cliente" name="cliente" value="<%= filters.client %>"></div>
   <div class="field"><label for="f-pieza">Pieza</label><input id="f-pieza" name="pieza" value="<%= filters.piece %>" placeholder="R-00056-009"></div>
   <label class="rd-check"><input type="checkbox" name="anuladas" value="1" <%= filters.voided ? 'checked' : '' %>> Incluir anuladas</label>

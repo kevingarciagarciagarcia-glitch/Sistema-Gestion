@@ -10,7 +10,7 @@
 %>
 
 <div class="toolbar">
-  <h1 style="margin: 0;">Planificar pedido #<%= order.id %></h1>
+  <h1 style="margin: 0;">Planificar pedido OP<%= order.id %></h1>
   <a class="btn secondary" href="/produccion/pedidos">Volver a pedidos</a>
 </div>
 <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
@@ -102,7 +102,7 @@
           <h3>Datos del pedido <span class="muted">(solo lectura)</span></h3>
           <%- include('order-summary', { groups: [
             { title: 'Pedido', icon: '🧾', items: [
-              { label: 'N° de pedido', value: `OP-${order.id} · Ítem ${item.item_number}` },
+              { label: 'N° de pedido', value: `OP${order.id}-${item.item_number}` },
               { label: 'Cliente', value: order.client },
               { label: 'Fecha de pedido', value: order.order_date },
               { label: 'Entrega máxima', value: order.delivery_date }
@@ -174,7 +174,7 @@
           <h3>Datos del pedido y de la OE <span class="muted">(solo lectura)</span></h3>
           <%- include('order-summary', { groups: [
             { title: 'Pedido', icon: '🧾', items: [
-              { label: 'N° de pedido', value: `OP-${order.id} · Ítem ${item.item_number}` },
+              { label: 'N° de pedido', value: `OP${order.id}-${item.item_number}` },
               { label: 'Cliente', value: order.client },
               { label: 'Fecha de pedido', value: order.order_date },
               { label: 'Entrega máxima', value: order.delivery_date }
@@ -226,7 +226,7 @@
           <h3>Datos del pedido y de la OE <span class="muted">(solo lectura)</span></h3>
           <%- include('order-summary', { groups: [
             { title: 'Pedido', icon: '🧾', items: [
-              { label: 'N° de pedido', value: `OP-${order.id} · Ítem ${item.item_number}` },
+              { label: 'N° de pedido', value: `OP${order.id}-${item.item_number}` },
               { label: 'Cliente', value: order.client },
               { label: 'Fecha de pedido', value: order.order_date },
               { label: 'Entrega máxima', value: order.delivery_date }

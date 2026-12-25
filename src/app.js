@@ -59,6 +59,8 @@ import { cachedScreenBrand } from './brandTheme.js';
 import { THEMES, normalizeTheme } from './screenTheme.js';
 import { startTicketReminders } from './ticketReminders.js';
 import { startStalledOrdersCheck } from './orderStalled.js';
+import { currentModule, quickActions, visibleModules, visibleWindows } from './mobileNav.js';
+import { syncToken } from './liveSync.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -109,6 +111,27 @@ app.use((req, res, next) => {
   const page = req.method === 'GET' && Object.keys(CATALOG_PAGES).find((p) => req.path === p);
   res.locals.catalogsChanged = page ? CATALOG_PAGES[page] : [];
   next();
+});
+
+// Navegación de la app en el celular (partials/mobile-nav): se calcula solo si la página la pinta.
+app.use((req, res, next) => {
+  const currentPath = req.path;
+  res.locals.mobileNav = () => {
+    const modules = visibleModules(res.locals.hasPermission);
+    return { modules, windows: visibleWindows(modules), actions: quickActions(res.locals.hasPermission), current: currentModule(currentPath), path: req.originalUrl };
+  };
+  next();
+});
+
+// Marca de los datos que muestra una pantalla: si cambia, alguien guardó algo nuevo (live-sync.js).
+app.get('/api/sincronizacion', async (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  if (!req.user) return res.status(401).json({ error: 'sesion' });
+  try {
+    res.json({ token: await syncToken(db, req.query.ruta) });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // Listas actuales para refrescar los desplegables sin recargar la página: ?c=categorias,unidades

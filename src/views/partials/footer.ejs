@@ -3,6 +3,7 @@
   </div>
   <%- include('image-lightbox') %>
   <%- include('app-dialog') %>
+  <% if (locals.currentUser) { %><%- include('mobile-nav') %><% } %>
   <script src="/js/sidebar.js"></script>
   <% if (locals.currentUser) { %><script src="/js/catalog-sync.js" data-changed="<%= (locals.catalogsChanged || []).join(',') %>"></script><% } %>
 </body>

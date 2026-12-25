@@ -24,7 +24,7 @@
   }
   const groups = [
     { title: 'Pedido', icon: '🧾', items: [
-      { label: 'N° de pedido', value: `OP-${order.sales_order_id} · Ítem ${order.item_number}` },
+      { label: 'N° de pedido', value: `OP${order.sales_order_id}-${order.item_number}` },
       { label: 'Cliente', value: order.client },
       { label: 'Fecha de pedido', value: order.order_date },
       { label: 'Entrega máxima', value: order.delivery_date }

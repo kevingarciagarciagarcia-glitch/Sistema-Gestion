@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <%- include('partials/theme-head') %>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Sistema de Gestión</title>
   <link rel="stylesheet" href="/css/style.css">
+  <%- include('partials/mobile-head') %>
 </head>
 <body>
   <header class="topbar">
@@ -13,7 +14,13 @@
     <div></div>
     <%- include('partials/userbox') %>
   </header>
-  <main>
+  <main class="home">
+    <p class="home-hello">Hola, <strong><%= (currentUser.full_name || currentUser.username).split(' ')[0] %></strong></p>
+    <% if (actions.length) { %>
+      <section class="home-quick" aria-label="Crear">
+        <% actions.forEach((a) => { %><a href="<%= a.url %>"><span aria-hidden="true"><%= a.icon %></span><%= a.label %></a><% }) %>
+      </section>
+    <% } %>
     <h1 class="module-heading">Módulos</h1>
     <% if (visibleModules.length === 0) { %>
       <p class="empty">Tu perfil no tiene acceso a ningún módulo todavía. Contacta a un administrador.</p>
@@ -29,5 +36,6 @@
       </div>
     <% } %>
   </main>
+  <%- include('partials/mobile-nav') %>
 </body>
 </html>

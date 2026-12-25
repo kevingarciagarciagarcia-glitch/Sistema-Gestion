@@ -135,7 +135,7 @@
       currentForm = form;
       lastFocus = document.activeElement;
       modal.querySelector('[data-rpc-item-number]').textContent = form.dataset.itemNumber || '';
-      modal.querySelector('[data-rpc-order]').textContent = `#${form.dataset.orderId || ''}`;
+      modal.querySelector('[data-rpc-order]').textContent = `OP${form.dataset.orderId || ''}`;
       modal.querySelector('[data-rpc-product-name]').textContent = form.dataset.itemLabel || '';
       product.hidden = !form.dataset.itemLabel;
 

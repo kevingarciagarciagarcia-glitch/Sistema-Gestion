@@ -5,9 +5,10 @@
 <head>
   <meta charset="UTF-8">
   <%- include('../partials/theme-head') %>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Triage de pedidos</title>
   <link rel="stylesheet" href="/css/style.css">
+  <%- include('../partials/mobile-head') %>
   <link rel="stylesheet" href="/css/triage-screen.css">
 </head>
 <body class="ts-body">
@@ -64,7 +65,7 @@
       <ul class="ts-rows ts-scroll" tabindex="0" aria-label="Pedidos entregados">
         <% delivered.forEach((o) => { %>
           <li class="ts-row ts-delivered">
-            <span class="ts-id">#<%= o.id %></span>
+            <span class="ts-id">OP<%= o.id %></span>
             <span class="ts-client"><%= o.client %><small><%= o.city || 'Sin ciudad' %></small></span>
             <span class="ts-seller"><small>Vendedor</small><%= o.seller_name || 'Sin vendedor' %></span>
             <span class="ts-progress"><span class="ts-track"><span class="ts-fill" style="width: 100%;"></span></span><span class="ts-pct">100 %</span></span>
@@ -93,7 +94,7 @@
       <ul class="ts-rows">
         <% orders.forEach((o) => { const pct = Math.floor(o.progressPct); %>
           <li class="ts-row triage-<%= o.triage.key %>">
-            <span class="ts-id">#<%= o.id %></span>
+            <span class="ts-id">OP<%= o.id %></span>
             <span class="ts-client"><%= o.client %><small><%= o.city || 'Sin ciudad' %><% if (o.stalledDays) { %> <span class="stalled-tag"><%= o.stalledDays %> días sin moverse</span><% } %></small></span>
             <span class="ts-seller"><small>Vendedor</small><%= o.seller_name || 'Sin vendedor' %></span>
             <span class="ts-progress">
@@ -115,5 +116,6 @@
     <% if (ownLimits && !compliance) { %>Algunas provincias tienen días propios.<% } %>
   </span><span id="tsPage"></span></footer>
   <script src="/js/triage-screen.js"></script>
+  <%- include('../partials/mobile-nav') %>
 </body>
 </html>

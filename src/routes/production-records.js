@@ -4,6 +4,7 @@ import db from '../db/index.js';
 import { hasPermission, requirePermission } from '../auth.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
+import { orderNumberFrom } from '../orderDetails.js';
 import { employeesWithAreas } from '../jobPositions.js';
 import { MACHINE_TYPES, machineCode } from '../production/machineSpecs.js';
 import { STATUS_LABELS } from '../production/dispatch.js';
@@ -385,7 +386,7 @@ async function donePieces(f) {
     ORDER BY r.created_at DESC, r.id DESC
     LIMIT 5000
   `).all(f.from, f.to, f.piece, f.shift, f.shift, f.area, f.area, f.machine, f.machine, f.operator, f.operator,
-    f.order, f.order, f.order, f.client, f.client, f.piece, f.piece, f.voided);
+    f.order, f.order, orderNumberFrom(f.order) || f.order, f.client, f.client, f.piece, f.piece, f.voided);
   return rows.map((r) => ({
     ...recordView({ ...r }), process: r.process, order_code: r.order_code, client: r.client || '', product: r.product || '',
     day: dateText(r.day), shift_code: r.shift_code || null, shift_name: r.shift_name || null, shift_id: r.shift_id || null,

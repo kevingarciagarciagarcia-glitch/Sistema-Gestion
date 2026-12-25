@@ -11,7 +11,7 @@
 %>
 
 <div class="toolbar">
-  <h1 style="margin: 0;">Detalle de planificación · Pedido #<%= order.id %></h1>
+  <h1 style="margin: 0;">Detalle de planificación · Pedido OP<%= order.id %></h1>
   <div style="display: flex; gap: 0.5rem;">
     <button type="button" class="btn secondary" onclick="window.print()">🖨 Imprimir</button>
     <a class="btn secondary" href="/produccion/pedidos">Volver</a>
@@ -63,7 +63,7 @@
             <% if (item.has_started) { %>
               <button type="button" class="btn danger no-print rp-btn rp-locked" data-reverse aria-label="Reversar planificación (no disponible)" data-reverse-blocked
                 title="Reversar planificación: no disponible, mantiene producciones en proceso"
-                data-item-label="Ítem <%= item.item_number %> · <%= item.product %> · Pedido #<%= order.id %>"
+                data-item-label="Ítem <%= item.item_number %> · <%= item.product %> · OP<%= order.id %>"
                 data-processes="<%= JSON.stringify(item.orders.map((po) => ({ label: processLabels[po.process], code: po.extrusion_code || po.impresion_code || po.sellado_code, status: po.status, status_label: statusLabels[po.status] }))) %>"><%- include('../partials/reverse-icon', { size: 28 }) %></button>
             <% } else { %>
               <form method="post" action="/produccion/pedidos/<%= order.id %>/items/<%= item.id %>/reversar" class="no-print" style="margin: 0;"

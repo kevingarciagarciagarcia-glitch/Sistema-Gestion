@@ -10,7 +10,7 @@ import { DISPATCH_STAGE_LABELS, PRODUCTION_STAGE_LABELS, STAGE_COLORS } from '..
 import { getColorHexMap } from '../colorPalette.js';
 import { orderItemTotalKg } from '../orderKg.js';
 import {
-  DELIVERY_METHODS, TRANSPORT_PAYMENTS, branchOptions, deliveryMethodLabel, lineTotal, parseOrderDetails,
+  DELIVERY_METHODS, TRANSPORT_PAYMENTS, branchOptions, deliveryMethodLabel, lineTotal, orderGrandTotal, parseOrderDetails,
   todayInEcuador, transportPaymentLabel
 } from '../orderDetails.js';
 import { MAX_IMAGE_BYTES, imageIdOrNull, parseImageUpload } from '../orderImages.js';
@@ -19,7 +19,7 @@ import { PRODUCT_TYPES, PRODUCT_TYPE_LABELS, createLabel, getLabels, labelExists
 import { getTransports } from '../transportsList.js';
 import { USE_TYPES_AGG_SQL, compositionChoices, getProductComposition, parseComposition, saveProductComposition, useTypesFromAgg } from '../productComposition.js';
 import { firstPhone } from '../personFields.js';
-import { statusInfo } from '../einvoice/catalogs.js';
+import { ivaCodeForRate, statusInfo } from '../einvoice/catalogs.js';
 import { InvoiceError, inTransaction, invoiceLock, orderBilling } from '../einvoice/invoiceStore.js';
 
 const router = Router();
@@ -427,7 +427,7 @@ router.get('/', requirePermission('ordenes', 'consultar'), asyncHandler(async (r
   const orderIds = orders.map((o) => o.id);
   const items = orderIds.length > 0
     ? await db.prepare(`
-      SELECT soi.*, lbl.name AS label_name, un.name AS unit_name
+      SELECT soi.*, lbl.name AS label_name, un.name AS unit_name, prod.iva_rate_code
       FROM sales_order_items soi
       LEFT JOIN product_labels lbl ON lbl.id = soi.label_id
       LEFT JOIN products prod ON prod.id = soi.product_id
@@ -444,7 +444,13 @@ router.get('/', requirePermission('ordenes', 'consultar'), asyncHandler(async (r
     if (!itemsByOrder[it.order_id]) itemsByOrder[it.order_id] = [];
     itemsByOrder[it.order_id].push(it);
   });
-  orders.forEach((o) => { o.items = itemsByOrder[o.id] || []; });
+  // Misma tarifa que propone la factura: la del producto o, si no tiene, la de la empresa.
+  const company = await db.prepare('SELECT iva_rate FROM company_settings WHERE id = 1').get();
+  const companyRate = ivaCodeForRate(company?.iva_rate ?? 15) || '4';
+  orders.forEach((o) => {
+    o.items = itemsByOrder[o.id] || [];
+    o.grand_total = orderGrandTotal(o.items, companyRate);
+  });
 
   res.render('orders/list', { orders, search });
 }));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { branchOptions, deliveryMethodLabel, lineTotal, parseOrderDetails, todayInEcuador, transportPaymentLabel } from '../src/orderDetails.js';
+import { branchOptions, deliveryMethodLabel, lineTotal, orderGrandTotal, parseOrderDetails, todayInEcuador, transportPaymentLabel } from '../src/orderDetails.js';
 
 test('order date is today in Ecuador (UTC-5), not the server date', () => {
   assert.equal(todayInEcuador(new Date('2026-12-08T03:00:00Z')), '2026-12-07');
@@ -45,4 +45,11 @@ test('line total applies the per-product discount', () => {
   assert.equal(lineTotal(3, 9.99, 7.5), 27.72);
   assert.equal(lineTotal(10, 4, 100), 0);
   assert.equal(lineTotal('', '', ''), 0);
+});
+
+test('order grand total includes IVA at the rate of each product, or the company rate', () => {
+  assert.equal(orderGrandTotal([{ line_total: 32 }, { line_total: 360 }], '4'), 450.8);
+  assert.equal(orderGrandTotal([{ line_total: 100, iva_rate_code: '0' }, { line_total: 100 }], '4'), 215);
+  assert.equal(orderGrandTotal([{ line_total: 0.33 }, { line_total: 0.33 }, { line_total: 0.33 }], '4'), 1.14);
+  assert.equal(orderGrandTotal([], '4'), 0);
 });

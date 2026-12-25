@@ -23,6 +23,15 @@ La aplicación requiere **inicio de sesión** (`/login`). Una vez dentro, la pan
   - **Config. Empresa**: datos tributarios y de contacto de la empresa, logo, firma de proforma, garantía, forma de pago y la **bodega de despacho** de la que salen los egresos de Logística.
 - Las pestañas de navegación y las tarjetas de módulos en el inicio se filtran automáticamente según los permisos del usuario conectado (lo que no se tiene acceso, ni se muestra). Un intento de entrar directamente por URL a algo sin permiso muestra una pantalla de "Acceso denegado".
 
+### App del celular
+
+El mismo sistema se instala como aplicación en Android y iPhone (PWA) y trabaja **en línea con la misma base de datos**: no hay copia de datos ni importaciones.
+
+- **Instalar**: abrir la dirección del sistema en el celular. En Android (Chrome), tocar el círculo con la inicial › **Instalar la app**; en iPhone (Safari), **Compartir › Agregar a inicio**. El sistema debe estar publicado con **HTTPS**.
+- **Interfaz** (hasta 860 px de ancho; el escritorio no cambia): barra inferior con Inicio, Módulos (con buscador de ventanas), Crear, Avisos y Mensajes, según los permisos del perfil; las ventanas de cada módulo como pestañas; las tablas de 4 columnas o más como líneas plegadas que muestran solo lo principal y, al tocarlas, abren el resto de datos y sus botones; y los filtros plegados. Qué se ve en cada línea se define por los encabezados de la tabla en `js/mobile-cards.js`; una tabla sin regla muestra su primera columna. Una columna con la clase `m-only` solo existe en el celular (por ejemplo, los datos técnicos al abrir una orden de producción, `orderListDetails`). Está en `partials/mobile-head`, `partials/mobile-nav`, `css/mobile.css` y `js/mobile-app.js`; las pantallas nuevas la heredan sin hacer nada.
+- **Sincronización** (`js/live-sync.js`): cada 10 segundos la pantalla abierta consulta si cambió algo de su módulo. En el celular se actualiza sola si nadie la está usando; con algo a medio llenar, o en escritorio, muestra «Hay datos nuevos · Actualizar». Los cambios los anotan triggers de la base (`src/db/syncSchema.js`, tabla `sync_changes`, se conserva 7 días). Una tabla nueva se agrega a `SYNC_TABLES`.
+- **Sin internet** no se guarda nada: se avisa y lo escrito queda en la pantalla. Solo el Modo operador registra sin conexión.
+
 ### Módulo: Dashboard (`/dashboard`)
 
 Tableros de **indicadores y gráficos por área**, calculados con los datos que ya registra el sistema (diseño en `.claude/DASHBOARD.md`).

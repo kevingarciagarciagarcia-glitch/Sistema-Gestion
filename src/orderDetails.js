@@ -1,5 +1,7 @@
 // Orden de pedido: fecha automática y «Detalles adicionales» (sin acceso a la base).
 
+import { ivaRate } from './einvoice/catalogs.js';
+
 export const DELIVERY_METHODS = [
   { value: 'encomienda', label: 'Encomienda', needsTransport: true },
   { value: 'carga_pesada', label: 'Transporte de carga pesada', needsTransport: true },
@@ -65,4 +67,22 @@ export function parseOrderDetails(body, { transportIds = [] } = {}) {
 export function lineTotal(quantity, unitPrice, discountPct = 0) {
   const gross = (Number(quantity) || 0) * (Number(unitPrice) || 0);
   return Math.round(gross * (1 - (Number(discountPct) || 0) / 100) * 100) / 100;
+}
+
+// Número de pedido escrito como se muestra: «OP5», «OP5-1» (pedido e ítem) o «#5» → '5'; si no es así, null.
+export function orderNumberFrom(text) {
+  return String(text ?? '').trim().match(/^(?:#|op\s*-?)\s*(\d+)(?:-\d+)?$/i)?.[1] ?? null;
+}
+
+// Gran total de una orden, con IVA. Como en la factura: la tarifa es la del producto (o la de la
+// empresa si no tiene) y el IVA se redondea una vez por tarifa sobre la suma de sus líneas.
+export function orderGrandTotal(items, companyRateCode) {
+  const bases = new Map();
+  for (const item of items) {
+    const rate = (ivaRate(item.iva_rate_code) || ivaRate(companyRateCode))?.rate || 0;
+    bases.set(rate, (bases.get(rate) || 0) + Math.round((Number(item.line_total) || 0) * 100));
+  }
+  let cents = 0;
+  for (const [rate, base] of bases) cents += base + Math.round((base * rate) / 100);
+  return cents / 100;
 }

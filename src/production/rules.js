@@ -116,3 +116,42 @@ export function rollMeasureLabel({ width, lateral, fondo, superior, thickness })
     .join('');
   return `${show(width)}${fuelles} × ${show(thickness)}`;
 }
+
+// Datos técnicos que se ven al abrir una orden en las listas del celular: [{ label, value }].
+// recipe: líneas de la receta de Extrusión ({ label, percentage }).
+export function orderListDetails(order, recipe = []) {
+  const missing = 'Sin definir';
+  const has = (value) => value !== null && value !== undefined && value !== '';
+  const number = (value) => (has(value) ? Number(value).toLocaleString('es-EC') : missing);
+  const funda = fundaMeasures(order);
+  let measure = [funda.width, funda.length, funda.thickness].some(has)
+    ? [[funda.width, funda.length, funda.thickness].map((v) => (has(v) ? v : '—')).join(' × '), ...funda.fuelles.map((f) => `${f.code} ${f.value}`)].join(' · ')
+    : missing;
+  // El sellado manual no viene de un pedido: solo tiene las medidas del rollo.
+  if (order.is_manual) {
+    measure = [has(order.manual_roll_width) && `Ancho ${order.manual_roll_width}`, has(order.manual_thickness) && `Espesor ${order.manual_thickness}`]
+      .filter(Boolean).join(' · ') || missing;
+  }
+  const details = [{ label: 'Medida de la funda', value: measure }];
+  if (order.process === 'extrusion') {
+    details.push(
+      { label: 'Tipo de resina', value: recipe.map((line) => `${line.label} ${line.percentage} %`).join(' · ') || missing },
+      { label: 'Ancho del rollo', value: Number(order.roll_width) > 0 ? number(order.roll_width) : missing },
+      { label: 'Aditivos', value: (order.additives || []).join(', ') || 'Sin aditivos' }
+    );
+  } else if (order.process === 'impresion') {
+    details.push(
+      { label: 'Referencia de impresión', value: order.printing_reference || order.art_reference || missing },
+      { label: 'Código de arte', value: order.art_code || missing }
+    );
+  } else if (order.process === 'sellado') {
+    const manual = Boolean(order.is_manual);
+    details.push(
+      { label: 'Cantidad (millares)', value: number(manual ? order.manual_quantity : order.quantity) },
+      { label: 'Tipo de sello', value: order.seal_type || missing },
+      { label: 'Fundas por bulto', value: number(manual ? order.manual_qty_per_bundle : order.qty_per_bundle) },
+      { label: 'Fundas por paquete', value: number(manual ? order.manual_qty_per_package : order.qty_per_package) }
+    );
+  }
+  return details;
+}

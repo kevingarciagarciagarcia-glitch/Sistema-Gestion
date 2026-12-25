@@ -161,7 +161,7 @@ export function orderCard(row) {
     code: row.code || `OP ${row.production_order_id}`,
     process: row.process,
     status: row.status,
-    order: row.is_manual ? 'Sellado manual' : row.sales_order_id ? `Pedido #${row.sales_order_id} · Ítem ${row.item_number}` : '—',
+    order: row.is_manual ? 'Sellado manual' : row.sales_order_id ? `OP${row.sales_order_id}-${row.item_number}` : '—',
     client: row.client || '',
     product: row.product || '',
     measure,

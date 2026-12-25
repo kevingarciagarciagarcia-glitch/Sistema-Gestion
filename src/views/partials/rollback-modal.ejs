@@ -53,7 +53,7 @@
       e.stopPropagation();
       form = target;
       modal.querySelector('[data-rbk-item]').textContent = form.dataset.itemNumber || '';
-      modal.querySelector('[data-rbk-order]').textContent = `#${form.dataset.orderId || ''}`;
+      modal.querySelector('[data-rbk-order]').textContent = `OP${form.dataset.orderId || ''}`;
       modal.querySelector('[data-rbk-product]').textContent = form.dataset.itemLabel || '';
       input.value = '';
       accept.disabled = true;

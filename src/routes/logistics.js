@@ -6,7 +6,7 @@ import { logActivity } from '../activityLog.js';
 import { getColorHexMap } from '../colorPalette.js';
 import { statusInfo } from '../einvoice/catalogs.js';
 import { invoiceLock, orderBilling } from '../einvoice/invoiceStore.js';
-import { todayInEcuador } from '../orderDetails.js';
+import { orderNumberFrom, todayInEcuador } from '../orderDetails.js';
 import { LAST_MOVE_SQL, TRIAGE_LEVELS, cityKey, compareByTriage, countByTriage, groupByProvince, levelsFor, provinceOf, stalledDaysOf, triageOf } from '../orderTriage.js';
 import { loadTriageLimits } from '../triageStore.js';
 import { adjustWarehouseStock, getWarehouseStock, findConversionFactor, reverseLineEffect } from './movements.js';
@@ -116,7 +116,9 @@ router.get('/', requirePermission('logistica', 'consultar'), asyncHandler(async 
   if (provincia) orders = orders.filter((o) => provinceKey(o) === provincia);
   if (from) orders = orders.filter((o) => o.order_date && o.order_date >= from);
   if (to) orders = orders.filter((o) => o.order_date && o.order_date <= to);
-  if (search) {
+  const orderNumber = orderNumberFrom(search);
+  if (orderNumber) orders = orders.filter((o) => String(o.id) === orderNumber);
+  else if (search) {
     orders = orders.filter((o) => {
       if (String(o.id).includes(search)) return true;
       if (o.client.toLowerCase().includes(search)) return true;
