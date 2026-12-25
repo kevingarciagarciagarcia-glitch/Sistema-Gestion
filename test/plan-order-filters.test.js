@@ -33,6 +33,8 @@ test('stage filter keeps matching orders and counts every stage', () => {
 test('search matches order number, client without accents, or proforma', () => {
   const ids = (q) => filterPlanOrders(orders, parseOrderFilters({ q })).orders.map((o) => o.id);
   assert.deepEqual(ids('#2'), [2]);
+  assert.deepEqual(ids('OP2'), [2]);
+  assert.deepEqual(ids('op2-1'), [2]);
   assert.deepEqual(ids('garcia'), [2]);
   assert.deepEqual(ids('robayo'), [1]);
   assert.deepEqual(ids('2026110'), [3]);

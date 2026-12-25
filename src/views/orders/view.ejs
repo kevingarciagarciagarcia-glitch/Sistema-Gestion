@@ -1,7 +1,7 @@
 <%- include('../partials/orders-header', { currentPage: 'orders' }) %>
 
 <div class="toolbar">
-  <h1 style="margin: 0;">Orden de Pedido #<%= order.id %></h1>
+  <h1 style="margin: 0;">Orden de Pedido · OP<%= order.id %></h1>
   <div style="display: flex; gap: 0.5rem;">
     <button type="button" class="btn secondary" onclick="window.print()">🖨 Imprimir</button>
     <% if (hasPermission('ordenes', 'modificar') && !isProductionLocked) { %>

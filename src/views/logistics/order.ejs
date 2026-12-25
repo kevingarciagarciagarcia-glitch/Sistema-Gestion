@@ -1,7 +1,7 @@
 <%- include('../partials/logistics-header', { currentPage: 'logistica' }) %>
 
 <div class="toolbar">
-  <h1 style="margin: 0;">Despacho · Orden de Pedido #<%= order.id %></h1>
+  <h1 style="margin: 0;">Despacho · Orden de Pedido · OP<%= order.id %></h1>
   <div style="display: flex; gap: 0.5rem;">
     <span class="badge <%= order.status %>" style="align-self: center;"><%= STATUS_LABELS[order.status] %></span>
     <a class="btn secondary" href="/logistica">Volver</a>

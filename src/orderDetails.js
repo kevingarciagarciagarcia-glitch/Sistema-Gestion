@@ -69,6 +69,11 @@ export function lineTotal(quantity, unitPrice, discountPct = 0) {
   return Math.round(gross * (1 - (Number(discountPct) || 0) / 100) * 100) / 100;
 }
 
+// Número de pedido escrito como se muestra: «OP5», «OP5-1» (pedido e ítem) o «#5» → '5'; si no es así, null.
+export function orderNumberFrom(text) {
+  return String(text ?? '').trim().match(/^(?:#|op\s*-?)\s*(\d+)(?:-\d+)?$/i)?.[1] ?? null;
+}
+
 // Gran total de una orden, con IVA. Como en la factura: la tarifa es la del producto (o la de la
 // empresa si no tiene) y el IVA se redondea una vez por tarifa sobre la suma de sus líneas.
 export function orderGrandTotal(items, companyRateCode) {

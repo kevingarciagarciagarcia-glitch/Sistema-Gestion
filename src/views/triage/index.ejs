@@ -65,7 +65,7 @@
       <ul class="ts-rows ts-scroll" tabindex="0" aria-label="Pedidos entregados">
         <% delivered.forEach((o) => { %>
           <li class="ts-row ts-delivered">
-            <span class="ts-id">#<%= o.id %></span>
+            <span class="ts-id">OP<%= o.id %></span>
             <span class="ts-client"><%= o.client %><small><%= o.city || 'Sin ciudad' %></small></span>
             <span class="ts-seller"><small>Vendedor</small><%= o.seller_name || 'Sin vendedor' %></span>
             <span class="ts-progress"><span class="ts-track"><span class="ts-fill" style="width: 100%;"></span></span><span class="ts-pct">100 %</span></span>
@@ -94,7 +94,7 @@
       <ul class="ts-rows">
         <% orders.forEach((o) => { const pct = Math.floor(o.progressPct); %>
           <li class="ts-row triage-<%= o.triage.key %>">
-            <span class="ts-id">#<%= o.id %></span>
+            <span class="ts-id">OP<%= o.id %></span>
             <span class="ts-client"><%= o.client %><small><%= o.city || 'Sin ciudad' %><% if (o.stalledDays) { %> <span class="stalled-tag"><%= o.stalledDays %> días sin moverse</span><% } %></small></span>
             <span class="ts-seller"><small>Vendedor</small><%= o.seller_name || 'Sin vendedor' %></span>
             <span class="ts-progress">

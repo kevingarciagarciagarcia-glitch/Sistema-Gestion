@@ -40,7 +40,7 @@
   <form method="get" action="/logistica" class="form-grid" style="align-items: end;">
     <div class="field" style="margin-bottom: 0;">
       <label for="q">Buscar por N° orden o SKU</label>
-      <input type="text" id="q" name="q" value="<%= filters.q %>" placeholder="Ej: 7 o SER-013">
+      <input type="text" id="q" name="q" value="<%= filters.q %>" placeholder="Ej: OP7 o SER-013">
     </div>
     <div class="field" style="margin-bottom: 0;">
       <label for="cliente">Cliente</label>
@@ -98,7 +98,7 @@
       <tbody>
         <% orders.forEach(o => { %>
           <tr class="<%= o.triage ? `triage-row triage-${o.triage.key}` : '' %>">
-            <td><strong>#<%= o.id %></strong></td>
+            <td><strong>OP<%= o.id %></strong></td>
             <td><%- include('../partials/triage-badge', { triage: o.triage, stalledDays: o.stalledDays }) %></td>
             <td><%= o.client %><% if (o.city) { %><br><span class="muted" style="font-size: 0.78rem;"><%= o.city %></span><% } %></td>
             <td><%= o.order_date || '—' %></td>

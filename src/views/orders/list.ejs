@@ -31,7 +31,7 @@
         <% orders.forEach(o => { %>
           <tr class="batch-row" data-batch-toggle>
             <td><button type="button" class="batch-toggle-btn" aria-label="Mostrar detalle">▸</button></td>
-            <td><strong>#<%= o.id %></strong></td>
+            <td><strong>OP<%= o.id %></strong></td>
             <td><%= o.client %></td>
             <td><%= o.proforma_number || '—' %></td>
             <td><%= o.order_date || '—' %></td>

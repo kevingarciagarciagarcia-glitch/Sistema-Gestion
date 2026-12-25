@@ -38,7 +38,7 @@
 %>
 <%- include('../partials/orders-header', { currentPage: isProforma ? 'proformas' : 'orders' }) %>
 
-<h1><%= isProforma ? (order?.id ? `Editar proforma ${order.code}` : 'Nueva proforma') : (order ? `Editar orden #${order.id}` : 'Nueva orden de pedido') %></h1>
+<h1><%= isProforma ? (order?.id ? `Editar proforma ${order.code}` : 'Nueva proforma') : (order ? `Editar orden OP${order.id}` : 'Nueva orden de pedido') %></h1>
 
 <% if (query.error) { %>
   <div class="alert error" style="position: relative; padding-right: 2.5rem;">
