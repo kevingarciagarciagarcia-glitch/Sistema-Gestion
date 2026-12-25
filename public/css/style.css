@@ -1607,7 +1607,7 @@ a.db-alert-text:hover { color: var(--pc-primary-text, var(--pc-primary)); }
 .triage-filter small { display: block; color: var(--muted); }
 
 /* ---------- App del celular (partials/mobile-nav, css/mobile.css): en escritorio no se muestra ---------- */
-@media not screen, (min-width: 861px) { .m-app, .home-hello, .home-quick, .m-filter-btn, .m-sort, .m-sum { display: none !important; } }
+@media not screen, (min-width: 861px) { .m-app, .home-hello, .home-quick, .m-filter-btn, .m-sort, .m-sum, .m-only { display: none !important; } }
 /* Aviso de datos nuevos o sin conexión (js/live-sync.js). */
 .sync-pill {
   position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); z-index: 700; display: flex; align-items: center; gap: 0.75rem;

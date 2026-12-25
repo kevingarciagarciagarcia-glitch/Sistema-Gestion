@@ -23,7 +23,7 @@
         <tr>
           <th style="width: 2rem;"></th>
           <th>N° OP</th><th>Cliente</th><th>N° Proforma</th><th>Fecha Pedido</th><th>Fecha Entrega</th>
-          <th>Vendedor</th><th>Subtotal</th><th></th>
+          <th>Vendedor</th><th>Subtotal</th><th class="m-only">Total con IVA</th><th></th>
         </tr>
       </thead>
       <tbody>
@@ -38,6 +38,7 @@
             <td><%= o.delivery_date || '—' %></td>
             <td><%= o.seller_name || '—' %></td>
             <td>$<%= o.subtotal.toFixed(2) %></td>
+            <td class="m-only">$<%= o.grand_total.toFixed(2) %></td>
             <td class="actions-cell no-toggle">
               <a class="btn secondary icon-btn" href="/pedidos/<%= o.id %>" title="Ver" aria-label="Ver"><%- include('../partials/action-icon', { name: 'ver' }) %></a>
               <% if (!o.has_production_plan) { %>
@@ -52,7 +53,7 @@
           </tr>
           <tr class="batch-detail-row" style="display: none;">
             <td></td>
-            <td colspan="8" style="padding: 0 0 0.75rem;">
+            <td colspan="9" style="padding: 0 0 0.75rem;">
               <% if (o.items.length === 0) { %>
                 <p class="empty">Esta orden no tiene ítems.</p>
               <% } else { %>

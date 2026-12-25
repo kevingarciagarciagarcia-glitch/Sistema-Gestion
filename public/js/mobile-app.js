@@ -180,6 +180,18 @@
       if (text) face.appendChild(el('span', className, text));
     };
     add('m-face-side', rule.derecha);
+    var side = face.querySelector('.m-face-side');
+    if (side && rule.antes) side.prepend(el('small', '', rule.antes));
+    var state = rule.estado && row.cells[columnOf(labels, rule.estado)];
+    var badge = state && state.querySelector('.badge');
+    if (badge) {
+      if (!side) side = face.appendChild(el('span', 'm-face-side'));
+      var mark = el('i', 'm-face-state');
+      mark.style.background = badge.style.color;
+      mark.setAttribute('role', 'img');
+      mark.setAttribute('aria-label', 'Estado: ' + badge.textContent.trim());
+      side.prepend(mark);
+    }
     add('m-face-sub', rule.abajo);
     add('m-face-subside', rule.abajoDerecha);
     if (rule.color) {

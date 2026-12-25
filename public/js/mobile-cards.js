@@ -4,12 +4,14 @@
 //   titulo: en negrita, a la izquierda     derecha: a la derecha del título
 //   abajo:  segunda línea                  abajoDerecha: a la derecha de la segunda línea
 //   color:  círculos de color a la derecha
+//   antes:  texto corto delante del dato de la derecha
+//   estado: punto con el color del estado, junto al dato de la derecha
 //   campo:  columna para escribir que queda siempre a la vista
 //   abierto: el cuadro empieza abierto si todavía no tiene título (una línea nueva por llenar)
 // Una columna «A × L × E» une varias. Una tabla con campos y sin regla no se pliega.
 window.MobileCards = [
   // ---- Producción
-  { si: ['Proceso', 'N° Orden', 'N° Pedido'], titulo: ['N° Orden', 'N° Pedido'], derecha: ['Entrega máx.'], abajo: ['Ítem / Cliente'] },
+  { si: ['Proceso', 'N° Orden', 'N° Pedido'], titulo: ['N° Orden', 'N° Pedido'], derecha: ['Entrega máx.'], abajo: ['Ítem / Cliente'], estado: 'Estado' },
   { si: ['N° OP', 'Por planificar'], titulo: ['N° OP'], derecha: ['Entrega máx.'], abajo: ['Cliente'] },
   { si: ['Ítem', 'Kg pedido', 'Procesos'], titulo: ['Ítem', 'Producto'], derecha: ['Estado'], abajo: ['Medidas'], abajoDerecha: ['Kg pedido'] },
   { si: ['Código', 'Referencia', 'Rodillo'], titulo: ['Código', 'Referencia'], abajo: ['Cliente'] },
@@ -26,6 +28,7 @@ window.MobileCards = [
   { si: ['SKU', 'Nombre', 'Cantidad'], titulo: ['SKU', 'Nombre'], derecha: ['Cantidad'], color: ['Color'] },
   { si: ['SKU', 'Nombre', 'Color'], titulo: ['SKU', 'Nombre'], color: ['Color'] },
   { si: ['Código', 'Nombre', 'Dimensiones', 'Cantidad Contada'], titulo: ['Código', 'Nombre'], abajo: ['Dimensiones'], color: ['Color'], campo: ['Cantidad Contada'] },
+  { si: ['Código', 'Nombre', 'Dimensiones', 'Stock Disponible'], titulo: ['Código', 'Nombre'], derecha: ['Stock Disponible'], antes: 'Disp. ', abajo: ['Dimensiones'], color: ['Color'] },
   { si: ['Código', 'Nombre', 'Dimensiones'], titulo: ['Código', 'Nombre'], abajo: ['Dimensiones'], color: ['Color'] },
   { si: ['Código', 'Descripción del Artículo'], titulo: ['Código', 'Descripción del Artículo'], abajo: ['Categoría'] },
   { si: ['Fecha', 'Elemento', 'Entradas', 'Salidas'], titulo: ['Elemento'], derecha: ['+Entradas', '−Salidas'], abajo: ['Fecha', 'Código'] },
@@ -34,7 +37,7 @@ window.MobileCards = [
   { si: ['Fecha', 'Producto', 'Motivo'], titulo: ['Producto'], derecha: ['Cantidad'], abajo: ['Fecha'], abajoDerecha: ['Tipo'] },
   { si: ['Producto o suministro', 'Cantidad'], titulo: ['N°', 'Producto o suministro'], derecha: ['Cantidad'], abierto: true },
   // ---- Ventas
-  { si: ['N° OP', 'N° Proforma', 'Subtotal'], titulo: ['N° OP'], derecha: ['Subtotal'], abajo: ['Cliente'], abajoDerecha: ['Fecha Pedido'] },
+  { si: ['N° OP', 'N° Proforma', 'Total con IVA'], titulo: ['N° OP'], derecha: ['Total con IVA'], abajo: ['Cliente'], abajoDerecha: ['Fecha Pedido'] },
   { si: ['N°', 'Producto', 'Producir / Stock'], titulo: ['N°', 'Producto'], derecha: ['Precio Total'], abajo: ['Cantidad'], abierto: true },
   { si: ['N°', 'Producto', 'Precio Total'], titulo: ['N°', 'Producto'], derecha: ['Precio Total'], abajo: ['Cantidad', 'Unidad'] },
   { si: ['N°', 'Cliente', 'Válida hasta'], titulo: ['N°'], derecha: ['Total'], abajo: ['Cliente'], abajoDerecha: ['Estado'] },
