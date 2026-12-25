@@ -98,16 +98,163 @@
 
   // Una matriz de casillas (permisos, avisos por usuario) se entiende mejor como tabla.
   function isMatrix(row) {
-    var boxes = row.querySelectorAll(':scope > td > input[type="checkbox"], :scope > td > label > input, :scope > td > input[type="radio"]').length;
-    return boxes >= 3 && boxes >= row.cells.length - 2;
+    var cells = Array.prototype.slice.call(row.cells, 1).filter(function (td) { return !td.classList.contains('m-sum'); });
+    var boxes = cells.filter(function (td) { return td.querySelector('input[type="checkbox"], input[type="radio"]') && !td.textContent.trim(); }).length;
+    return boxes > 0 && cells.every(function (td) { return td.querySelector('input[type="checkbox"], input[type="radio"]') || /^[—–-]?$/.test(td.textContent.trim()); });
+  }
+
+  // ---------- Cuadros plegados: qué se ve antes de tocarlos (mobile-cards.js) ----------
+  var clean = function (text) { return plain(text).replace(/\s+/g, ' ').trim(); };
+
+  // Número de columna según el comienzo de su título; el título exacto gana («Color» antes que «Color de Impresión»).
+  function columnOf(labels, name) {
+    var wanted = clean(name);
+    var list = labels.map(clean);
+    var exact = list.indexOf(wanted);
+    return exact >= 0 || wanted.length < 3 ? exact : list.findIndex(function (l) { return l.startsWith(wanted); });
+  }
+
+  function ruleFor(table, labels) {
+    var rule = (window.MobileCards || []).find(function (r) { return r.si.every(function (name) { return columnOf(labels, name) >= 0; }); });
+    if (rule) return rule;
+    // Con campos para escribir y sin regla no se pliega: se llenaría a ciegas.
+    if (table.tBodies[0].querySelector('td input:not([type="hidden"]):not([type="checkbox"]), td select, td textarea')) return null;
+    var first = labels.findIndex(function (l) { return l && !GENERIC.test(l); });
+    if (first < 0) return null;
+    // Tableros del Dashboard: el nombre y su cifra principal.
+    var next = labels[first + 1];
+    if (!table.classList.contains('db-table') || !next) return { titulo: [labels[first]] };
+    var sample = table.tBodies[0].rows[0];
+    var isFigure = sample && /^[$\d−-]/.test(cellText(sample.cells[first + 1]));
+    return isFigure ? { titulo: [labels[first]], derecha: [next] } : { titulo: [labels[first], next], derecha: labels[first + 2] ? [labels[first + 2]] : [] };
+  }
+
+  function cellText(td, short) {
+    if (!td) return '';
+    var field = td.querySelector('select, input:not([type="hidden"]):not([type="checkbox"]), textarea');
+    if (field) {
+      // Un producto ya elegido se muestra en un recuadro y su buscador queda oculto.
+      var value = field.tagName === 'SELECT' ? (field.value && field.selectedOptions[0] ? field.selectedOptions[0].textContent : '') : field.value;
+      if (value.trim()) return value.trim();
+    }
+    var copy = td.cloneNode(true);
+    copy.querySelectorAll('button, input, select, textarea, script, style, .suggestions-list, [hidden], [style*="display: none"], [style*="display:none"]').forEach(function (x) { x.remove(); });
+    if (short) {
+      var bare = copy.cloneNode(true);
+      bare.querySelectorAll('small, .muted').forEach(function (x) { x.remove(); });
+      if (bare.textContent.trim()) copy = bare;
+    }
+    var text = copy.textContent.replace(/\s+/g, ' ').trim();
+    return /^[—–-]?$/.test(text) ? '' : text;
+  }
+
+  function summaryParts(row, labels, names) {
+    return (names || []).map(function (name) {
+      var sign = /^[+−]/.test(name) ? name[0] : '';
+      var texts = name.replace(/^[+−]/, '').split(' × ').map(function (n) { return cellText(row.cells[columnOf(labels, n)], true); });
+      var text = texts.filter(Boolean).join(' × ');
+      if (sign && !/[1-9]/.test(text)) return '';
+      // «1 · Cliente»: el número de ítem está en los detalles.
+      if (/cliente/i.test(name)) text = text.replace(/^\d+ · /, '');
+      if (/producto/i.test(name)) text = text.replace(/\s*Color:.*$/, ''); // las medidas van en los detalles
+      return text ? sign + text : '';
+    }).filter(Boolean);
+  }
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  function buildSummary(row, labels, rule) {
+    var face = el('button', 'm-face');
+    face.type = 'button';
+    var title = el('span', 'm-face-title');
+    summaryParts(row, labels, rule.titulo).forEach(function (text, i) { title.appendChild(el(i ? 'span' : 'b', '', text)); title.append(' '); });
+    if (!title.textContent.trim()) title.appendChild(el('b', '', 'Sin completar'));
+    face.appendChild(title);
+    var add = function (className, names) {
+      var text = summaryParts(row, labels, names).join(' · ');
+      if (text) face.appendChild(el('span', className, text));
+    };
+    add('m-face-side', rule.derecha);
+    add('m-face-sub', rule.abajo);
+    add('m-face-subside', rule.abajoDerecha);
+    if (rule.color) {
+      var td = row.cells[columnOf(labels, rule.color[0])];
+      var dots = td ? td.querySelectorAll('span[style*="border-radius: 50%"], .color-swatch') : [];
+      if (dots.length) {
+        var box = el('span', 'm-face-color');
+        box.setAttribute('role', 'img');
+        box.setAttribute('aria-label', 'Color: ' + td.textContent.trim().replace(/\s+/g, ' '));
+        dots.forEach(function (d) { var dot = el('i'); dot.style.background = d.style.background || d.style.backgroundColor; box.appendChild(dot); });
+        face.appendChild(box);
+      }
+    }
+    return face;
+  }
+
+  function setOpen(row, open) {
+    var face = row.querySelector(':scope > .m-sum .m-face');
+    row.classList.toggle('m-open', open);
+    if (face) face.setAttribute('aria-expanded', String(open));
+  }
+
+  function foldRow(row, labels, rule) {
+    var sum = row.querySelector(':scope > .m-sum');
+    var data = Array.prototype.filter.call(row.cells, function (td) { return td !== sum; });
+    if (data.length < 2 || row.querySelector(':scope > td > table, :scope > td > div > table') || data.some(function (td) { return td.colSpan > 1; })) return;
+    var face = buildSummary(row, labels, rule);
+    // Árbol de cuentas: el botón que abre las subcuentas sigue a la mano.
+    var branch = row.querySelector('.ac-toggle');
+    var key = face.innerHTML + (branch ? branch.getAttribute('aria-expanded') : '');
+    if (sum && sum.mKey === key) return;
+    if (!sum) {
+      sum = el('td', 'm-sum');
+      // El clic no llega a la fila: algunas pantallas ya abren su detalle con ella y se abriría dos veces.
+      sum.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (e.target.closest('.m-branch')) return row.querySelector('.ac-toggle').click();
+        if (!e.target.closest('.m-face')) return;
+        setOpen(row, !row.classList.contains('m-open'));
+        // Filas con su propio detalle (productos de un pedido): se abre y se cierra junto.
+        var inner = row.querySelector(':scope > .m-corner button');
+        if (inner) inner.click();
+      });
+      row.appendChild(sum);
+      row.classList.add('m-fold');
+      if (rule.abierto && !summaryParts(row, labels, rule.titulo.slice(-1)).length || row.querySelector('.input-error')) row.classList.add('m-open');
+    }
+    sum.mKey = key;
+    sum.replaceChildren();
+    if (branch) {
+      var copy = el('button', 'm-branch', '▸');
+      copy.type = 'button';
+      copy.setAttribute('aria-label', branch.getAttribute('aria-label'));
+      copy.setAttribute('aria-expanded', branch.getAttribute('aria-expanded'));
+      sum.appendChild(copy);
+    }
+    sum.appendChild(face);
+    setOpen(row, row.classList.contains('m-open'));
+    // Lo que ya se lee completo en la línea tocada no se repite abajo.
+    var shown = [].concat(rule.titulo || [], rule.derecha || [], rule.abajo || [], rule.abajoDerecha || []);
+    data.forEach(function (td) { td.classList.remove('m-dup'); });
+    shown.forEach(function (name) {
+      var td = row.cells[columnOf(labels, name)];
+      if (td && !td.querySelector('input, select, textarea, a, .ac-toggle') && cellText(td) === summaryParts(row, labels, [name])[0]) td.classList.add('m-dup');
+    });
+    (rule.campo || []).forEach(function (name) { var td = row.cells[columnOf(labels, name)]; if (td) td.classList.add('m-keep'); });
   }
 
   function markRow(row, labels) {
     var column = 0;
     var titled = false;
     var code = false;
-    var count = row.cells.length;
-    Array.prototype.forEach.call(row.cells, function (td, index) {
+    var cells = Array.prototype.filter.call(row.cells, function (td) { return !td.classList.contains('m-sum'); });
+    var count = cells.length;
+    cells.forEach(function (td, index) {
       var label = labels[column] || '';
       column += td.colSpan;
       var text = td.textContent.trim();
@@ -125,6 +272,7 @@
       else if (text.length > 30 && !fields) kind = 'm-wide';
       ['m-wide', 'm-empty', 'm-corner', 'm-actions', 'm-title', 'm-name'].forEach(function (c) { td.classList.toggle(c, c === kind); });
       if (label && count > 1 && !td.querySelector('table')) td.setAttribute('data-label', label); else td.removeAttribute('data-label');
+      if (kind === 'm-corner' && td.querySelector('input')) td.setAttribute('data-label', 'Seleccionar');
     });
   }
 
@@ -157,7 +305,13 @@
     var fits = labels && body && labels.length >= MIN_COLUMNS && !table.querySelector('[rowspan]') && !(body.rows[0] && isMatrix(body.rows[0]));
     if (fits) {
       if (!table.classList.contains('m-cards')) { table.classList.add('m-cards'); sorter(table); }
-      Array.prototype.forEach.call(table.tBodies, function (tb) { Array.prototype.forEach.call(tb.rows, function (row) { markRow(row, labels); }); });
+      var rule = narrow.matches && ruleFor(table, labels);
+      Array.prototype.forEach.call(table.tBodies, function (tb) {
+        Array.prototype.forEach.call(tb.rows, function (row) {
+          markRow(row, labels);
+          if (rule) foldRow(row, labels, rule);
+        });
+      });
     } else if (narrow.matches && !table.parentElement.classList.contains('m-scroll') && !table.closest('.m-cards')) {
       var box = document.createElement('div');
       box.className = 'm-scroll';
@@ -173,6 +327,7 @@
     var pending = new Set();
     new MutationObserver(function (changes) {
       changes.forEach(function (c) {
+        if (c.target.nodeType === 1 && c.target.closest('.m-sum')) return;
         var el = c.target.nodeType === 1 ? c.target : c.target.parentElement;
         var table = el && el.closest('table');
         if (table) pending.add(table);
@@ -184,7 +339,13 @@
         pending.clear();
         list.forEach(function (t) { if (t.isConnected) setupTable(t); });
       });
-    }).observe(main, { childList: true, characterData: true, subtree: true });
+    }).observe(main, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['aria-expanded'] });
+    // Lo que se escribe en una línea se refleja en su resumen.
+    main.addEventListener('change', function (e) { var table = e.target.closest('table.m-cards'); if (table) setupTable(table); });
+    // Un campo obligatorio vacío dentro de un cuadro cerrado: se abre para poder verlo.
+    main.addEventListener('invalid', function (e) { var row = e.target.closest('tr.m-fold'); if (row) setOpen(row, true); }, true);
+    narrow.addEventListener('change', function () { main.querySelectorAll('table').forEach(setupTable); });
+
 
     // ---------- Filtros plegables ----------
     main.querySelectorAll('form').forEach(function (form, i) {
@@ -204,5 +365,21 @@
       form.parentNode.insertBefore(button, form);
       fold(true);
     });
+  }
+
+  // ---------- Triage: cada pedido se abre al tocarlo ----------
+  var board = byId('tsBoard');
+  if (board) {
+    var opened = new Set();
+    var idOf = function (row) { return row.querySelector('.ts-id').textContent.trim(); };
+    board.addEventListener('click', function (e) {
+      var row = e.target.closest('.ts-row');
+      if (!row || e.target.closest('a')) return;
+      if (row.classList.toggle('m-open')) opened.add(idOf(row)); else opened.delete(idOf(row));
+    });
+    // La pantalla se renueva cada minuto: lo que estaba abierto sigue abierto.
+    new MutationObserver(function () {
+      board.querySelectorAll('.ts-row').forEach(function (row) { row.classList.toggle('m-open', opened.has(idOf(row))); });
+    }).observe(board, { childList: true });
   }
 })();

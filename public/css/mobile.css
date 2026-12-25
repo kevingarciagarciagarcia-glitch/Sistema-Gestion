@@ -215,3 +215,87 @@ html[data-app] .company-table td { overflow-wrap: anywhere; }
 /* El título va arriba aunque su columna no sea la primera. */
 html[data-app] table.m-cards > tbody > tr > :is(td.m-title, td.m-name) { order: -1; }
 html[data-app] table.m-cards > tbody > tr.triage-row > td:first-child { padding-left: 0.65rem !important; }
+
+/* ---------- Cuadros plegados: una o dos líneas, y al tocarlos se abren (js/mobile-cards.js) ---------- */
+html[data-app] table.m-cards > tbody > tr.m-fold { padding: 0 !important; }
+html[data-app] table.m-cards > tbody > tr.m-fold:not(.m-open) > td:not(.m-sum):not(.m-keep) { display: none; }
+html[data-app] table.m-cards > tbody > tr.m-fold > td.m-dup { display: none; }
+html[data-app] table.m-cards > tbody > tr.m-fold.m-open { padding-bottom: 0.7rem !important; }
+html[data-app] table.m-cards > tbody > tr.m-fold > td.m-sum { order: -2; grid-column: 1 / -1; display: flex; align-items: center; }
+html[data-app] table.m-cards > tbody > tr.m-fold > td.m-keep { grid-column: 1 / -1; margin: -0.2rem 0 0.6rem; }
+html[data-app] table.m-cards > tbody > tr.m-fold > td.m-corner:has(button) { display: none; }
+html[data-app] table.m-cards > tbody > tr.m-fold > td.m-corner { position: static; }
+html[data-app] table.m-cards > tbody > tr.m-fold > td.m-corner::before { display: block; }
+/* Título y nombre completos ya están en la línea que se tocó. */
+html[data-app] table.m-cards > tbody > tr.m-fold.m-open > :is(td.m-title, td.m-name) { order: 0; grid-column: auto; margin: 0; padding: 0 !important; font-size: 0.9rem; font-weight: 400; }
+html[data-app] table.m-cards > tbody > tr.m-fold.m-open > :is(td.m-title, td.m-name)::before { display: block; }
+html[data-app] table.m-cards > tbody > tr.triage-row > td:first-child { box-shadow: none; padding-left: 0 !important; }
+html[data-app] table.m-cards > tbody > tr.triage-row > td.m-sum { box-shadow: inset 4px 0 0 var(--triage); padding-left: 0.65rem !important; }
+.m-face {
+  position: relative; flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; align-content: center; gap: 0.05rem 0.6rem; min-height: 48px;
+  padding: 0.4rem 1.35rem 0.4rem 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 0.9rem; line-height: 1.3; text-align: left; cursor: pointer;
+}
+.m-face::after { content: ""; position: absolute; right: 4px; top: calc(50% - 6px); width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.m-face[aria-expanded="true"]::after { transform: translateY(4px) rotate(225deg); }
+.m-face-title { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-face[aria-expanded="true"] :is(.m-face-title, .m-face-sub) { white-space: normal; }
+.m-face-title b { font-weight: 700; }
+.m-face-side { grid-column: 2; grid-row: 1; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.m-face-sub { grid-column: 1; grid-row: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.82rem; }
+.m-face-subside { grid-column: 2; grid-row: 2; color: var(--muted); font-size: 0.8rem; white-space: nowrap; text-align: right; }
+.m-face-color { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: flex; gap: 0.2rem; }
+.m-face:has(.m-face-side) .m-face-color { grid-row: 2; justify-content: flex-end; }
+.m-face-color i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.25); }
+html[data-theme="dark"] .m-face-color i { border-color: rgba(255, 255, 255, 0.45); }
+.m-branch { flex: none; width: 40px; height: 44px; margin-left: -0.6rem; border: 0; background: none; color: var(--text); font-size: 1rem; }
+.m-branch[aria-expanded="true"] { transform: rotate(90deg); }
+
+/* Contadores: una sola fila de cuadros pequeños. */
+html[data-app] .stats-grid { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 0.4rem; }
+html[data-app] .stat-card { display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: 0.45rem 0.5rem; border-radius: 10px; }
+html[data-app] .stat-card .value { margin: 0; font-size: 1.1rem; line-height: 1.25; }
+html[data-app] .stat-card .label { font-size: 0.72rem; line-height: 1.2; }
+html[data-app] .triage-filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.35rem; margin-bottom: 0.75rem; }
+html[data-app] .triage-filter { min-width: 0; padding: 0.35rem 0.4rem; font-size: 0.68rem; line-height: 1.2; }
+html[data-app] .triage-filter strong { display: block; font-size: 1.05rem; }
+html[data-app] .triage-filter small { display: none; }
+
+/* Máquinas: una línea por máquina; al tocarla se abre su ficha. */
+html[data-app] .mq-grid { grid-template-columns: 1fr; gap: 0.45rem; }
+html[data-app] .mq-card { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 0.6rem; min-height: 48px; padding: 0.4rem 0.7rem; border-top-width: 1px; border-left: 4px solid var(--mc); }
+html[data-app] .mq-card[hidden] { display: none; }
+html[data-app] :is(.mq-card-art, .mq-card-section, .mq-specs, .mq-type) { display: none; }
+html[data-app] .mq-card-top { padding: 0; }
+html[data-app] .mq-counters { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; margin-bottom: 0.75rem; }
+html[data-app] .mq-counter { min-width: 0; gap: 0.4rem; padding: 0.35rem 0.45rem; }
+html[data-app] .mq-counter-icon { width: 28px; height: 28px; flex: none; }
+html[data-app] .mq-counter-icon svg { max-width: 100%; max-height: 100%; }
+html[data-app] .mq-counter-text strong { font-size: 1.05rem; }
+html[data-app] .mq-counter-text span { font-size: 0.72rem; }
+html[data-app] .mq-card-name { margin: 0; padding: 0; text-align: left; font-size: 0.9rem; }
+
+html[data-app] .bulk-bar { flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem 0.6rem; }
+
+/* Tickets: ícono, título, código y estado. */
+html[data-app] .tk-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+html[data-app] .tk-chips > * { flex: none; }
+html[data-app] .tk-row { padding: 0.5rem 0; }
+html[data-app] .tk-row :is(.tk-vote-form, .tk-priority, .tk-row-meta > :not(.tk-code)) { display: none; }
+html[data-app] .tk-row-title { font-size: 0.92rem; }
+
+/* Triage: número, cliente y entrega; al tocarlo, vendedor y avance. */
+html[data-app] .ts-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; }
+html[data-app] :is(.ts-total, .ts-box) { gap: 0.45rem; padding: 0.3rem 0.55rem; border-width: 1px; font-size: 0.82rem; }
+html[data-app] :is(.ts-total, .ts-box) strong { font-size: 1.35em; }
+html[data-app] .ts-total span { font-size: 1em; }
+html[data-app] .ts-today { display: contents; }
+html[data-app] .ts-last { display: none; }
+html[data-app] .ts-legend { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.35rem; }
+html[data-app] .ts-level { flex-direction: column; align-items: flex-start; gap: 0; padding: 0.35rem 0.4rem; font-size: 0.72rem; line-height: 1.2; overflow-wrap: anywhere; }
+html[data-app] .ts-level strong { font-size: 1.05rem; }
+html[data-app] .ts-level small { display: none; }
+html[data-app] .ts-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.35rem 0.6rem; margin-bottom: 0.35rem; padding: 0.4rem 0.6rem; border-left-width: 5px; font-size: 0.86rem; cursor: pointer; }
+html[data-app] .ts-row .ts-due { grid-column: 3; grid-row: 1; text-align: right; font-size: 0.8rem; }
+html[data-app] .ts-row .ts-client small { display: none; }
+html[data-app] .ts-row.m-open .ts-client small { display: block; }
+html[data-app] .ts-row:not(.m-open):not(.ts-row-city) :is(.ts-seller, .ts-progress) { display: none; }
