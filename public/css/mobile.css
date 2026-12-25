@@ -212,3 +212,6 @@ html[data-app] .db-kpis .db-spark { display: none; }
 html[data-app] table.m-cards td > :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { width: 100% !important; max-width: none; }
 html[data-app] .company-table { table-layout: fixed; }
 html[data-app] .company-table td { overflow-wrap: anywhere; }
+/* El título va arriba aunque su columna no sea la primera. */
+html[data-app] table.m-cards > tbody > tr > :is(td.m-title, td.m-name) { order: -1; }
+html[data-app] table.m-cards > tbody > tr.triage-row > td:first-child { padding-left: 0.65rem !important; }

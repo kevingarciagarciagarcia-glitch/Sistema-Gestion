@@ -81,6 +81,8 @@
   // ---------- Tablas en tarjetas ----------
   var CONTROLS = 'input:not([type="hidden"]), select, textarea, button, a.btn, img, svg, canvas';
   var MIN_COLUMNS = 4;
+  // Se repiten en casi todas las filas: no sirven de título de la tarjeta.
+  var GENERIC = /^(tipo|proceso|ruc)/i;
 
   function headers(table) {
     var rows = table.tHead ? table.tHead.rows : [];
@@ -116,9 +118,9 @@
       else if (!controls && (text === '' || text === '—' || text === '-')) kind = 'm-empty';
       else if (index <= 1 && !titled && controls && !fields && text.length <= 2) kind = 'm-corner'; // casilla o botón de desplegar
       else if (controls && !fields && (!label || /^acci/i.test(label) || td.classList.contains('actions-cell'))) kind = 'm-actions';
-      else if (!titled && !fields) { kind = 'm-title'; titled = true; code = text.length <= 16; }
+      else if (!titled && !fields && !GENERIC.test(label)) { kind = 'm-title'; titled = true; code = text.length <= 16; }
       // «#12» o un código dicen poco: el nombre que sigue acompaña al título.
-      else if (code && index <= 3 && !controls && /^(cliente|nombre|producto|proveedor|descripci)/i.test(label)) { kind = 'm-name'; code = false; }
+      else if (code && !controls && /^(cliente|nombre|producto|proveedor)/i.test(label)) { kind = 'm-name'; code = false; }
       else if (td.querySelector('input[type="text"][placeholder], .ss, .rm-picker')) kind = 'm-wide';
       else if (text.length > 30 && !fields) kind = 'm-wide';
       ['m-wide', 'm-empty', 'm-corner', 'm-actions', 'm-title', 'm-name'].forEach(function (c) { td.classList.toggle(c, c === kind); });
