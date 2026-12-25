@@ -243,6 +243,15 @@ html[data-app] table.m-cards > tbody > tr.triage-row > td.m-sum { box-shadow: in
 .m-face-side { grid-column: 2; grid-row: 1; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .m-face-side small { color: var(--muted); font-weight: 400; }
 .m-face-state { display: inline-block; width: 10px; height: 10px; margin-right: 0.4rem; border-radius: 50%; }
+html[data-app] table.m-cards > tbody > tr > td.print-preview { grid-column: 1 / -1; }
+.print-preview img { display: block; width: 100%; height: 180px; margin-top: 0.25rem; object-fit: contain; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+.print-preview :is(.print-preview-pdf, .print-preview-none) { display: grid; place-items: center; min-height: 72px; margin-top: 0.25rem; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted); }
+.print-preview .print-preview-pdf { color: var(--m-brand); font-weight: 600; }
+/* Planificar producción: con máquinas ya elegidas, la lista queda en una línea. */
+html[data-app] .m-picker-folded > :not(.m-picker-btn) { display: none; }
+html[data-app] .m-picker-btn { margin: 0; }
+html[data-app] .pb-picker.m-picker-folded { padding: 0; border: 0; background: none; box-shadow: none; }
+html[data-app] .m-picker:not(.m-picker-folded) > .m-picker-btn { margin-bottom: 0.75rem; }
 html[data-app] .rg-machines { position: static; }
 .status-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; margin: 0 0 0.6rem; color: var(--muted); font-size: 0.8rem; }
 .status-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 0.35rem; border-radius: 50%; }

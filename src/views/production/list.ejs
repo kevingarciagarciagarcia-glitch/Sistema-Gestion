@@ -30,7 +30,7 @@
     <div style="overflow-x: auto;">
       <table>
         <thead>
-          <tr><th>Proceso</th><th>N° Orden</th><th>N° Pedido</th><th>Ítem / Cliente</th><th>Producto</th><th>Entrega máx.</th><th>Estado</th><th>Máquina</th><th>Turno</th><th>Avance</th><th></th></tr>
+          <tr><th>Proceso</th><th>N° Orden</th><th>N° Pedido</th><th>Ítem / Cliente</th><th>Producto</th><% orders[0].details.forEach((d) => { %><th class="m-only"><%= d.label %></th><% }) %><% if (process === 'impresion') { %><th class="m-only">Imagen de impresión</th><% } %><th>Entrega máx.</th><th>Estado</th><th>Máquina</th><th>Turno</th><th>Avance</th><th></th></tr>
         </thead>
         <tbody>
           <% orders.forEach((order) => { %>
@@ -40,6 +40,18 @@
               <td><%= order.sales_order_id ? `OP${order.sales_order_id}-${order.item_number}` : '—' %></td>
               <td><%= order.is_manual ? order.client : `${order.item_number} · ${order.client || '—'}` %></td>
               <td><%= order.product || '—' %></td>
+              <% order.details.forEach((d) => { %><td class="m-only"><%= d.value %></td><% }) %>
+              <% if (process === 'impresion') { %>
+                <td class="m-only print-preview">
+                  <% if (order.printing_image_id) { %>
+                    <a href="/pedidos/imagenes/<%= order.printing_image_id %>" target="_blank" rel="noopener" title="Ver la imagen completa"><img src="/pedidos/imagenes/<%= order.printing_image_id %>" alt="Imagen de impresión de <%= order.product || 'la funda' %>" loading="lazy"></a>
+                  <% } else if (order.has_design && hasPermission('codigos_arte', 'consultar')) { %>
+                    <a class="print-preview-pdf" href="/produccion/codigos-arte/<%= order.art_id %>/diseno" target="_blank" rel="noopener">📄 Ver diseño del arte (PDF)</a>
+                  <% } else { %>
+                    <span class="print-preview-none">Sin imagen</span>
+                  <% } %>
+                </td>
+              <% } %>
               <td><%= order.delivery_date || '—' %></td>
               <td><span class="badge" style="background: <%= STATUS_COLORS[order.status] %>1a; color: <%= STATUS_COLORS[order.status] %>;"><%= order.status_label %></span></td>
               <td style="white-space: nowrap;"><%= order.machine_slot || '—' %></td>

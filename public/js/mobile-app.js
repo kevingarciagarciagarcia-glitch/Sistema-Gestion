@@ -379,6 +379,33 @@
     });
   }
 
+  // ---------- Planificar producción: la lista de máquinas se pliega si ya hay alguna elegida ----------
+  document.querySelectorAll('.pb-picker, .ps-picker').forEach(function (picker) {
+    var boxes = Array.prototype.slice.call(picker.querySelectorAll('input[type="checkbox"]'));
+    if (!boxes.length) return;
+    var button = el('button', 'm-filter-btn m-picker-btn');
+    button.type = 'button';
+    var codes = function () { return boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.closest('label').querySelector('strong').textContent.trim(); }); };
+    var fold = function (folded) {
+      picker.classList.toggle('m-picker-folded', folded);
+      button.setAttribute('aria-expanded', String(!folded));
+      var chosen = codes();
+      button.style.display = chosen.length ? '' : 'none';
+      button.textContent = folded
+        ? '🏭 ' + (chosen.length > 3 ? chosen.length + ' máquinas' : chosen.join(', ')) + ' · Cambiar'
+        : 'Listo, plegar la lista';
+    };
+    var refold = function () { fold(picker.classList.contains('m-picker-folded')); };
+    button.addEventListener('click', function () { fold(!picker.classList.contains('m-picker-folded') && codes().length > 0); });
+    picker.classList.add('m-picker');
+    picker.prepend(button);
+    picker.addEventListener('change', refold);
+    picker.addEventListener('click', function (e) { if (e.target.closest('[data-pb-all], [data-pb-none], [data-ps-all], [data-ps-none]')) setTimeout(refold); });
+    // La página marca las máquinas guardadas al terminar de cargar.
+    var start = function () { fold(codes().length > 0); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  });
+
   // ---------- Triage: cada pedido se abre al tocarlo ----------
   var board = byId('tsBoard');
   if (board) {

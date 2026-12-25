@@ -10,6 +10,7 @@ import {
   parseRecipe,
   productionDescription,
   productionFuelleMeasures,
+  orderListDetails,
   rollMeasureLabel
 } from '../production/rules.js';
 import {
@@ -238,15 +239,22 @@ async function renderOrderList(req, res, process) {
     SELECT
       po.id AS production_id, po.process, po.status, po.created_at,
       so.id AS sales_order_id, so.client, so.delivery_date,
-      soi.item_number, soi.product,
+      soi.item_number, soi.product, soi.width, soi.length, soi.thickness,
+      soi.has_fuelle, soi.fuelle_type, soi.fuelle_measure_1, soi.fuelle_measure_2,
+      soi.quantity, soi.qty_per_bundle, soi.qty_per_package, soi.printing_reference, soi.printing_image_id,
       COALESCE(eo.extrusion_code, io.impresion_code, se.sellado_code) AS order_code,
-      se.is_manual, se.manual_client, se.manual_product
+      eo.id AS extrusion_order_id, eo.roll_width, eo.additives,
+      ac.id AS art_id, ac.code AS art_code, ac.reference AS art_reference,
+      EXISTS (SELECT 1 FROM art_code_designs d WHERE d.art_code_id = ac.id) AS has_design,
+      se.seal_type, se.is_manual, se.manual_client, se.manual_product, se.manual_quantity,
+      se.manual_qty_per_bundle, se.manual_qty_per_package, se.manual_roll_width, se.manual_thickness
     FROM production_orders po
     LEFT JOIN sales_order_items soi ON soi.id = po.sales_order_item_id
     LEFT JOIN sales_orders so ON so.id = soi.order_id
     LEFT JOIN extrusion_orders eo ON eo.production_order_id = po.id
     LEFT JOIN impresion_orders io ON io.production_order_id = po.id
     LEFT JOIN sellado_orders se ON se.production_order_id = po.id
+    LEFT JOIN art_codes ac ON ac.id = io.art_code_id
     WHERE (?::TEXT IS NULL OR po.process = ?)
     ORDER BY po.id DESC
   `).all(process, process);
@@ -254,7 +262,15 @@ async function renderOrderList(req, res, process) {
   const slots = await slotsByOrder(db, orders.map((o) => o.production_id));
   const nextShifts = await nextShiftsByOrder(db, orders.map((o) => o.production_id));
   const progress = await progressByOrders(db, orders.map((o) => o.production_id));
+  const recipes = {};
+  if (process === 'extrusion') {
+    const labels = await materialLabels(db);
+    (await recipeLinesOf(orders.map((o) => o.extrusion_order_id).filter(Boolean))).forEach((line) => {
+      (recipes[line.extrusion_order_id] ||= []).push({ label: labels[line.material] || line.material, percentage: line.percentage });
+    });
+  }
   orders.forEach((order) => {
+    order.details = orderListDetails(order, recipes[order.extrusion_order_id]);
     const p = progress[order.production_id];
     order.progress = p && (p.pieces > 0 || ['en_proceso', 'terminada'].includes(order.status))
       ? { label: progressLabel(order.process, p), pct: p.pct } : null;
