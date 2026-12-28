@@ -18,7 +18,7 @@
     </h1>
     <div class="muted">
       <%= dmy(i.issue_date) %> · <%= i.buyer_name %>
-      <% if (i.sales_order_id) { %> · <a href="/pedidos/<%= i.sales_order_id %>">Orden de pedido #<%= i.sales_order_id %></a><%= i.dispatch_id ? ` (despacho #${i.dispatch_id})` : '' %><% } %>
+      <% if (i.sales_order_id) { %> · <a href="/pedidos/<%= i.sales_order_id %>">Orden de pedido <%= i.sales_order_code || '#' + i.sales_order_id %></a><%= i.dispatch_id ? ` (despacho #${i.dispatch_id})` : '' %><% } %>
       <% if (environment === 1) { %> · <strong style="color: var(--warning);">Ambiente de PRUEBAS</strong><% } %>
     </div>
   </div>

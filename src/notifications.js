@@ -40,10 +40,13 @@ export async function notifyInvoice(executor, invoiceId, type, extra = {}, actor
 // ---------------------------------------------------------------- Campana y lista
 
 const LIST_SQL = `
-  SELECT n.*, r.read_at, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username, n.actor_name) AS actor_display
+  SELECT n.*, r.read_at, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username, n.actor_name) AS actor_display,
+    so.code AS order_code
   FROM notification_recipients r
   JOIN notifications n ON n.id = r.notification_id
   LEFT JOIN users u ON u.id = n.actor_id
+  -- Código de la orden de pedido (OP-00001) para el texto del aviso, si la orden sigue existiendo.
+  LEFT JOIN sales_orders so ON so.id = COALESCE(n.order_id, CASE WHEN n.data->>'order_id' ~ '^[0-9]+$' THEN (n.data->>'order_id')::int END)
   LEFT JOIN notification_types t ON t.key = n.type
   WHERE r.user_id = ?
     AND (?::INTEGER IS NULL OR n.id < ?::INTEGER)

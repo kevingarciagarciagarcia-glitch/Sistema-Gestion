@@ -87,13 +87,23 @@ async function getSettings() {
     SELECT id, ruc, business_name, trade_name, establishments, keeps_accounting, special_taxpayer,
            large_taxpayer, exporter, exporter_type, rimpe, withholding_agent, city, phones, address,
            decimals, notification_email, default_warranty, default_payment_terms, updated_at, dispatch_warehouse_id,
-           proforma_prefix, proforma_validity_days, iva_rate, company_email, website, bank_accounts, proforma_terms,
+           proforma_prefix, order_prefix, proforma_validity_days, iva_rate, company_email, website, bank_accounts, proforma_terms,
            pdf_color_primary, pdf_color_accent,
            logo_data IS NOT NULL AS has_logo, signature_data IS NOT NULL AS has_signature
     FROM company_settings WHERE id = 1
   `).get();
-  if (settings) settings.proforma_approver_ids = (await db.prepare('SELECT user_id FROM proforma_approvers').all()).map((r) => r.user_id);
+  if (settings) {
+    settings.proforma_approver_ids = (await db.prepare('SELECT user_id FROM proforma_approvers').all()).map((r) => r.user_id);
+    Object.assign(settings, await orderNumbering());
+  }
   return settings;
+}
+
+// Numeración de órdenes de pedido: el número que tomará la próxima orden y el mayor ya usado.
+async function orderNumbering(executor = db) {
+  const seq = await executor.prepare('SELECT CASE WHEN is_called THEN last_value + 1 ELSE last_value END AS n FROM order_number_seq').get();
+  const max = await executor.prepare('SELECT COALESCE(MAX(number), 0) AS n FROM sales_orders').get();
+  return { order_next_number: Number(seq.n), order_max_number: Number(max.n) };
 }
 
 // Usuarios activos que se pueden elegir como aprobadores de proformas.
@@ -186,6 +196,7 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
     default_payment_terms: cleanText(body.default_payment_terms),
     dispatch_warehouse_id: Number(body.dispatch_warehouse_id) || null,
     proforma_prefix: String(body.proforma_prefix ?? '').trim().slice(0, 10),
+    order_prefix: String(body.order_prefix ?? '').trim().slice(0, 10),
     proforma_validity_days: Number(body.proforma_validity_days),
     iva_rate: Number(body.iva_rate),
     company_email: cleanText(body.company_email),
@@ -214,6 +225,17 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
   }
   if (values.notification_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.notification_email)) {
     return fail('El email de notificación no es válido.');
+  }
+  const numbering = await orderNumbering();
+  formState.order_max_number = numbering.order_max_number;
+  const nextRaw = String(body.order_next_number ?? '').trim();
+  const nextNumber = nextRaw === '' ? numbering.order_next_number : Number(nextRaw);
+  formState.order_next_number = nextRaw === '' ? numbering.order_next_number : nextRaw;
+  if (!Number.isInteger(nextNumber) || nextNumber < 1 || nextNumber > 99999999) {
+    return fail('El próximo número de orden de pedido debe ser un número entero mayor que 0.');
+  }
+  if (nextNumber !== numbering.order_next_number && nextNumber <= numbering.order_max_number) {
+    return fail(`El próximo número de orden de pedido debe ser mayor que ${numbering.order_max_number}, el último ya usado.`);
   }
   if (!Number.isInteger(values.proforma_validity_days) || values.proforma_validity_days < 1 || values.proforma_validity_days > 365) {
     return fail('La validez de la proforma debe estar entre 1 y 365 días.');
@@ -253,7 +275,7 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
         special_taxpayer = ?, large_taxpayer = ?, exporter = ?, exporter_type = ?, rimpe = ?,
         withholding_agent = ?, city = ?, phones = ?, address = ?, decimals = ?, notification_email = ?,
         default_warranty = ?, default_payment_terms = ?, dispatch_warehouse_id = ?,
-        proforma_prefix = ?, proforma_validity_days = ?, iva_rate = ?, company_email = ?, website = ?,
+        proforma_prefix = ?, order_prefix = ?, proforma_validity_days = ?, iva_rate = ?, company_email = ?, website = ?,
         bank_accounts = ?, proforma_terms = ?, pdf_color_primary = ?, pdf_color_accent = ?, updated_at = ?
     WHERE id = 1
   `).run(
@@ -261,7 +283,7 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
     values.special_taxpayer, values.large_taxpayer, values.exporter, values.exporter_type, values.rimpe,
     values.withholding_agent, values.city, values.phones, values.address, values.decimals, values.notification_email,
     values.default_warranty, values.default_payment_terms, values.dispatch_warehouse_id,
-    values.proforma_prefix, values.proforma_validity_days, values.iva_rate, values.company_email, values.website,
+    values.proforma_prefix, values.order_prefix, values.proforma_validity_days, values.iva_rate, values.company_email, values.website,
     values.bank_accounts, values.proforma_terms, values.pdf_color_primary, values.pdf_color_accent, nowEcuador()
   );
 
@@ -294,6 +316,12 @@ router.post('/', requirePermission('config_empresa', 'modificar'), (req, res, ne
       ? (await db.prepare('SELECT COALESCE(full_name, username) AS n FROM users WHERE id = ANY(?::int[]) ORDER BY 1').all(approverIds)).map((r) => r.n).join(', ')
       : 'ninguno';
     await logActivity(req, `Cambió los aprobadores de proformas: ${names}`);
+  }
+
+  if (nextNumber !== numbering.order_next_number) {
+    // setval(n, false): la próxima orden toma exactamente n.
+    await db.prepare("SELECT setval('order_number_seq', ?, false)").get(nextNumber);
+    await logActivity(req, `Cambió la numeración de órdenes de pedido: la próxima será la ${nextNumber}`);
   }
 
   clearBrandCache();

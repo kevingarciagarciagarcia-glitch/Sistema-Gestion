@@ -75,7 +75,7 @@
               <td>
                 <span class="pf-status" style="--c: <%= p.state.color %>;"><%= p.state.label %></span>
                 <% if (p.mineToApprove) { %><br><span class="pf-mine">Por aprobar (tú)</span><% } %>
-                <% if (p.sales_order_id) { %><br><a href="/pedidos/<%= p.sales_order_id %>" style="font-size: 0.8rem;">Pedido #<%= p.sales_order_id %></a><% } %>
+                <% if (p.sales_order_id) { %><br><a href="/pedidos/<%= p.sales_order_id %>" style="font-size: 0.8rem;">Pedido <%= p.sales_order_code || '#' + p.sales_order_id %></a><% } %>
               </td>
               <td class="muted" style="font-size: 0.82rem;"><%= p.last_sent ? p.last_sent.slice(0, 16).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1') : 'Sin enviar' %></td>
               <td class="actions-cell">

@@ -8,7 +8,7 @@
 
 <div class="toolbar">
   <form class="search-box" method="get" action="/pedidos">
-    <input type="text" name="q" placeholder="Buscar por cliente o N° proforma..." value="<%= search %>">
+    <input type="text" name="q" placeholder="Buscar por N° OP, cliente o N° proforma..." value="<%= search %>">
   </form>
   <a class="btn" href="/pedidos/new">+ Nueva orden</a>
 </div>
@@ -31,7 +31,7 @@
         <% orders.forEach(o => { %>
           <tr class="batch-row" data-batch-toggle>
             <td><button type="button" class="batch-toggle-btn" aria-label="Mostrar detalle">▸</button></td>
-            <td><strong>#<%= o.id %></strong></td>
+            <td style="white-space: nowrap;"><strong><%= o.code || '#' + o.id %></strong></td>
             <td><%= o.client %></td>
             <td><%= o.proforma_number || '—' %></td>
             <td><%= o.order_date || '—' %></td>

@@ -566,11 +566,11 @@ async function canReverseLine(executor, line) {
 // Despacho de Logística que generó esta hoja (si lo hay). Esas hojas no se editan ni eliminan
 // desde Movimientos: se corrigen eliminando el despacho en Logística, que revierte el stock.
 async function getDispatchForBatch(batchId) {
-  return db.prepare('SELECT id, order_id FROM order_dispatches WHERE movement_batch_id = ?').get(batchId);
+  return db.prepare('SELECT d.id, d.order_id, so.code AS order_code FROM order_dispatches d LEFT JOIN sales_orders so ON so.id = d.order_id WHERE d.movement_batch_id = ?').get(batchId);
 }
 
 function dispatchLockMessage(dispatch) {
-  return `Esta hoja la generó el despacho #${dispatch.id} de la orden de pedido #${dispatch.order_id} y no se puede editar ni eliminar desde Movimientos. Para corregirla, elimina el despacho en Logística.`;
+  return `Esta hoja la generó el despacho #${dispatch.id} de la orden de pedido ${dispatch.order_code || `#${dispatch.order_id}`} y no se puede editar ni eliminar desde Movimientos. Para corregirla, elimina el despacho en Logística.`;
 }
 
 async function getBatchLines(batchId) {

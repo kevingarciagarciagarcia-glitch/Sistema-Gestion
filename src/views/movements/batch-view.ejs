@@ -21,7 +21,7 @@
 <% } %>
 <% if (dispatch && !query.error) { %>
   <div class="alert no-print">
-    🔒 Hoja generada por el despacho #<%= dispatch.id %> de la orden de pedido #<%= dispatch.order_id %>: no se puede editar ni eliminar desde Movimientos.
+    🔒 Hoja generada por el despacho #<%= dispatch.id %> de la orden de pedido <%= dispatch.order_code || '#' + dispatch.order_id %>: no se puede editar ni eliminar desde Movimientos.
     Para corregirla, elimina el despacho en
     <% if (hasPermission('logistica', 'consultar')) { %><a href="/logistica/<%= dispatch.order_id %>">Logística</a><% } else { %>Logística<% } %>.
   </div>

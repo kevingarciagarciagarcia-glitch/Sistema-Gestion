@@ -81,12 +81,14 @@ function filterSql(f) {
   if (f.ambiente) add('i.environment = ?', Number(f.ambiente));
   if (f.q) {
     const like = `%${f.q.replace(/[\\%_]/g, '\\$&')}%`;
-    add('(i.number ILIKE ? OR i.buyer_name ILIKE ? OR i.buyer_id ILIKE ? OR i.access_key = ? OR i.sales_order_id::text = ?)', like, like, like, f.q, f.q);
+    add('(i.number ILIKE ? OR i.buyer_name ILIKE ? OR i.buyer_id ILIKE ? OR i.access_key = ? OR i.sales_order_id::text = ?'
+      + ' OR i.sales_order_id IN (SELECT so.id FROM sales_orders so WHERE so.code ILIKE ?))', like, like, like, f.q, f.q, like);
   }
   return { where: where.join(' AND '), params };
 }
 
 const LIST_COLUMNS = `i.id, i.number, i.environment, i.issue_date, i.buyer_name, i.buyer_id, i.status, i.sales_order_id, i.dispatch_id,
+  (SELECT so.code FROM sales_orders so WHERE so.id = i.sales_order_id) AS sales_order_code,
   i.subtotal_without_taxes, i.total_discount, i.total_tax, i.total, i.access_key, i.authorization_date, i.emailed_at, i.accounting_error, i.void_date, i.void_reason`;
 
 router.get('/', requirePermission('facturas', 'consultar'), asyncHandler(async (req, res) => {
@@ -119,7 +121,7 @@ router.get('/exportar', requirePermission('facturas', 'consultar'), asyncHandler
   sheet.columns = [
     { header: 'Fecha', key: 'issue_date', width: 12 }, { header: 'Número', key: 'number', width: 20 }, { header: 'Ambiente', key: 'environment', width: 13 },
     { header: 'Estado', key: 'status', width: 18 }, { header: 'Identificación', key: 'buyer_id', width: 16 }, { header: 'Cliente', key: 'buyer_name', width: 40 },
-    { header: 'Orden', key: 'sales_order_id', width: 9 }, { header: 'Subtotal', key: 'subtotal', width: 13 }, { header: 'Descuento', key: 'discount', width: 12 },
+    { header: 'Orden', key: 'sales_order_code', width: 12 }, { header: 'Subtotal', key: 'subtotal', width: 13 }, { header: 'Descuento', key: 'discount', width: 12 },
     { header: 'IVA', key: 'tax', width: 12 }, { header: 'Total', key: 'amount', width: 13 }, { header: 'Autorización', key: 'authorization_date', width: 20 },
     { header: 'Clave de acceso', key: 'access_key', width: 54 }, { header: 'Anulación', key: 'void_date', width: 12 }, { header: 'Motivo', key: 'void_reason', width: 30 }
   ];
@@ -127,6 +129,7 @@ router.get('/exportar', requirePermission('facturas', 'consultar'), asyncHandler
   for (const r of rows) {
     sheet.addRow({
       ...r, environment: ENVIRONMENTS[r.environment] || '', status: statusInfo(r.status).label, number: r.number || `Borrador #${r.id}`,
+      sales_order_code: r.sales_order_code || (r.sales_order_id ? `#${r.sales_order_id}` : ''),
       subtotal: Number(r.subtotal_without_taxes), discount: Number(r.total_discount), tax: Number(r.total_tax), amount: Number(r.total)
     });
   }
@@ -192,7 +195,7 @@ async function stateFromOrder(orderId, dispatchId, companyRate) {
   const person = order.client_id ? await db.prepare('SELECT * FROM people WHERE id = ?').get(order.client_id) : null;
   const buyer = person ? personBuyer(person) : { buyer_id_type: '', buyer_id: '', buyer_name: order.client };
   const state = {
-    header: { ...buyer, sales_order_id: order.id, dispatch_id: dispatchId, seller_id: order.seller_id },
+    header: { ...buyer, sales_order_id: order.id, sales_order_code: order.code, dispatch_id: dispatchId, seller_id: order.seller_id },
     items: items.filter((it) => pending.get(it.id) > 0).slice(0, MAX_ITEMS).map((it) => {
       const size = [it.width, it.length, it.thickness].filter((v) => v !== null && v !== undefined);
       const code = it.sku || it.product_code || `OP${order.id}-${it.item_number}`;

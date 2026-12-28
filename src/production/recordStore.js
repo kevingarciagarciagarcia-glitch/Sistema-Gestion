@@ -29,7 +29,7 @@ export async function orderInfos(executor, ids) {
       CASE WHEN se.is_manual = 1 THEN se.manual_qty_per_bundle ELSE soi.qty_per_bundle END AS per_bundle,
       CASE WHEN se.is_manual = 1 THEN se.manual_client ELSE so.client END AS client,
       CASE WHEN se.is_manual = 1 THEN se.manual_product ELSE soi.product END AS product,
-      soi.width, soi.length, so.id AS sales_order_id, soi.item_number,
+      soi.width, soi.length, so.id AS sales_order_id, so.code AS sales_order_code, soi.item_number,
       (SELECT p2.id FROM production_orders p2 WHERE po.process = 'sellado' AND p2.sales_order_item_id = po.sales_order_item_id AND p2.process = 'impresion' LIMIT 1) AS seal_print_po,
       (SELECT p3.id FROM production_orders p3 WHERE po.process = 'sellado' AND p3.sales_order_item_id = po.sales_order_item_id AND p3.process = 'extrusion' LIMIT 1) AS seal_ext_po
     FROM production_orders po
@@ -67,7 +67,7 @@ export async function orderInfos(executor, ids) {
       sealSourceProcess: r.process === 'sellado' && !r.is_manual ? (r.seal_print_po ? 'impresion' : r.seal_ext_po ? 'extrusion' : null) : null,
       client: r.client || '', product: r.product || '', measure, color: r.color || '',
       rollWidth: r.roll_width, thickness: r.thickness,
-      order: r.is_manual ? 'Sellado manual' : r.sales_order_id ? `Pedido #${r.sales_order_id} · Ítem ${r.item_number}` : ''
+      order: r.is_manual ? 'Sellado manual' : r.sales_order_id ? `Pedido ${r.sales_order_code || `#${r.sales_order_id}`} · Ítem ${r.item_number}` : ''
     }];
   }));
 }

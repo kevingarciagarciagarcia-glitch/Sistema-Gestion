@@ -12,7 +12,7 @@
 <div class="toolbar pf-head">
   <div>
     <h1 style="margin: 0;">Proforma <%= p.code %> <span class="pf-status" style="--c: <%= state.color %>;"><%= state.label %></span></h1>
-    <div class="muted">Emitida el <%= dmy(p.issue_date) %> · válida hasta el <%= dmy(p.valid_until) %><% if (p.order_id) { %> · <a href="/pedidos/<%= p.order_id %>">Orden de pedido #<%= p.order_id %></a><% } %></div>
+    <div class="muted">Emitida el <%= dmy(p.issue_date) %> · válida hasta el <%= dmy(p.valid_until) %><% if (p.order_id) { %> · <a href="/pedidos/<%= p.order_id %>">Orden de pedido <%= p.order_code || '#' + p.order_id %></a><% } %></div>
   </div>
   <a class="btn secondary" href="/pedidos/proformas">Volver</a>
 </div>
@@ -48,10 +48,10 @@
       <p class="pf-approved">✔ Aprobada por <strong><%= p.approved_by_name %></strong> el <%= String(p.approved_at || '').slice(0, 16).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1') %></p>
     <% } %>
     <% if (isConverted) { %>
-      <p><% if (p.order_id) { %>Ya es la <a href="/pedidos/<%= p.order_id %>">orden de pedido #<%= p.order_id %></a>.<% } else { %>Se pasó a orden de pedido, pero esa orden ya no existe.<% } %></p>
+      <p><% if (p.order_id) { %>Ya es la <a href="/pedidos/<%= p.order_id %>">orden de pedido <%= p.order_code || '#' + p.order_id %></a>.<% } else { %>Se pasó a orden de pedido, pero esa orden ya no existe.<% } %></p>
       <% if (canConvert) { %>
         <div class="pf-approval-actions">
-          <form class="inline" method="post" action="/pedidos/proformas/<%= p.id %>/reversar-pedido" data-confirm="¿Reversar el paso a pedido de la proforma <%= p.code %>?<%= p.order_id ? ` Se eliminará la orden de pedido #${p.order_id}` : '' %> y la proforma volverá a «Aprobada». Solo se puede si la orden aún no tiene producción ni despachos.">
+          <form class="inline" method="post" action="/pedidos/proformas/<%= p.id %>/reversar-pedido" data-confirm="¿Reversar el paso a pedido de la proforma <%= p.code %>?<%= p.order_id ? ` Se eliminará la orden de pedido ${p.order_code || '#' + p.order_id}` : '' %> y la proforma volverá a «Aprobada». Solo se puede si la orden aún no tiene producción ni despachos.">
             <button class="btn secondary" type="submit">↩ Reversar orden de pedido</button>
           </form>
         </div>

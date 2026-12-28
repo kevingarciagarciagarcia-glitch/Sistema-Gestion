@@ -7,6 +7,7 @@ import { getColorHexMap } from '../colorPalette.js';
 import { statusInfo } from '../einvoice/catalogs.js';
 import { invoiceLock, orderBilling } from '../einvoice/invoiceStore.js';
 import { todayInEcuador } from '../orderDetails.js';
+import { orderCodeById, orderLabel, orderNumberMatches } from '../orderCode.js';
 import { LAST_MOVE_SQL, TRIAGE_LEVELS, cityKey, compareByTriage, countByTriage, groupByProvince, levelsFor, provinceOf, stalledDaysOf, triageOf } from '../orderTriage.js';
 import { loadTriageLimits } from '../triageStore.js';
 import { adjustWarehouseStock, getWarehouseStock, findConversionFactor, reverseLineEffect } from './movements.js';
@@ -118,7 +119,7 @@ router.get('/', requirePermission('logistica', 'consultar'), asyncHandler(async 
   if (to) orders = orders.filter((o) => o.order_date && o.order_date <= to);
   if (search) {
     orders = orders.filter((o) => {
-      if (String(o.id).includes(search)) return true;
+      if (orderNumberMatches(o, search, { partial: true })) return true;
       if (o.client.toLowerCase().includes(search)) return true;
       return o.items.some((it) => (it.product || '').toLowerCase().includes(search) || (it.product_code || '').toLowerCase().includes(search));
     });
@@ -295,7 +296,7 @@ router.post('/:id/despachar', requirePermission('logistica', 'agregar'), asyncHa
     }
 
     if (egressByProduct.size > 0) {
-      const reason = `Despacho #${dispatchId} de la orden de pedido #${order.id}${reference?.trim() ? ` · ${reference.trim()}` : ''}`;
+      const reason = `Despacho #${dispatchId} de la orden de pedido ${orderLabel(order)}${reference?.trim() ? ` · ${reference.trim()}` : ''}`;
       const batch = await tx.prepare(`
         INSERT INTO movement_batches (type, warehouse_id, reason, load_type, client_name, order_number, created_by)
         VALUES ('out', ?, ?, 'terminado', ?, ?, ?)
@@ -326,7 +327,7 @@ router.post('/:id/despachar', requirePermission('logistica', 'agregar'), asyncHa
     return back('No se pudo registrar el despacho');
   }
 
-  await logActivity(req, `Registró el despacho #${dispatchId} para la orden de pedido #${order.id} ("${order.client}")${batchId ? ` con la hoja de salida #${batchId}` : ''}`);
+  await logActivity(req, `Registró el despacho #${dispatchId} para la orden de pedido ${orderLabel(order)} ("${order.client}")${batchId ? ` con la hoja de salida #${batchId}` : ''}`);
   const notice = [
     batchId ? `Despacho registrado. Se generó la hoja de salida #${batchId} en Movimientos.` : 'Despacho registrado.',
     skipped.length ? `Sin egreso (se producen o no están en inventario): ${skipped.join(', ')}.` : ''
@@ -360,7 +361,7 @@ router.post('/:id/despachos/:dispatchId/delete', requirePermission('logistica', 
     return res.redirect(`/logistica/${req.params.id}?error=${encodeURIComponent('No se pudo eliminar el despacho')}`);
   }
 
-  await logActivity(req, `Eliminó el despacho #${dispatch.id} de la orden de pedido #${req.params.id}${dispatch.movement_batch_id ? ` y su hoja de salida #${dispatch.movement_batch_id}` : ''}`);
+  await logActivity(req, `Eliminó el despacho #${dispatch.id} de la orden de pedido ${await orderCodeById(db, req.params.id)}${dispatch.movement_batch_id ? ` y su hoja de salida #${dispatch.movement_batch_id}` : ''}`);
   res.redirect(`/logistica/${req.params.id}?ok=${encodeURIComponent(dispatch.movement_batch_id ? 'Despacho eliminado. Se eliminó su hoja de salida y el stock volvió a la bodega.' : 'Despacho eliminado.')}`);
 }));
 

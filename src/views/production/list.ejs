@@ -33,7 +33,7 @@
             <tr data-status="<%= order.status %>" <%= query.estado && query.estado !== order.status ? 'hidden' : '' %>>
               <td><strong><%= order.process_label %><%= order.is_manual ? ' (manual)' : '' %></strong></td>
               <td><%= order.order_code || '—' %></td>
-              <td><%= order.sales_order_id ? `OP-${order.sales_order_id}` : '—' %></td>
+              <td><%= order.sales_order_id ? (order.sales_order_code || `#${order.sales_order_id}`) : '—' %></td>
               <td><%= order.is_manual ? order.client : `${order.item_number} · ${order.client || '—'}` %></td>
               <td><%= order.product || '—' %></td>
               <td><%= order.delivery_date || '—' %></td>

@@ -1620,6 +1620,37 @@ async function initSchema() {
     );
   `);
 
+  // Numeración de las órdenes de pedido (OP-00001): prefijo configurable en «Datos de la empresa» y su
+  // propia secuencia, aparte del id interno (que sigue en los enlaces). La asigna la base al insertar.
+  await exec(`
+    ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS order_prefix TEXT NOT NULL DEFAULT 'OP-';
+    CREATE SEQUENCE IF NOT EXISTS order_number_seq;
+    ALTER TABLE sales_orders ADD COLUMN IF NOT EXISTS number INTEGER;
+    ALTER TABLE sales_orders ADD COLUMN IF NOT EXISTS code TEXT;
+    CREATE OR REPLACE FUNCTION format_order_code(p_number INTEGER) RETURNS TEXT AS $fn$
+      SELECT COALESCE((SELECT order_prefix FROM company_settings WHERE id = 1), 'OP-')
+             || CASE WHEN length(p_number::text) < 5 THEN lpad(p_number::text, 5, '0') ELSE p_number::text END;
+    $fn$ LANGUAGE sql STABLE;
+    CREATE OR REPLACE FUNCTION assign_order_code() RETURNS trigger AS $fn$
+    BEGIN
+      IF NEW.number IS NULL THEN NEW.number := nextval('order_number_seq'); END IF;
+      IF NEW.code IS NULL THEN NEW.code := format_order_code(NEW.number); END IF;
+      RETURN NEW;
+    END;
+    $fn$ LANGUAGE plpgsql;
+    DROP TRIGGER IF EXISTS sales_orders_assign_code ON sales_orders;
+    CREATE TRIGGER sales_orders_assign_code BEFORE INSERT ON sales_orders
+      FOR EACH ROW EXECUTE FUNCTION assign_order_code();
+    -- Las órdenes que ya existían conservan su número: el de su id.
+    UPDATE sales_orders SET number = id WHERE number IS NULL;
+    UPDATE sales_orders SET code = format_order_code(number) WHERE code IS NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS sales_orders_number_key ON sales_orders (number);
+    SELECT setval('order_number_seq', m)
+      FROM (SELECT max(number) AS m FROM sales_orders) s
+     WHERE m IS NOT NULL
+       AND m > (SELECT CASE WHEN is_called THEN last_value ELSE last_value - 1 END FROM order_number_seq);
+  `);
+
   const { n: userCount } = await prepare('SELECT COUNT(*) AS n FROM users').get();
   if (Number(userCount) === 0) {
     await prepare(`

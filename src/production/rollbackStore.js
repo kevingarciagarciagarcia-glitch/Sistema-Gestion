@@ -14,14 +14,14 @@ const fail = (message) => { throw new RollbackError(message); };
 // Recibe una transacción. Devuelve { item, processes, records, allocations } para el log.
 export async function rollbackItem(tx, orderId, itemId) {
   const item = await tx.prepare(`
-    SELECT soi.id, soi.item_number, soi.product, so.client
+    SELECT soi.id, soi.item_number, soi.product, so.client, so.code AS order_code
     FROM sales_order_items soi
     JOIN sales_orders so ON so.id = soi.order_id
     WHERE soi.id = ? AND soi.order_id = ?
     FOR UPDATE OF soi
   `).get(itemId, orderId);
   if (!item) fail('El ítem no pertenece a esta orden de pedido.');
-  const label = `Pedido #${orderId}, ítem ${item.item_number}`;
+  const label = `Pedido ${item.order_code || `#${orderId}`}, ítem ${item.item_number}`;
 
   const plan = await tx.prepare('SELECT id FROM production_item_plans WHERE sales_order_item_id = ?').get(itemId);
   if (!plan) fail(`${label}: no tiene planificación ni producción que eliminar.`);

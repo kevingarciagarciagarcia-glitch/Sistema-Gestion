@@ -38,7 +38,7 @@
 %>
 <%- include('../partials/orders-header', { currentPage: isProforma ? 'proformas' : 'orders' }) %>
 
-<h1><%= isProforma ? (order?.id ? `Editar proforma ${order.code}` : 'Nueva proforma') : (order ? `Editar orden #${order.id}` : 'Nueva orden de pedido') %></h1>
+<h1><%= isProforma ? (order?.id ? `Editar proforma ${order.code}` : 'Nueva proforma') : (order ? `Editar orden ${order.code || '#' + order.id}` : 'Nueva orden de pedido') %></h1>
 
 <% if (query.error) { %>
   <div class="alert error" style="position: relative; padding-right: 2.5rem;">
@@ -207,10 +207,6 @@
 
     <h2>Detalles adicionales</h2>
     <div class="form-grid">
-      <div class="field" style="grid-column: 1 / -1;">
-        <label for="general_observation">Observación general</label>
-        <textarea id="general_observation" name="general_observation" rows="3" placeholder="Indicaciones generales del pedido"><%= order?.general_observation || '' %></textarea>
-      </div>
       <div class="field">
         <label for="delivery_method">Forma de entrega</label>
         <select id="delivery_method" name="delivery_method" required>
@@ -331,6 +327,12 @@
     <% } else { %>
     <div style="text-align: right; margin: 1rem 0; font-size: 1.1rem;">
       Subtotal: <strong id="order-subtotal">$0.00</strong>
+    </div>
+
+    <%# Al final de la orden, después de los productos. %>
+    <div class="field" style="margin-bottom: 1rem;">
+      <label for="general_observation">Observación general del pedido</label>
+      <textarea id="general_observation" name="general_observation" rows="3" placeholder="Indicaciones generales del pedido"><%= order?.general_observation || '' %></textarea>
     </div>
 
     <button class="btn" type="submit">Guardar orden</button>

@@ -11,7 +11,7 @@
   <div>
     <h1 style="margin: 0;"><%= invoice ? `Editar factura ${invoice.number || `borrador #${invoice.id}`}` : 'Nueva factura' %></h1>
     <div class="muted">
-      <% if (h.sales_order_id) { %>Orden de pedido <a href="/pedidos/<%= h.sales_order_id %>">#<%= h.sales_order_id %></a><%= h.dispatch_id ? ` · despacho #${h.dispatch_id}` : '' %> · <% } %>
+      <% if (h.sales_order_id) { %>Orden de pedido <a href="/pedidos/<%= h.sales_order_id %>"><%= h.sales_order_code || '#' + h.sales_order_id %></a><%= h.dispatch_id ? ` · despacho #${h.dispatch_id}` : '' %> · <% } %>
       Fecha de emisión: <%= (invoice?.number ? invoice.issue_date : today).split('-').reverse().join('/') %>
       <% if (environment === 1) { %> · <strong style="color: var(--warning);">Ambiente de PRUEBAS</strong><% } %>
     </div>

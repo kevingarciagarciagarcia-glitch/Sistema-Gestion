@@ -35,6 +35,7 @@ import { MACHINE_TYPES } from '../production/machineSpecs.js';
 import { getTares, orderInfos, progressByOrders, progressWithout, recordUsage, recordsOf, usageText } from '../production/recordStore.js';
 import { AREAS as RECORD_AREAS, PIECE_LABELS, SOURCE_LABELS, progressLabel } from '../production/records.js';
 import { RollbackError, rollbackItem } from '../production/rollbackStore.js';
+import { orderCodeById } from '../orderCode.js';
 import {
   MAX_OPTION_NAME_LENGTH, RecipeStockError, attachRawMaterials, cleanOptionName, extrusionChoices,
   getAdditives, getMaterials, kgVsOrder, materialKeyFromName, materialLabels, parseAdditives, rawMaterialOptions
@@ -179,7 +180,7 @@ async function getProductionOrder(id) {
   return db.prepare(`
     SELECT
       po.id AS production_id, po.process, po.sequence, po.status, po.created_at,
-      so.id AS sales_order_id, so.client, so.order_date, so.delivery_date, so.proforma_number,
+      so.id AS sales_order_id, so.code AS sales_order_code, so.client, so.order_date, so.delivery_date, so.proforma_number,
       soi.id AS sales_order_item_id, soi.item_number, soi.type AS item_type, soi.product,
       soi.color AS item_color, soi.width AS item_width, soi.length AS item_length,
       soi.thickness AS item_thickness, soi.has_fuelle, soi.fuelle_type,
@@ -237,7 +238,7 @@ async function renderOrderList(req, res, process) {
   const orders = await db.prepare(`
     SELECT
       po.id AS production_id, po.process, po.status, po.created_at,
-      so.id AS sales_order_id, so.client, so.delivery_date,
+      so.id AS sales_order_id, so.code AS sales_order_code, so.client, so.delivery_date,
       soi.item_number, soi.product,
       COALESCE(eo.extrusion_code, io.impresion_code, se.sellado_code) AS order_code,
       se.is_manual, se.manual_client, se.manual_product
@@ -327,7 +328,7 @@ async function itemsWithProgress(orderIds) {
 
 router.get('/pedidos', requirePermission('ordenes_produccion', 'consultar'), asyncHandler(async (req, res) => {
   const orders = await db.prepare(`
-    SELECT so.id, so.client, so.order_date, so.delivery_date, so.proforma_number
+    SELECT so.id, so.number, so.code, so.client, so.order_date, so.delivery_date, so.proforma_number
     FROM sales_orders so
     ORDER BY so.id DESC
   `).all();
@@ -358,6 +359,7 @@ router.get('/pedidos', requirePermission('ordenes_produccion', 'consultar'), asy
 // Los códigos de las órdenes borradas no se reutilizan.
 router.post('/pedidos/:orderId/items/:itemId/reversar', requirePermission('reversar_planificacion', 'eliminar'), asyncHandler(async (req, res) => {
   const orderId = Number(req.params.orderId);
+  const opLabel = await orderCodeById(db, orderId);
   const itemId = Number(req.params.itemId);
   // Se vuelve a la pantalla desde donde se pulsó RP: la lista de pedidos o el detalle de planificación.
   const back = req.body?.return_to === 'detalle'
@@ -382,7 +384,7 @@ router.post('/pedidos/:orderId/items/:itemId/reversar', requirePermission('rever
     const plan = await tx.prepare('SELECT id FROM production_item_plans WHERE sales_order_item_id = ?').get(itemId);
     if (!plan) {
       await tx.rollback();
-      return errorRedirect(res, back, `Pedido #${orderId}, ítem ${item.item_number}: no tiene planificación.`);
+      return errorRedirect(res, back, `Pedido ${opLabel}, ítem ${item.item_number}: no tiene planificación.`);
     }
     processes = await tx.prepare(`
       SELECT id, process, status FROM production_orders WHERE sales_order_item_id = ? ORDER BY sequence FOR UPDATE
@@ -397,16 +399,16 @@ router.post('/pedidos/:orderId/items/:itemId/reversar', requirePermission('rever
     `).get(processes.map((p) => p.id)) : null;
     if (recorded) {
       await tx.rollback();
-      return errorRedirect(res, back, `Pedido #${orderId}, ítem ${item.item_number}: No se puede reversar, ya tiene rollos o bultos registrados en Registro de producción.`);
+      return errorRedirect(res, back, `Pedido ${opLabel}, ítem ${item.item_number}: No se puede reversar, ya tiene rollos o bultos registrados en Registro de producción.`);
     }
     if (producedInShift) {
       await tx.rollback();
-      return errorRedirect(res, back, `Pedido #${orderId}, ítem ${item.item_number}: No se puede reversar, ya tiene producción registrada en un turno.`);
+      return errorRedirect(res, back, `Pedido ${opLabel}, ítem ${item.item_number}: No se puede reversar, ya tiene producción registrada en un turno.`);
     }
     if (started.length > 0) {
       await tx.rollback();
       const detail = started.map((p) => `${PROCESS_LABELS[p.process]} (${STATUS_LABELS[p.status]})`).join(', ');
-      return errorRedirect(res, back, `Pedido #${orderId}, ítem ${item.item_number}: No se puede reversar, mantiene producciones en proceso (${detail}).`);
+      return errorRedirect(res, back, `Pedido ${opLabel}, ítem ${item.item_number}: No se puede reversar, mantiene producciones en proceso (${detail}).`);
     }
 
     // Las OP «Planificado» se sacan primero de las colas de sus máquinas.
@@ -420,14 +422,15 @@ router.post('/pedidos/:orderId/items/:itemId/reversar', requirePermission('rever
   }
 
   const labels = processes.map((p) => PROCESS_LABELS[p.process]).join(', ') || 'sin órdenes';
-  await logActivity(req, `Reversó la planificación del ítem ${item.item_number} del pedido #${orderId} ("${item.client}"): ${labels}`);
-  res.redirect(`${back}&ok=${encodeURIComponent(`Pedido #${orderId}, ítem ${item.item_number}: se reversó la planificación. Ya se puede volver a planificar.`)}`);
+  await logActivity(req, `Reversó la planificación del ítem ${item.item_number} del pedido ${opLabel} ("${item.client}"): ${labels}`);
+  res.redirect(`${back}&ok=${encodeURIComponent(`Pedido ${opLabel}, ítem ${item.item_number}: se reversó la planificación. Ya se puede volver a planificar.`)}`);
 }));
 
 // Retroceso total de un ítem (permiso especial «Eliminar historial de producción»): borra su
 // producción registrada y su planificación aunque ya haya empezado. Pide escribir ELIMINAR.
 router.post('/pedidos/:orderId/items/:itemId/retroceso', requirePermission('eliminar_historial_produccion', 'eliminar'), asyncHandler(async (req, res) => {
   const orderId = Number(req.params.orderId);
+  const opLabel = await orderCodeById(db, orderId);
   const itemId = Number(req.params.itemId);
   const back = req.body?.return_to === 'detalle'
     ? `/produccion/pedidos/${orderId}/detalle?item=${itemId}`
@@ -449,10 +452,10 @@ router.post('/pedidos/:orderId/items/:itemId/retroceso', requirePermission('elim
 
   const { item, processes, records, allocations } = result;
   const labels = processes.map((p) => `${PROCESS_LABELS[p.process]} (${STATUS_LABELS[p.status]})`).join(', ') || 'sin órdenes';
-  await logActivity(req, `Eliminó el historial de producción del ítem ${item.item_number} del pedido #${orderId} ("${item.client}"): ${labels}; ${records} rollos/bultos y ${allocations} asignaciones de turno borrados`);
+  await logActivity(req, `Eliminó el historial de producción del ítem ${item.item_number} del pedido ${opLabel} ("${item.client}"): ${labels}; ${records} rollos/bultos y ${allocations} asignaciones de turno borrados`);
   // El detalle ya no existe si el pedido se quedó sin planificación: se vuelve a la lista.
   const target = back.includes('/detalle') ? `/produccion/pedidos?abrir=${orderId}` : back;
-  res.redirect(`${target}&ok=${encodeURIComponent(`Pedido #${orderId}, ítem ${item.item_number}: se eliminó su historial de producción (${records} rollos/bultos). Ya se puede volver a planificar.`)}`);
+  res.redirect(`${target}&ok=${encodeURIComponent(`Pedido ${opLabel}, ítem ${item.item_number}: se eliminó su historial de producción (${records} rollos/bultos). Ya se puede volver a planificar.`)}`);
 }));
 
 // Detalle de solo lectura de lo ya planificado en un pedido (permiso especial).
@@ -582,6 +585,7 @@ router.get('/pedidos/:orderId', requirePermission('ordenes_produccion', 'agregar
 
 router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produccion', 'agregar'), asyncHandler(async (req, res) => {
   const orderId = Number(req.params.orderId);
+  const opLabel = await orderCodeById(db, orderId);
   const itemId = Number(req.params.itemId);
   const back = `/produccion/pedidos/${orderId}`;
   const rawProcesses = req.body.processes || [];
@@ -694,7 +698,7 @@ router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produc
   }
 
   const labels = processes.map((process) => PROCESS_LABELS[process]).join(', ');
-  await logActivity(req, `Creó las órdenes de ${labels} del ítem ${item.item_number} de la orden de pedido #${orderId}`);
+  await logActivity(req, `Creó las órdenes de ${labels} del ítem ${item.item_number} de la orden de pedido ${opLabel}`);
   res.redirect(`${back}?ok=${encodeURIComponent(`Ítem ${item.item_number}: se crearon las órdenes de ${labels}.`)}`);
 }));
 

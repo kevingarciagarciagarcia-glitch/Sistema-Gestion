@@ -219,6 +219,15 @@
             <span class="hint">Si un color es muy claro, el PDF lo oscurece para que el texto blanco se lea bien.</span>
           </td>
         </tr>
+        <tr class="section-row"><td colspan="2"><strong>Órdenes de pedido</strong> <span class="hint" style="display: inline;">Numeración que se muestra en pantallas e impresiones</span></td></tr>
+        <tr>
+          <td><label for="order_prefix">Prefijo de numeración:</label><span class="hint">Ej.: OP- → OP-00001. Las órdenes ya creadas conservan su código</span></td>
+          <td><input type="text" id="order_prefix" name="order_prefix" maxlength="10" value="<%= s.order_prefix ?? 'OP-' %>" <%= dis %>></td>
+        </tr>
+        <tr>
+          <td><label for="order_next_number">Próximo número:</label><span class="hint">Número de la siguiente orden<% if (s.order_max_number) { %>; debe ser mayor que <%= s.order_max_number %>, el último usado<% } %></span></td>
+          <td><input type="number" id="order_next_number" name="order_next_number" min="1" step="1" value="<%= s.order_next_number ?? 1 %>" <%= dis %>></td>
+        </tr>
         <tr class="section-row"><td colspan="2"><strong>Proformas</strong> <span class="hint" style="display: inline;">Datos que salen en el PDF que se envía al cliente</span></td></tr>
         <tr>
           <td><label>Aprueban las proformas:</label><span class="hint">Solo estos usuarios pueden aprobar (o quitar la aprobación de) una proforma</span></td>

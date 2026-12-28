@@ -51,7 +51,7 @@ export async function getInvoice(id, executor = db) {
     SELECT i.*, ep.establishment, ep.point, ep.establishment_address, ep.description AS point_description,
       COALESCE(u.full_name, u.username) AS created_by_name,
       -- Vendedor que rige: el elegido en la factura o el de su orden de pedido.
-      COALESCE(i.seller_id, so.seller_id) AS effective_seller_id, sl.name AS seller_name
+      COALESCE(i.seller_id, so.seller_id) AS effective_seller_id, sl.name AS seller_name, so.code AS sales_order_code
     FROM invoices i JOIN emission_points ep ON ep.id = i.emission_point_id LEFT JOIN users u ON u.id = i.created_by
     LEFT JOIN sales_orders so ON so.id = i.sales_order_id
     LEFT JOIN sellers sl ON sl.id = COALESCE(i.seller_id, so.seller_id)

@@ -215,12 +215,12 @@ export async function sourceLinks(executor, entries) {
   }
   const dispatchIds = ids('despacho');
   if (dispatchIds.length) {
-    const rows = await executor.prepare('SELECT id, order_id FROM order_dispatches WHERE id = ANY(?::int[])').all(dispatchIds);
+    const rows = await executor.prepare('SELECT d.id, d.order_id, so.code AS order_code FROM order_dispatches d LEFT JOIN sales_orders so ON so.id = d.order_id WHERE d.id = ANY(?::int[])').all(dispatchIds);
     const byId = new Map(rows.map((r) => [r.id, r]));
     for (const id of dispatchIds) {
       const d = byId.get(id);
       out[`despacho:${id}`] = d
-        ? { label: `Despacho #${id} · Orden #${d.order_id}`, url: `/logistica/${d.order_id}` }
+        ? { label: `Despacho #${id} · Orden ${d.order_code || `#${d.order_id}`}`, url: `/logistica/${d.order_id}` }
         : { label: `Despacho #${id} (eliminado)`, url: null };
     }
   }

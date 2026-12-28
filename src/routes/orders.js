@@ -21,6 +21,7 @@ import { USE_TYPES_AGG_SQL, compositionChoices, getProductComposition, parseComp
 import { firstPhone } from '../personFields.js';
 import { statusInfo } from '../einvoice/catalogs.js';
 import { InvoiceError, inTransaction, invoiceLock, orderBilling } from '../einvoice/invoiceStore.js';
+import { orderCodeById, orderLabel } from '../orderCode.js';
 
 const router = Router();
 // defParamCharset utf8: conserva tildes y «ñ» en el nombre de la imagen.
@@ -420,10 +421,10 @@ router.get('/', requirePermission('ordenes', 'consultar'), asyncHandler(async (r
     LEFT JOIN sellers s ON s.id = o.seller_id
     LEFT JOIN sales_order_items i ON i.order_id = o.id
     LEFT JOIN production_item_plans plan ON plan.sales_order_item_id = i.id
-    WHERE o.client ILIKE ? OR o.proforma_number ILIKE ?
+    WHERE o.client ILIKE ? OR o.proforma_number ILIKE ? OR o.code ILIKE ? OR o.number::text = ?
     GROUP BY o.id, s.name
     ORDER BY o.id DESC
-  `).all(`%${search}%`, `%${search}%`);
+  `).all(`%${search}%`, `%${search}%`, `%${search}%`, search.replace(/^#\s*/, '').replace(/^0+(?=\d)/, ''));
 
   const orderIds = orders.map((o) => o.id);
   const items = orderIds.length > 0
@@ -485,7 +486,7 @@ router.post('/', requirePermission('ordenes', 'agregar'), asyncHandler(async (re
 
   await saveOrderItems(info.lastInsertRowid, items);
   await recordOrderCreated(req, info.lastInsertRowid);
-  await logActivity(req, `Creó la orden de pedido #${info.lastInsertRowid} para "${header.client}"`);
+  await logActivity(req, `Creó la orden de pedido ${await orderCodeById(db, info.lastInsertRowid)} para "${header.client}"`);
   res.redirect(`/pedidos/${info.lastInsertRowid}`);
 }));
 
@@ -744,7 +745,7 @@ router.post('/:id', requirePermission('ordenes', 'modificar'), asyncHandler(asyn
     if (!(err instanceof InvoiceError)) throw err;
     return res.redirect(`/pedidos/${req.params.id}?error=${encodeURIComponent(err.message)}`);
   }
-  await logActivity(req, `Editó la orden de pedido #${req.params.id} para "${header.client}"`);
+  await logActivity(req, `Editó la orden de pedido ${await orderCodeById(db, req.params.id)} para "${header.client}"`);
   res.redirect(`/pedidos/${req.params.id}`);
 }));
 
@@ -759,7 +760,7 @@ router.post('/:id/delete', requirePermission('ordenes', 'eliminar'), asyncHandle
       const { changes } = await tx.prepare('DELETE FROM sales_orders WHERE id = ?').run(req.params.id);
       if (changes && order) {
         await emitNotification(tx, {
-          type: 'pedido_eliminado', data: { order_id: order.id, client: order.client }, link: '/pedidos',
+          type: 'pedido_eliminado', data: { order_id: order.id, order_code: order.code, client: order.client }, link: '/pedidos',
           sellerId: order.seller_id, actor: actorOf(req.user)
         });
       }
@@ -768,7 +769,7 @@ router.post('/:id/delete', requirePermission('ordenes', 'eliminar'), asyncHandle
     if (!(err instanceof InvoiceError)) throw err;
     return res.redirect(`/pedidos?error=${encodeURIComponent(err.message)}`);
   }
-  await logActivity(req, `Eliminó la orden de pedido #${req.params.id}${order ? ` ("${order.client}")` : ''}`);
+  await logActivity(req, `Eliminó la orden de pedido ${order ? `${orderLabel(order)} ("${order.client}")` : `#${req.params.id}`}`);
   res.redirect('/pedidos');
 }));
 

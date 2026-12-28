@@ -98,7 +98,7 @@
       <tbody>
         <% orders.forEach(o => { %>
           <tr class="<%= o.triage ? `triage-row triage-${o.triage.key}` : '' %>">
-            <td><strong>#<%= o.id %></strong></td>
+            <td style="white-space: nowrap;"><strong><%= o.code || '#' + o.id %></strong></td>
             <td><%- include('../partials/triage-badge', { triage: o.triage, stalledDays: o.stalledDays }) %></td>
             <td><%= o.client %><% if (o.city) { %><br><span class="muted" style="font-size: 0.78rem;"><%= o.city %></span><% } %></td>
             <td><%= o.order_date || '—' %></td>

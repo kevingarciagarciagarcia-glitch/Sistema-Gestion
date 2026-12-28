@@ -88,7 +88,7 @@
                     title="Ver ítems en producción" style="padding: 0.2rem 0.5rem;">▸</button>
                 <% } %>
               </td>
-              <td><strong>#<%= order.id %></strong></td>
+              <td style="white-space: nowrap;"><strong><%= order.code || '#' + order.id %></strong></td>
               <td><%= order.client %></td>
               <td><%= show(order.proforma_number) %></td>
               <td><%= show(order.order_date) %></td>
@@ -155,18 +155,18 @@
                             <% } else if (item.plan_id && item.has_started) { %>
                               <button type="button" class="btn danger rp-btn rp-locked" data-reverse aria-label="Reversar planificación (no disponible)" data-reverse-blocked
                                 title="Reversar planificación: no disponible, mantiene producciones en proceso"
-                                data-item-label="Ítem <%= item.item_number %> · <%= item.product %> · Pedido #<%= order.id %>"
+                                data-item-label="Ítem <%= item.item_number %> · <%= item.product %> · Pedido <%= order.code || '#' + order.id %>"
                                 data-processes="<%= JSON.stringify(item.processes.map((p) => ({ label: p.process_label, code: p.order_code, status: p.status, status_label: p.status_label }))) %>"><%- include('../partials/reverse-icon', { size: 28 }) %></button>
                             <% } else if (item.plan_id) { %>
                               <form method="post" action="/produccion/pedidos/<%= order.id %>/items/<%= item.id %>/reversar" style="margin: 0;"
-                                data-reverse-confirm data-item-number="<%= item.item_number %>" data-order-id="<%= order.id %>" data-item-label="<%= item.product %>"
+                                data-reverse-confirm data-item-number="<%= item.item_number %>" data-order-id="<%= order.id %>" data-order-code="<%= order.code || '' %>" data-item-label="<%= item.product %>"
                                 data-processes="<%= JSON.stringify(item.processes.map((p) => ({ process: p.process, label: p.process_label, code: p.order_code }))) %>">
                                 <button type="submit" class="btn danger rp-btn" data-reverse title="Reversar planificación" aria-label="Reversar planificación"><%- include('../partials/reverse-icon', { size: 28 }) %></button>
                               </form>
                             <% } %>
                             <% if (canRollback && item.plan_id) { %>
               <form method="post" action="/produccion/pedidos/<%= order.id %>/items/<%= item.id %>/retroceso" class="no-print" style="margin: 0;"
-                data-rollback-confirm data-item-number="<%= item.item_number %>" data-order-id="<%= order.id %>" data-item-label="<%= item.product %>">
+                data-rollback-confirm data-item-number="<%= item.item_number %>" data-order-id="<%= order.id %>" data-order-code="<%= order.code || '' %>" data-item-label="<%= item.product %>">
                 <input type="hidden" name="confirm" value="">
                 <button type="submit" class="btn danger rollback-btn" title="Eliminar historial de producción (retroceso total)" aria-label="Eliminar historial de producción">🗑️</button>
               </form>

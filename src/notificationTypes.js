@@ -106,7 +106,8 @@ const stage = (labels, key) => labels[key] || key || '—';
 // tone: 'success' (avance final), 'warning' (retroceso o error), 'info' (lo demás).
 export function describeNotification(type, data = {}) {
   const d = data || {};
-  const order = d.order_id ? `Pedido #${d.order_id}` : 'Pedido';
+  const orderRef = d.order_code || (d.order_id ? `#${d.order_id}` : '');
+  const order = orderRef ? `Pedido ${orderRef}` : 'Pedido';
   const withClient = (title, client) => (client ? `${title} · ${client}` : title);
   const proforma = withClient(`Proforma ${d.code || ''}`.trim(), d.client);
   const invoice = withClient(`Factura ${d.number || (d.invoice_id ? `borrador #${d.invoice_id}` : '')}`.trim(), d.buyer);
@@ -120,9 +121,9 @@ export function describeNotification(type, data = {}) {
     case 'pf_aprobacion_quitada':
       return { title: proforma, text: 'Se quitó la aprobación de la proforma.', tone: 'warning' };
     case 'pf_convertida':
-      return { title: proforma, text: `Se pasó a la orden de pedido #${d.order_id}.`, tone: 'success' };
+      return { title: proforma, text: `Se pasó a la orden de pedido ${orderRef}.`, tone: 'success' };
     case 'pf_reversada':
-      return { title: proforma, text: `Se reversó el paso a pedido${d.order_id ? ` (se eliminó la orden #${d.order_id})` : ''}.`, tone: 'warning' };
+      return { title: proforma, text: `Se reversó el paso a pedido${orderRef ? ` (se eliminó la orden ${orderRef})` : ''}.`, tone: 'warning' };
     case 'pf_vencida': {
       const date = String(d.valid_until || '').split('-').reverse().join('/');
       const text = d.accepted
@@ -186,7 +187,9 @@ export function describeNotification(type, data = {}) {
 export function presentNotification(row) {
   const type = notificationType(row.type);
   const module = notificationModule(type?.module);
-  const { title, text, tone } = describeNotification(row.type, row.data);
+  // order_code: el que trae el aviso o, si no, el de la orden que sigue existiendo.
+  const data = row.order_code && !row.data?.order_code ? { ...row.data, order_code: row.order_code } : row.data;
+  const { title, text, tone } = describeNotification(row.type, data);
   return {
     id: row.id,
     type: row.type,

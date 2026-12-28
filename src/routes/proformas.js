@@ -54,7 +54,7 @@ async function sellerForPdf(sellerId) {
 
 async function getProforma(id) {
   const proforma = await db.prepare(`
-    SELECT p.*, s.name AS seller_name, s.user_id AS seller_user_id, o.id AS order_id,
+    SELECT p.*, s.name AS seller_name, s.user_id AS seller_user_id, o.id AS order_id, o.code AS order_code,
       COALESCE(au.full_name, au.username) AS approved_by_name
     FROM proformas p
     LEFT JOIN sellers s ON s.id = p.seller_id
@@ -191,6 +191,7 @@ router.get('/', requirePermission('proformas', 'consultar'), asyncHandler(async 
   const rows = await db.prepare(`
     SELECT p.id, p.code, p.client, p.issue_date, p.valid_until, p.total, p.status, p.contact_email, p.contact_phone,
       p.sales_order_id, p.seller_id, s.name AS seller_name, s.user_id AS seller_user_id,
+      (SELECT so.code FROM sales_orders so WHERE so.id = p.sales_order_id) AS sales_order_code,
       (SELECT COUNT(*)::int FROM proforma_items i WHERE i.proforma_id = p.id) AS item_count,
       (SELECT MAX(created_at) FROM proforma_sends ps WHERE ps.proforma_id = p.id AND ps.ok AND ps.channel <> 'enlace') AS last_sent
     FROM proformas p LEFT JOIN sellers s ON s.id = p.seller_id
@@ -500,6 +501,7 @@ router.post('/:id(\\d+)/convertir', requirePermission('proformas_pasar_pedido', 
 
   const tx = await db.beginTransaction();
   let orderId;
+  let orderCode;
   try {
     const locked = await tx.prepare('SELECT status FROM proformas WHERE id = ? FOR UPDATE').get(proforma.id);
     if (locked.status !== 'aprobada') {
@@ -513,24 +515,25 @@ router.post('/:id(\\d+)/convertir', requirePermission('proformas_pasar_pedido', 
         client, client_id, proforma_number, order_date, city, branch, seller_id,
         general_observation, delivery_method, transport_id, transport_name, transport_payment
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      RETURNING id
+      RETURNING id, code
     `).get(
       proforma.client, proforma.client_id, proforma.code, todayInEcuador(), proforma.city, proforma.branch, proforma.seller_id,
       proforma.general_observation, proforma.delivery_method, proforma.transport_id, proforma.transport_name, proforma.transport_payment
     );
     orderId = order.id;
+    orderCode = order.code || `#${order.id}`;
     await saveOrderItems(orderId, proforma.items, { executor: tx });
     await recordOrderCreated(req, orderId, tx, { proformaCode: proforma.code });
     await tx.prepare("UPDATE proformas SET status = 'convertida', sales_order_id = ? WHERE id = ?").run(orderId, proforma.id);
-    await notifyProforma(proforma, 'pf_convertida', { req, executor: tx, order_id: orderId, link: `/pedidos/${orderId}` });
+    await notifyProforma(proforma, 'pf_convertida', { req, executor: tx, order_id: orderId, order_code: orderCode, link: `/pedidos/${orderId}` });
     await tx.commit();
   } catch (err) {
     await tx.rollback();
     throw err;
   }
-  await logActivity(req, `Convirtió la proforma ${proforma.code} en la orden de pedido #${orderId}`);
+  await logActivity(req, `Convirtió la proforma ${proforma.code} en la orden de pedido ${orderCode}`);
   const canEditOrder = hasPermission(req.user, 'ordenes', 'modificar');
-  const message = `Orden de pedido #${orderId} creada desde la proforma ${proforma.code}.${canEditOrder ? ' Completa la fecha y la forma de entrega.' : ''}`;
+  const message = `Orden de pedido ${orderCode} creada desde la proforma ${proforma.code}.${canEditOrder ? ' Completa la fecha y la forma de entrega.' : ''}`;
   const target = canEditOrder ? `/pedidos/${orderId}/edit` : `/pedidos/${orderId}`;
   res.redirect(`${target}?ok=${encodeURIComponent(message)}`);
 }));
@@ -561,6 +564,7 @@ router.post('/:id(\\d+)/reversar-pedido', requirePermission('proformas_pasar_ped
 
   const tx = await db.beginTransaction();
   let orderId;
+  let orderCode;
   try {
     const locked = await tx.prepare('SELECT status, sales_order_id FROM proformas WHERE id = ? FOR UPDATE').get(proforma.id);
     if (locked.status !== 'convertida') {
@@ -569,23 +573,24 @@ router.post('/:id(\\d+)/reversar-pedido', requirePermission('proformas_pasar_ped
     }
     orderId = locked.sales_order_id;
     if (orderId) {
-      await tx.prepare('SELECT id FROM sales_orders WHERE id = ? FOR UPDATE').get(orderId);
+      const lockedOrder = await tx.prepare('SELECT code FROM sales_orders WHERE id = ? FOR UPDATE').get(orderId);
+      orderCode = lockedOrder?.code || `#${orderId}`;
       const progress = await orderProgress(orderId, tx);
       if (progress) {
         await tx.rollback();
-        return back(res, url, `No se puede reversar: la orden de pedido #${orderId} ${progress}.`);
+        return back(res, url, `No se puede reversar: la orden de pedido ${orderCode} ${progress}.`);
       }
       await tx.prepare('DELETE FROM sales_orders WHERE id = ?').run(orderId);
     }
     await tx.prepare("UPDATE proformas SET status = 'aprobada', sales_order_id = NULL WHERE id = ?").run(proforma.id);
-    await notifyProforma(proforma, 'pf_reversada', { req, executor: tx, order_id: orderId });
+    await notifyProforma(proforma, 'pf_reversada', { req, executor: tx, order_id: orderId, order_code: orderCode });
     await tx.commit();
   } catch (err) {
     await tx.rollback();
     throw err;
   }
-  await logActivity(req, `Reversó el paso a pedido de la proforma ${proforma.code}${orderId ? `: eliminó la orden de pedido #${orderId}` : ''}`);
-  res.redirect(`${url}?ok=${encodeURIComponent(`Se reversó el paso a pedido${orderId ? ` y se eliminó la orden de pedido #${orderId}` : ''}. La proforma volvió a «Aprobada».`)}`);
+  await logActivity(req, `Reversó el paso a pedido de la proforma ${proforma.code}${orderId ? `: eliminó la orden de pedido ${orderCode}` : ''}`);
+  res.redirect(`${url}?ok=${encodeURIComponent(`Se reversó el paso a pedido${orderId ? ` y se eliminó la orden de pedido ${orderCode}` : ''}. La proforma volvió a «Aprobada».`)}`);
 }));
 
 export default router;

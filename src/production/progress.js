@@ -1,4 +1,5 @@
 // Avance de producción de los ítems de una orden de pedido (sin acceso a la base).
+import { orderNumberMatches } from '../orderCode.js';
 
 // Cuánto aporta cada estado de una orden de producción al avance del ítem.
 export const STATUS_WEIGHT = { pendiente: 0, planificado: 0, en_proceso: 0.5, terminada: 1 };
@@ -70,7 +71,7 @@ export function parseOrderFilters(query = {}) {
   };
 }
 
-// Aplica búsqueda (N° OP, cliente o proforma) y rango de fechas. Devuelve los pedidos
+// Aplica búsqueda (N° OP —código, número o «#id»—, cliente o proforma) y rango de fechas. Devuelve los pedidos
 // que cumplen todo y cuántos hay en cada etapa (sin contar el filtro de etapa).
 export function filterPlanOrders(orders, filters) {
   // «#18» busca solo el N° OP; sin «#», también cliente y proforma.
@@ -78,7 +79,7 @@ export function filterPlanOrders(orders, filters) {
   const term = plain(filters.q).replace(/^#\s*/, '');
   const dateKey = filters.fecha === 'entrega' ? 'delivery_date' : 'order_date';
   const matches = orders.filter((order) => {
-    const found = String(order.id) === term
+    const found = orderNumberMatches(order, term)
       || (!onlyId && (plain(order.client).includes(term) || plain(order.proforma_number).includes(term)));
     if (term && !found) return false;
     const date = String(order[dateKey] || '').slice(0, 10);

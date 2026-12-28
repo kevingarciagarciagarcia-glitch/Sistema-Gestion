@@ -137,7 +137,7 @@ const fail = (message) => { throw new DispatchError(message); };
 export const ORDER_SUMMARY_SELECT = `
   SELECT po.id AS production_order_id, po.process, po.status,
     COALESCE(eo.extrusion_code, io.impresion_code, se.sellado_code) AS code,
-    so.id AS sales_order_id, soi.item_number, COALESCE(se.is_manual, 0) AS is_manual,
+    so.id AS sales_order_id, so.code AS sales_order_code, soi.item_number, COALESCE(se.is_manual, 0) AS is_manual,
     CASE WHEN se.is_manual = 1 THEN se.manual_client ELSE so.client END AS client,
     CASE WHEN se.is_manual = 1 THEN se.manual_product ELSE soi.product END AS product,
     soi.width, soi.length, soi.thickness,
@@ -161,7 +161,7 @@ export function orderCard(row) {
     code: row.code || `OP ${row.production_order_id}`,
     process: row.process,
     status: row.status,
-    order: row.is_manual ? 'Sellado manual' : row.sales_order_id ? `Pedido #${row.sales_order_id} · Ítem ${row.item_number}` : '—',
+    order: row.is_manual ? 'Sellado manual' : row.sales_order_id ? `Pedido ${row.sales_order_code || `#${row.sales_order_id}`} · Ítem ${row.item_number}` : '—',
     client: row.client || '',
     product: row.product || '',
     measure,
