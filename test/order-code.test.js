@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { formatOrderCode, orderLabel, orderNumberMatches } from '../src/orderCode.js';
 import { filterPlanOrders, parseOrderFilters } from '../src/production/progress.js';
 
-test('order codes are the prefix plus at least 5 digits', () => {
-  assert.equal(formatOrderCode('OP-', 1), 'OP-00001');
-  assert.equal(formatOrderCode('OP-', 123456), 'OP-123456');
-  assert.equal(formatOrderCode('', 18), '00018');
-  assert.equal(formatOrderCode(undefined, 7), 'OP-00007');
+test('order codes are the prefix plus the number, without leading zeros', () => {
+  assert.equal(formatOrderCode('OP-', 2742), 'OP-2742');
+  assert.equal(formatOrderCode('OP-', 1), 'OP-1');
+  assert.equal(formatOrderCode('', 18), '18');
+  assert.equal(formatOrderCode(undefined, 7), 'OP-7');
 });
 
 test('an order shows its code, or #id when it has none', () => {

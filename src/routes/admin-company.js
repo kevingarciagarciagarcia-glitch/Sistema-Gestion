@@ -102,8 +102,12 @@ async function getSettings() {
 // Numeración de órdenes de pedido: el número que tomará la próxima orden y el mayor ya usado.
 async function orderNumbering(executor = db) {
   const seq = await executor.prepare('SELECT CASE WHEN is_called THEN last_value + 1 ELSE last_value END AS n FROM order_number_seq').get();
-  const max = await executor.prepare('SELECT COALESCE(MAX(number), 0) AS n FROM sales_orders').get();
-  return { order_next_number: Number(seq.n), order_max_number: Number(max.n) };
+  const max = await executor.prepare(`
+    SELECT COALESCE(MAX(number), 0) AS n, COUNT(*)::int AS count,
+      (SELECT code FROM sales_orders ORDER BY number, id LIMIT 1) AS first_code
+    FROM sales_orders
+  `).get();
+  return { order_next_number: Number(seq.n), order_max_number: Number(max.n), order_count: max.count, order_first_code: max.first_code };
 }
 
 // Usuarios activos que se pueden elegir como aprobadores de proformas.
@@ -140,6 +144,43 @@ async function renderForm(res, settings, { error = null, saved = false } = {}) {
 
 router.get('/', requirePermission('config_empresa', 'consultar'), asyncHandler(async (req, res) => {
   await renderForm(res, await getSettings(), { saved: req.query.saved === '1' });
+}));
+
+// Renumera las órdenes de pedido existentes desde un número (de la más antigua a la más reciente)
+// y la secuencia sigue después. El id interno no cambia: los enlaces siguen igual.
+router.post('/renumerar-ordenes', requirePermission('config_empresa', 'modificar'), asyncHandler(async (req, res) => {
+  const back = (key, message) => res.redirect(`/administracion/empresa?${key}=${encodeURIComponent(message)}`);
+  const start = Number(String(req.body.start ?? '').trim());
+  if (!Number.isInteger(start) || start < 1 || start > 99999999) {
+    return back('renumber_error', 'Escribe un número entero mayor que 0 para renumerar las órdenes de pedido.');
+  }
+  const tx = await db.beginTransaction();
+  let count;
+  try {
+    // Nadie crea órdenes mientras tanto: el número de la nueva podría chocar con los nuevos.
+    await tx.prepare('LOCK TABLE sales_orders IN EXCLUSIVE MODE').run();
+    // Primero números provisionales negativos, para que el índice único no choque a mitad del cambio.
+    await tx.prepare('UPDATE sales_orders SET number = -id').run();
+    const result = await tx.prepare(`
+      WITH ranked AS (SELECT id, ROW_NUMBER() OVER (ORDER BY id) AS rn FROM sales_orders)
+      UPDATE sales_orders so SET number = ? + ranked.rn - 1, code = format_order_code((? + ranked.rn - 1)::int)
+      FROM ranked WHERE ranked.id = so.id
+    `).run(start, start);
+    count = result.changes;
+    if (count) await tx.prepare("SELECT setval('order_number_seq', ?, true)").get(start + count - 1);
+    else await tx.prepare("SELECT setval('order_number_seq', ?, false)").get(start);
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback();
+    throw err;
+  }
+  const settings = await db.prepare('SELECT order_prefix FROM company_settings WHERE id = 1').get();
+  const prefix = settings?.order_prefix ?? 'OP-';
+  const range = count ? `${prefix}${start} a ${prefix}${start + count - 1}` : '';
+  await logActivity(req, count ? `Renumeró ${count} órdenes de pedido: ahora van de ${range}` : `Fijó la numeración de órdenes de pedido en ${start}`);
+  return back('renumbered', count
+    ? `Se renumeraron ${count} órdenes de pedido: ahora van de ${range}. La próxima será ${prefix}${start + count}.`
+    : `No había órdenes de pedido. La primera será ${prefix}${start}.`);
 }));
 
 router.get('/logo', requirePermission('config_empresa', 'consultar'), asyncHandler(async (req, res) => {

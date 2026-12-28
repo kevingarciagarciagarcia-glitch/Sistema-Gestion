@@ -1,9 +1,9 @@
-// Código visible de la orden de pedido (OP-00001). Lo asigna la base al crearla (trigger
+// Código visible de la orden de pedido (OP-2742). Lo asigna la base al crearla (trigger
 // sales_orders_assign_code) con el prefijo de «Datos de la empresa»; el id interno sigue en los enlaces.
 
+// Prefijo y número, sin ceros a la izquierda (como format_order_code en la base).
 export function formatOrderCode(prefix, number) {
-  const n = String(number);
-  return `${prefix ?? 'OP-'}${n.padStart(Math.max(5, n.length), '0')}`;
+  return `${prefix ?? 'OP-'}${number}`;
 }
 
 // Lo que se muestra de una orden: su código o, si no lo tiene, «#id».

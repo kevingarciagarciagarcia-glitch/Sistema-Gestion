@@ -187,8 +187,8 @@ export function describeNotification(type, data = {}) {
 export function presentNotification(row) {
   const type = notificationType(row.type);
   const module = notificationModule(type?.module);
-  // order_code: el que trae el aviso o, si no, el de la orden que sigue existiendo.
-  const data = row.order_code && !row.data?.order_code ? { ...row.data, order_code: row.order_code } : row.data;
+  // order_code: el vigente de la orden (cambia si se renumera) o, si ya no existe, el que guardó el aviso.
+  const data = row.order_code ? { ...row.data, order_code: row.order_code } : row.data;
   const { title, text, tone } = describeNotification(row.type, data);
   return {
     id: row.id,

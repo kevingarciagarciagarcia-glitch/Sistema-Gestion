@@ -4,6 +4,10 @@
 
 <% if (error) { %>
   <div class="alert error"><%= error %></div>
+<% } else if (query.renumber_error) { %>
+  <div class="alert error"><%= query.renumber_error %></div>
+<% } else if (query.renumbered) { %>
+  <div class="alert" style="background: var(--green-bg, #f0fdf4); border: 1px solid var(--green-border, #bbf7d0); color: var(--green-text, #166534);"><%= query.renumbered %></div>
 <% } else if (saved) { %>
   <div class="alert" style="background: var(--green-bg, #f0fdf4); border: 1px solid var(--green-border, #bbf7d0); color: var(--green-text, #166534);">La configuración de la empresa se guardó correctamente.</div>
 <% } %>
@@ -221,13 +225,25 @@
         </tr>
         <tr class="section-row"><td colspan="2"><strong>Órdenes de pedido</strong> <span class="hint" style="display: inline;">Numeración que se muestra en pantallas e impresiones</span></td></tr>
         <tr>
-          <td><label for="order_prefix">Prefijo de numeración:</label><span class="hint">Ej.: OP- → OP-00001. Las órdenes ya creadas conservan su código</span></td>
+          <td><label for="order_prefix">Prefijo de numeración:</label><span class="hint">Ej.: OP- → OP-2742. Las órdenes ya creadas conservan su código</span></td>
           <td><input type="text" id="order_prefix" name="order_prefix" maxlength="10" value="<%= s.order_prefix ?? 'OP-' %>" <%= dis %>></td>
         </tr>
         <tr>
           <td><label for="order_next_number">Próximo número:</label><span class="hint">Número de la siguiente orden<% if (s.order_max_number) { %>; debe ser mayor que <%= s.order_max_number %>, el último usado<% } %></span></td>
           <td><input type="number" id="order_next_number" name="order_next_number" min="1" step="1" value="<%= s.order_next_number ?? 1 %>" <%= dis %>></td>
         </tr>
+        <% if (canEdit && s.order_count) { %>
+        <tr>
+          <td><label for="renumber_start">Renumerar órdenes existentes:</label><span class="hint">Vuelve a numerar las <%= s.order_count %> órdenes ya creadas, de la más antigua a la más reciente, desde este número. Las nuevas siguen después</span></td>
+          <td>
+            <%# Va en su propio formulario (renumber-form, al final de la página): no se guarda con «Guardar». %>
+            <div style="display: flex; gap: 0.5rem; align-items: center;">
+              <input type="number" id="renumber_start" name="start" min="1" step="1" placeholder="Ej.: 2742" form="renumber-form" required style="max-width: 10rem;">
+              <button type="submit" class="btn secondary" form="renumber-form">Renumerar</button>
+            </div>
+          </td>
+        </tr>
+        <% } %>
         <tr class="section-row"><td colspan="2"><strong>Proformas</strong> <span class="hint" style="display: inline;">Datos que salen en el PDF que se envía al cliente</span></td></tr>
         <tr>
           <td><label>Aprueban las proformas:</label><span class="hint">Solo estos usuarios pueden aprobar (o quitar la aprobación de) una proforma</span></td>
@@ -282,6 +298,10 @@
       <p class="muted" style="font-size: 0.8rem; margin-top: 0.75rem;">Última actualización: <%= s.updated_at %></p>
     <% } %>
   </form>
+  <% if (canEdit && s.order_count) { %>
+  <form id="renumber-form" method="post" action="/administracion/empresa/renumerar-ordenes"
+    data-confirm="¿Renumerar las <%= s.order_count %> órdenes de pedido existentes? Cambian sus códigos (por ejemplo, de <%= s.order_first_code %> al nuevo número) en pantallas e impresiones. Los registros de actividad anteriores conservan el código viejo."></form>
+  <% } %>
 </div>
 
 <style>

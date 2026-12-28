@@ -1620,7 +1620,7 @@ async function initSchema() {
     );
   `);
 
-  // Numeración de las órdenes de pedido (OP-00001): prefijo configurable en «Datos de la empresa» y su
+  // Numeración de las órdenes de pedido (OP-2742, sin ceros a la izquierda): prefijo configurable en «Datos de la empresa» y su
   // propia secuencia, aparte del id interno (que sigue en los enlaces). La asigna la base al insertar.
   await exec(`
     ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS order_prefix TEXT NOT NULL DEFAULT 'OP-';
@@ -1628,8 +1628,7 @@ async function initSchema() {
     ALTER TABLE sales_orders ADD COLUMN IF NOT EXISTS number INTEGER;
     ALTER TABLE sales_orders ADD COLUMN IF NOT EXISTS code TEXT;
     CREATE OR REPLACE FUNCTION format_order_code(p_number INTEGER) RETURNS TEXT AS $fn$
-      SELECT COALESCE((SELECT order_prefix FROM company_settings WHERE id = 1), 'OP-')
-             || CASE WHEN length(p_number::text) < 5 THEN lpad(p_number::text, 5, '0') ELSE p_number::text END;
+      SELECT COALESCE((SELECT order_prefix FROM company_settings WHERE id = 1), 'OP-') || p_number::text;
     $fn$ LANGUAGE sql STABLE;
     CREATE OR REPLACE FUNCTION assign_order_code() RETURNS trigger AS $fn$
     BEGIN
