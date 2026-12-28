@@ -145,7 +145,8 @@ function inventoryItemFromProduct(p, colorHexByName) {
     has_printing: p.has_printing, printing_type: p.printing_type, printing_side: p.printing_side,
     printing_colors: p.printing_colors, printing_colors_text: p.printing_colors_text, printing_reference: p.printing_reference,
     printing_image_id: p.printing_image_id, printing_image_name: p.printing_image_name,
-    resin_type: p.resin_type || null, use_types: useTypesFromAgg(p.use_types_agg), sealing_type: p.sealing_type || null
+    resin_type: p.resin_type || null, use_types: useTypesFromAgg(p.use_types_agg), sealing_type: p.sealing_type || null,
+    description: p.description || ''
   };
   const medida = (p.width != null || p.length != null) ? `${p.width ?? ''}x${p.length ?? ''}` : '';
   return {
@@ -589,12 +590,12 @@ router.post('/productos', asyncHandler(async (req, res) => {
     }
     const info = await tx.prepare(`
       INSERT INTO products (
-        sku, name, category_id, unit_id, quantity, min_stock, width, length, thickness, color,
+        sku, name, description, category_id, unit_id, quantity, min_stock, width, length, thickness, color,
         has_printing, printing_type, printing_side, printing_reference, printing_colors,
         has_fuelle, fuelle_type, fuelle_measure_1, fuelle_measure_2, printing_image_id, product_type, label_id, created_from_order
-      ) VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, true) RETURNING id
+      ) VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, true) RETURNING id
     `).run(
-      sku, p.name, category.id, p.unit_id, p.width, p.length, p.thickness, p.color,
+      sku, p.name, p.description, category.id, p.unit_id, p.width, p.length, p.thickness, p.color,
       p.has_printing, p.printing_type, p.printing_side, p.printing_reference, p.printing_colors,
       p.has_fuelle, p.fuelle_type, p.fuelle_measure_1, p.fuelle_measure_2, p.printing_image_id, p.product_type, p.label_id
     );
@@ -633,12 +634,12 @@ router.post('/productos/:id(\\d+)', asyncHandler(async (req, res) => {
   const tx = await db.beginTransaction();
   try {
     await tx.prepare(`
-      UPDATE products SET name = ?, unit_id = ?, width = ?, length = ?, thickness = ?, color = ?,
+      UPDATE products SET name = ?, description = ?, unit_id = ?, width = ?, length = ?, thickness = ?, color = ?,
         has_printing = ?, printing_type = ?, printing_side = ?, printing_reference = ?, printing_colors = ?,
         has_fuelle = ?, fuelle_type = ?, fuelle_measure_1 = ?, fuelle_measure_2 = ?, printing_image_id = ?, product_type = ?, label_id = ?
       WHERE id = ?
     `).run(
-      p.name, p.unit_id, p.width, p.length, p.thickness, p.color,
+      p.name, p.description, p.unit_id, p.width, p.length, p.thickness, p.color,
       p.has_printing, p.printing_type, p.printing_side, p.printing_reference, p.printing_colors,
       p.has_fuelle, p.fuelle_type, p.fuelle_measure_1, p.fuelle_measure_2, p.printing_image_id, p.product_type, p.label_id,
       current.id

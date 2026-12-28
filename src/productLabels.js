@@ -62,6 +62,9 @@ export function parseCustomProduct(body) {
   if (!Number.isInteger(unitId) || unitId <= 0) return { error: 'Selecciona la unidad de medida' };
   const productType = parseProductType(body.product_type);
   if (!productType) return { error: 'Selecciona el tipo de producto (Funda, Rollo o Lámina)' };
+  // «Determinar uso» (description del producto): obligatorio en el producto personalizado.
+  const description = String(body.description ?? '').replace(/\s+/g, ' ').trim();
+  if (!description) return { error: 'Escribe para qué se usa el producto (Determinar uso)' };
   const { labelId, error: labelError } = parseLabelChoice(body);
   if (labelError) return { error: labelError };
   const hasFuelle = flag(body.has_fuelle);
@@ -73,7 +76,7 @@ export function parseCustomProduct(body) {
     : [];
   return {
     product: {
-      name, category_id: categoryId, unit_id: unitId, product_type: productType, label_id: labelId,
+      name, description, category_id: categoryId, unit_id: unitId, product_type: productType, label_id: labelId,
       color: String(body.color ?? '').trim() || null,
       width: numOrNull(body.width), length: numOrNull(body.length), thickness: numOrNull(body.thickness),
       has_fuelle: hasFuelle ? 1 : 0, fuelle_type: fuelleType,

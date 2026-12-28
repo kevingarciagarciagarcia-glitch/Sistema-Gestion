@@ -16,7 +16,9 @@ test('lleva etiqueta exige elegir una', () => {
 });
 
 test('producto personalizado: obligatorios y valores', () => {
-  const base = { name: ' Funda  camiseta ', category_id: '3', unit_id: '2', product_type: 'funda' };
+  const base = { name: ' Funda  camiseta ', category_id: '3', unit_id: '2', product_type: 'funda', description: '  Empaque de  pan ' };
+  assert.match(parseCustomProduct({ ...base, description: '  ' }).error, /Determinar uso/);
+  assert.equal(parseCustomProduct(base).product.description, 'Empaque de pan');
   assert.match(parseCustomProduct({ ...base, name: '' }).error, /nombre/);
   assert.match(parseCustomProduct({ ...base, category_id: '' }).error, /categoría/);
   assert.match(parseCustomProduct({ ...base, product_type: '' }).error, /tipo de producto/);
