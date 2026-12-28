@@ -7,12 +7,12 @@ test('kg units are recognized by name', () => {
   for (const name of ['Unidad', 'Rollo', 'Paquete', '', null]) assert.ok(!isKgUnit(name), String(name));
 });
 
-test('bundles give the dispatched quantity: units, or kilos for kg items', () => {
+test('bundles give the dispatched quantity: units per thousand, or kilos for kg items', () => {
   const raw = { 0: { units: '500', weight: '12.4' }, 1: { units: '500', weight: '12,35' }, 2: { units: '', weight: '' }, 3: { units: '250', weight: '6.2' } };
   const byUnits = parseBundles(raw);
   assert.equal(byUnits.error, null);
   assert.equal(byUnits.bundles.length, 3);
-  assert.equal(byUnits.quantity, 1250);
+  assert.equal(byUnits.quantity, 1.25); // 1250 unidades / 1000
   assert.equal(parseBundles(raw, { kgUnit: true }).quantity, 30.95);
 });
 

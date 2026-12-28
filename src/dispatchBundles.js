@@ -1,5 +1,5 @@
 // Bultos de un despacho de Logística: cada bulto de un ítem lleva sus unidades y su peso de salida (kg).
-// La cantidad despachada del ítem sale de los bultos: suma de unidades o, si el ítem se vende en kg, suma de pesos.
+// La cantidad despachada del ítem sale de los bultos: unidades / 1000 (por millar) o, si el ítem se vende en kg, suma de pesos.
 
 const round = (n, decimals = 2) => {
   const f = 10 ** decimals;
@@ -35,12 +35,13 @@ export function parseBundles(raw, { kgUnit = false, label = 'el ítem' } = {}) {
   return { bundles, quantity: bundlesQuantity(bundles, kgUnit), error: null };
 }
 
-// Cantidad que despachan los bultos (0 si no se puede saber: sin unidades en un ítem que no es por kg).
+// Cantidad que despachan los bultos: suma de unidades / 1000 (la cantidad se despacha por millar)
+// o, si el ítem se vende en kg, suma de pesos. 0 si no se puede saber (sin unidades ni kg).
 export function bundlesQuantity(bundles, kgUnit = false) {
   if (!bundles.length) return 0;
   return kgUnit
     ? round(bundles.reduce((sum, b) => sum + b.weight, 0), 3)
-    : round(bundles.reduce((sum, b) => sum + (b.units || 0), 0), 3);
+    : round(bundles.reduce((sum, b) => sum + (b.units || 0), 0) / 1000, 3);
 }
 
 // Resumen para mostrar: «3 bultos · 1250 u · 30.95 kg».

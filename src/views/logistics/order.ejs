@@ -123,7 +123,7 @@
                 <div class="bundle-head">
                   <strong>⚖ Pesos de salida · Ítem <%= it.item_number %> · <%= it.product %></strong>
                   <span class="muted">
-                    <%= it.kgUnit ? 'Se vende en kg: la cantidad a despachar es la suma de los pesos.' : 'La cantidad a despachar es la suma de las unidades de los bultos.' %>
+                    <%= it.kgUnit ? 'Se vende en kg: la cantidad a despachar es la suma de los pesos.' : 'La cantidad a despachar es por millar: unidades de los bultos / 1000.' %>
                     Enter en el peso agrega el siguiente bulto.
                   </span>
                 </div>
@@ -276,7 +276,8 @@
       // La cantidad sigue a los bultos mientras no se haya escrito a mano.
       const qty = qtyOf(idx);
       if (!qty.dataset.manual) {
-        const total = panel.dataset.kgUnit ? kg : units;
+        // Por millar: unidades / 1000. Si el ítem se vende en kg, la suma de los pesos.
+        const total = panel.dataset.kgUnit ? kg : units / 1000;
         qty.value = weighed.length && total ? fmt(total) : '';
       }
     }
