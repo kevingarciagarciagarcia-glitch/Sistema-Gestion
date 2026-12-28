@@ -8,6 +8,7 @@ import { statusInfo } from '../einvoice/catalogs.js';
 import { invoiceLock, orderBilling } from '../einvoice/invoiceStore.js';
 import { todayInEcuador } from '../orderDetails.js';
 import { orderCodeById, orderLabel, orderNumberMatches } from '../orderCode.js';
+import { bundleSummary, isKgUnit, parseBundles } from '../dispatchBundles.js';
 import { LAST_MOVE_SQL, TRIAGE_LEVELS, cityKey, compareByTriage, countByTriage, groupByProvince, levelsFor, provinceOf, stalledDaysOf, triageOf } from '../orderTriage.js';
 import { loadTriageLimits } from '../triageStore.js';
 import { adjustWarehouseStock, getWarehouseStock, findConversionFactor, reverseLineEffect } from './movements.js';
@@ -29,13 +30,22 @@ export async function getOrdersWithProgress() {
   `).all();
 
   const items = await db.prepare(`
-    SELECT i.*, COALESCE(d.dispatched, 0) AS dispatched
+    SELECT i.*, COALESCE(d.dispatched, 0) AS dispatched, un.name AS unit_name,
+      COALESCE(b.bundles, 0)::int AS dispatched_bundles, COALESCE(b.kg, 0) AS dispatched_kg
     FROM sales_order_items i
     LEFT JOIN (
       SELECT order_item_id, SUM(quantity) AS dispatched
       FROM order_dispatch_items
       GROUP BY order_item_id
     ) d ON d.order_item_id = i.id
+    -- Bultos despachados del ítem y su peso total.
+    LEFT JOIN (
+      SELECT di.order_item_id, COUNT(*) AS bundles, SUM(b.weight_kg) AS kg
+      FROM order_dispatch_bundles b JOIN order_dispatch_items di ON di.id = b.dispatch_item_id
+      GROUP BY di.order_item_id
+    ) b ON b.order_item_id = i.id
+    LEFT JOIN products prod ON prod.id = i.product_id
+    LEFT JOIN units un ON un.id = prod.unit_id
     ORDER BY i.order_id, i.item_number
   `).all();
 
@@ -55,7 +65,14 @@ export async function getOrdersWithProgress() {
     const anyDispatched = orderItems.some((it) => it.dispatched > 0);
     const allComplete = orderItems.length > 0 && orderItems.every((it) => it.dispatched >= it.quantity);
 
+    orderItems.forEach((it) => {
+      it.pendingBalance = round(Math.max(0, it.quantity - it.dispatched));
+      it.dispatched_kg = round(it.dispatched_kg);
+      it.kgUnit = isKgUnit(it.unit_name);
+    });
     o.items = orderItems;
+    o.totalBundles = orderItems.reduce((s, it) => s + it.dispatched_bundles, 0);
+    o.totalKg = round(orderItems.reduce((s, it) => s + it.dispatched_kg, 0));
     o.totalRequested = totalRequested;
     o.totalDispatched = totalOverDispatched;
     o.pendingBalance = round(Math.max(0, totalRequested - totalDispatched));
@@ -180,6 +197,13 @@ router.get('/:id', requirePermission('logistica', 'consultar'), asyncHandler(asy
     if (!dispatchItemsByDispatch[di.dispatch_id]) dispatchItemsByDispatch[di.dispatch_id] = [];
     dispatchItemsByDispatch[di.dispatch_id].push(di);
   });
+  const bundles = dispatchItems.length
+    ? await db.prepare('SELECT * FROM order_dispatch_bundles WHERE dispatch_item_id = ANY(?) ORDER BY bundle_number, id').all(dispatchItems.map((di) => di.id))
+    : [];
+  dispatchItems.forEach((di) => {
+    di.bundles = bundles.filter((b) => b.dispatch_item_id === di.id).map((b) => ({ ...b, weight: b.weight_kg }));
+    di.bundleSummary = bundleSummary(di.bundles);
+  });
   dispatches.forEach((d) => { d.items = dispatchItemsByDispatch[d.id] || []; });
 
   const dispatchWarehouse = await getDispatchWarehouse();
@@ -193,7 +217,6 @@ router.get('/:id', requirePermission('logistica', 'consultar'), asyncHandler(asy
   order.items.forEach((it) => {
     // Solo las líneas «Stock» enlazadas a un producto descuentan de la bodega.
     it.fromStock = Boolean(it.product_id) && it.fulfillment !== 'producir';
-    it.pendingBalance = round(Math.max(0, it.quantity - it.dispatched));
     it.unitOptions = it.product_id ? (unitOptions[it.product_id] || []) : [];
     it.warehouseStock = it.product_id ? (stockByProduct[it.product_id] ?? 0) : null;
   });
@@ -215,15 +238,25 @@ router.post('/:id/despachar', requirePermission('logistica', 'agregar'), asyncHa
   const { dispatch_date, reference, observation } = req.body;
   const rawItems = req.body.items ? Object.values(req.body.items) : [];
 
-  const lines = rawItems
-    .map((raw) => ({
-      orderItemId: Number(raw.order_item_id),
-      quantity: Number(raw.quantity) || 0,
-      unitId: raw.unit_id ? Number(raw.unit_id) : null
-    }))
-    .filter((l) => l.quantity > 0);
+  // Bultos pesados de cada ítem: la cantidad sale de ellos si no se escribió a mano.
+  const kgItems = new Set((await db.prepare(`
+    SELECT i.id FROM sales_order_items i JOIN products p ON p.id = i.product_id JOIN units u ON u.id = p.unit_id
+    WHERE i.order_id = ? AND u.name ~* '^\\s*k(g|ilo)'
+  `).all(order.id)).map((r) => r.id));
+  const lines = [];
+  for (const raw of rawItems) {
+    const orderItemId = Number(raw.order_item_id);
+    const parsed = parseBundles(raw.bundles, { kgUnit: kgItems.has(orderItemId), label: `el ítem ${raw.item_number || ''}`.trim() });
+    if (parsed.error) return back(parsed.error);
+    const typed = Number(raw.quantity) || 0;
+    const quantity = typed > 0 ? typed : parsed.quantity;
+    if (parsed.bundles.length && !(quantity > 0)) {
+      return back(`Escribe las unidades de los bultos o la cantidad a despachar del ítem ${raw.item_number || ''}.`.replace(' .', '.'));
+    }
+    if (quantity > 0) lines.push({ orderItemId, quantity, unitId: raw.unit_id ? Number(raw.unit_id) : null, bundles: parsed.bundles });
+  }
 
-  if (lines.length === 0) return back('Ingresa al menos una cantidad a despachar');
+  if (lines.length === 0) return back('Ingresa al menos una cantidad a despachar o pesa los bultos de un ítem');
 
   const tx = await db.beginTransaction();
   let dispatchId;
@@ -291,8 +324,18 @@ router.post('/:id/despachar', requirePermission('logistica', 'agregar'), asyncHa
     dispatchId = info.lastInsertRowid;
 
     for (const line of lines) {
-      await tx.prepare('INSERT INTO order_dispatch_items (dispatch_id, order_item_id, quantity, input_unit_id) VALUES (?, ?, ?, ?)')
+      const item = await tx.prepare('INSERT INTO order_dispatch_items (dispatch_id, order_item_id, quantity, input_unit_id) VALUES (?, ?, ?, ?) RETURNING id')
         .run(dispatchId, line.orderItemId, line.quantity, line.unitId);
+      if (!line.bundles.length) continue;
+      // Los bultos siguen la numeración de los ya despachados del mismo ítem.
+      const { n } = await tx.prepare(`
+        SELECT COUNT(*)::int AS n FROM order_dispatch_bundles b JOIN order_dispatch_items di ON di.id = b.dispatch_item_id
+        WHERE di.order_item_id = ? AND di.id <> ?
+      `).get(line.orderItemId, item.lastInsertRowid);
+      for (const [index, bundle] of line.bundles.entries()) {
+        await tx.prepare('INSERT INTO order_dispatch_bundles (dispatch_item_id, bundle_number, units, weight_kg) VALUES (?, ?, ?, ?)')
+          .run(item.lastInsertRowid, n + index + 1, bundle.units, bundle.weight);
+      }
     }
 
     if (egressByProduct.size > 0) {

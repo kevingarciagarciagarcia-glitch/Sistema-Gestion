@@ -1650,6 +1650,18 @@ async function initSchema() {
        AND m > (SELECT CASE WHEN is_called THEN last_value ELSE last_value - 1 END FROM order_number_seq);
   `);
 
+  // Logística: bultos de cada línea despachada, con sus unidades y su peso de salida.
+  await exec(`
+    CREATE TABLE IF NOT EXISTS order_dispatch_bundles (
+      id SERIAL PRIMARY KEY,
+      dispatch_item_id INTEGER NOT NULL REFERENCES order_dispatch_items(id) ON DELETE CASCADE,
+      bundle_number INTEGER NOT NULL,
+      units DOUBLE PRECISION CHECK (units >= 0),
+      weight_kg DOUBLE PRECISION NOT NULL CHECK (weight_kg > 0)
+    );
+    CREATE INDEX IF NOT EXISTS order_dispatch_bundles_item_idx ON order_dispatch_bundles (dispatch_item_id);
+  `);
+
   const { n: userCount } = await prepare('SELECT COUNT(*) AS n FROM users').get();
   if (Number(userCount) === 0) {
     await prepare(`

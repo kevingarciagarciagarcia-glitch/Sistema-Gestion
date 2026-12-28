@@ -91,13 +91,14 @@
     <table>
       <thead>
         <tr>
-          <th>N° OP</th><th>Urgencia</th><th>Cliente</th><th>Fecha Pedido</th><th>Fecha Entrega</th>
+          <th></th><th>N° OP</th><th>Urgencia</th><th>Cliente</th><th>Fecha Pedido</th><th>Fecha Entrega</th>
           <th>Pedido</th><th>Despachado</th><th>Saldo</th><th>Avance</th><th>Estado</th><th></th>
         </tr>
       </thead>
       <tbody>
         <% orders.forEach(o => { %>
-          <tr class="<%= o.triage ? `triage-row triage-${o.triage.key}` : '' %>">
+          <tr class="lg-row <%= o.triage ? `triage-row triage-${o.triage.key}` : '' %>" title="Clic para ver los ítems">
+            <td><button type="button" class="lg-toggle" aria-label="Mostrar ítems" aria-expanded="false">▸</button></td>
             <td style="white-space: nowrap;"><strong><%= o.code || '#' + o.id %></strong></td>
             <td><%- include('../partials/triage-badge', { triage: o.triage, stalledDays: o.stalledDays }) %></td>
             <td><%= o.client %><% if (o.city) { %><br><span class="muted" style="font-size: 0.78rem;"><%= o.city %></span><% } %></td>
@@ -113,8 +114,40 @@
               <span class="muted" style="font-size: 0.78rem;"><%= o.progressPct %>%</span>
             </td>
             <td><span class="badge <%= o.status %>"><%= STATUS_LABELS[o.status] %></span></td>
-            <td class="actions-cell">
+            <td class="actions-cell no-toggle">
               <a class="btn secondary icon-btn" href="/logistica/<%= o.id %>" title="Gestionar despacho" aria-label="Gestionar despacho"><%- include('../partials/action-icon', { name: 'despacho' }) %></a>
+            </td>
+          </tr>
+          <tr class="lg-detail" hidden>
+            <td></td>
+            <td colspan="11">
+              <% if (!o.items.length) { %>
+                <p class="empty" style="margin: 0.5rem 0;">Esta orden no tiene ítems.</p>
+              <% } else { %>
+                <table class="lg-items">
+                  <thead>
+                    <tr><th>N°</th><th>Producto</th><th>Entrega</th><th>Pedido</th><th>Despachado</th><th>Saldo</th><th>Unidad</th><th>Bultos</th><th>Kg despachados</th></tr>
+                  </thead>
+                  <tbody>
+                    <% o.items.forEach((it) => { %>
+                      <tr>
+                        <td><%= it.item_number %></td>
+                        <td><%= it.product %><% if (it.width != null || it.length != null) { %> <span class="muted"><%= it.width ?? '—' %>x<%= it.length ?? '—' %></span><% } %></td>
+                        <td><%= it.fulfillment === 'stock' ? 'Stock' : 'Producir' %></td>
+                        <td><%= it.quantity %></td>
+                        <td><%= it.dispatched %></td>
+                        <td class="<%= it.pendingBalance > 0 ? 'lg-pending' : 'lg-done' %>"><%= it.pendingBalance > 0 ? it.pendingBalance : '✓' %></td>
+                        <td><%= it.unit_name || '—' %></td>
+                        <td><%= it.dispatched_bundles || '—' %></td>
+                        <td><%= it.dispatched_bundles ? it.dispatched_kg : '—' %></td>
+                      </tr>
+                    <% }) %>
+                  </tbody>
+                  <% if (o.totalBundles) { %>
+                    <tfoot><tr><th colspan="7" style="text-align: right;">Total despachado</th><th><%= o.totalBundles %></th><th><%= o.totalKg %> kg</th></tr></tfoot>
+                  <% } %>
+                </table>
+              <% } %>
             </td>
           </tr>
         <% }) %>
@@ -133,6 +166,30 @@
   .badge.pendiente { background: var(--red-bg, #fee2e2); color: var(--danger); }
   .badge.parcial { background: var(--amber-bg, #fef3c7); color: var(--warning); }
   .badge.completo { background: var(--green-bg, #dcfce7); color: var(--success); }
+  /* Detalle de ítems al hacer clic en la orden. */
+  .lg-row { cursor: pointer; }
+  .lg-toggle { background: transparent; border: 1px solid var(--border); border-radius: 6px; width: 1.8rem; height: 1.8rem;
+    cursor: pointer; color: var(--muted); transition: transform 0.15s ease; }
+  .lg-row.expanded .lg-toggle { transform: rotate(90deg); color: var(--brand-primary, #2563eb); border-color: var(--brand-primary, #2563eb); }
+  .lg-detail > td { padding: 0 0 0.75rem; }
+  .lg-items { width: 100%; background: var(--bg); border-radius: 8px; border-left: 4px solid var(--brand-primary, #2563eb); }
+  .lg-items th, .lg-items td { padding: 0.35rem 0.6rem; font-size: 0.84rem; }
+  .lg-items thead th { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 0.7rem; }
+  .lg-items tfoot th { border-top: 1px solid var(--border); font-size: 0.82rem; text-transform: none; letter-spacing: 0; }
+  .lg-pending { font-weight: 700; color: var(--warning); }
+  .lg-done { color: var(--success); font-weight: 700; }
 </style>
+
+<script>
+  document.querySelectorAll('.lg-row').forEach((row) => {
+    row.addEventListener('click', (e) => {
+      if (e.target.closest('.no-toggle, a, form')) return;
+      const detail = row.nextElementSibling;
+      detail.hidden = !detail.hidden;
+      row.classList.toggle('expanded', !detail.hidden);
+      row.querySelector('.lg-toggle').setAttribute('aria-expanded', String(!detail.hidden));
+    });
+  });
+</script>
 
 <%- include('../partials/footer') %>

@@ -72,23 +72,27 @@
       <thead>
         <tr>
           <th>N°</th><th>Tipo</th><th>Producto</th><th>Color</th><th>Medida</th>
-          <th>Pedido</th><th>Despachado</th><th>Saldo</th><th>Despachar ahora</th><th>Unidad</th><th>Stock en bodega</th>
+          <th>Pedido</th><th>Despachado</th><th>Saldo</th><th>Bultos</th><th>Despachar ahora</th><th>Unidad</th><th>Stock en bodega</th>
         </tr>
       </thead>
       <tbody>
         <% order.items.forEach((it, idx) => { %>
-          <tr>
+          <tr class="dispatch-item-row" data-idx="<%= idx %>">
             <td><%= it.item_number %></td>
             <td><%= typeLabels[it.type] || it.type %></td>
             <td><%= it.product %></td>
             <td><%- include('../partials/color-swatches', { colorText: it.color, colorHexByName }) %></td>
             <td><%= (it.width == null && it.length == null) ? '—' : `${it.width ?? '—'}x${it.length ?? '—'}` %></td>
             <td><%= it.quantity %></td>
-            <td><%= it.dispatched %></td>
+            <td><%= it.dispatched %><% if (it.dispatched_bundles) { %><br><small class="muted"><%= it.dispatched_bundles %> <%= it.dispatched_bundles === 1 ? 'bulto' : 'bultos' %> · <%= it.dispatched_kg %> kg</small><% } %></td>
             <td class="item-balance" data-balance="<%= it.pendingBalance %>"><%= it.pendingBalance %></td>
             <td>
+              <button type="button" class="btn secondary bundle-open" data-idx="<%= idx %>" title="Registrar el peso de cada bulto de este ítem">⚖ Bultos <span class="bundle-count" data-idx="<%= idx %>"></span></button>
+            </td>
+            <td>
               <input type="hidden" name="items[<%= idx %>][order_item_id]" value="<%= it.id %>">
-              <input type="number" step="any" min="0" class="dispatch-qty-input" name="items[<%= idx %>][quantity]" style="width: 100px;">
+              <input type="hidden" name="items[<%= idx %>][item_number]" value="<%= it.item_number %>">
+              <input type="number" step="any" min="0" class="dispatch-qty-input" data-idx="<%= idx %>" name="items[<%= idx %>][quantity]" style="width: 100px;">
             </td>
             <td>
               <% if (it.fromStock && it.unitOptions.length) { %>
@@ -111,6 +115,25 @@
               <% } else { %>
                 <span class="muted">—</span>
               <% } %>
+            </td>
+          </tr>
+          <tr class="bundle-row" data-idx="<%= idx %>" hidden>
+            <td colspan="12">
+              <div class="bundle-panel" data-idx="<%= idx %>" data-per-bundle="<%= it.qty_per_bundle ?? '' %>" data-kg-unit="<%= it.kgUnit ? '1' : '' %>" data-start="<%= it.dispatched_bundles + 1 %>">
+                <div class="bundle-head">
+                  <strong>⚖ Pesos de salida · Ítem <%= it.item_number %> · <%= it.product %></strong>
+                  <span class="muted">
+                    <%= it.kgUnit ? 'Se vende en kg: la cantidad a despachar es la suma de los pesos.' : 'La cantidad a despachar es la suma de las unidades de los bultos.' %>
+                    Enter en el peso agrega el siguiente bulto.
+                  </span>
+                </div>
+                <table class="bundle-table">
+                  <thead><tr><th>Bulto</th><th>Unidades</th><th>Peso (kg)</th><th></th></tr></thead>
+                  <tbody class="bundle-body"></tbody>
+                  <tfoot><tr><th class="bundle-total-count">0 bultos</th><th class="bundle-total-units">—</th><th class="bundle-total-kg">0 kg</th><th></th></tr></tfoot>
+                </table>
+                <button type="button" class="btn secondary bundle-add" data-idx="<%= idx %>">+ Agregar bulto</button>
+              </div>
             </td>
           </tr>
         <% }) %>
@@ -153,11 +176,27 @@
         </div>
         <table>
           <thead>
-            <tr><th>Producto</th><th>Cantidad despachada</th></tr>
+            <tr><th>Producto</th><th>Cantidad despachada</th><th>Bultos</th></tr>
           </thead>
           <tbody>
             <% d.items.forEach(di => { %>
-              <tr><td><%= di.product %></td><td><%= di.quantity %> <%= di.unit_name || '' %><%= di.input_unit_id ? '' : ' (sin egreso)' %></td></tr>
+              <tr>
+                <td><%= di.product %></td>
+                <td><%= di.quantity %> <%= di.unit_name || '' %><%= di.input_unit_id ? '' : ' (sin egreso)' %></td>
+                <td>
+                  <% if (di.bundles.length) { %>
+                    <details class="bundle-details">
+                      <summary><%= di.bundleSummary %></summary>
+                      <table class="bundle-table">
+                        <thead><tr><th>Bulto</th><th>Unidades</th><th>Peso (kg)</th></tr></thead>
+                        <tbody>
+                          <% di.bundles.forEach((b) => { %><tr><td><%= b.bundle_number %></td><td><%= b.units ?? '—' %></td><td><%= b.weight_kg %></td></tr><% }) %>
+                        </tbody>
+                      </table>
+                    </details>
+                  <% } else { %><span class="muted">—</span><% } %>
+                </td>
+              </tr>
             <% }) %>
           </tbody>
         </table>
@@ -179,10 +218,143 @@
   .badge.completo { background: var(--green-bg, #dcfce7); color: var(--success); }
   .dispatch-entry { border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
   .dispatch-entry:last-child { margin-bottom: 0; }
+  /* Pesaje de bultos, con los colores del logo. */
+  .bundle-open { white-space: nowrap; padding: 0.3rem 0.6rem; font-size: 0.85rem; }
+  .bundle-open.has-bundles { border-color: var(--brand-primary, #2563eb); color: var(--brand-primary, #2563eb); font-weight: 600; }
+  html[data-theme="dark"] .bundle-open.has-bundles { color: var(--brand-primary-on-dark, #6ea8ff); border-color: var(--brand-primary-on-dark, #6ea8ff); }
+  .bundle-count:empty { display: none; }
+  .bundle-count { display: inline-block; min-width: 1.2rem; padding: 0 0.3rem; margin-left: 0.2rem; border-radius: 999px;
+    background: var(--brand-primary, #2563eb); color: #fff; font-size: 0.72rem; }
+  .dispatch-item-row.is-open td { background: color-mix(in srgb, var(--brand-primary, #2563eb) 6%, var(--card)); }
+  .bundle-row > td { padding: 0 0.5rem 0.75rem; background: color-mix(in srgb, var(--brand-primary, #2563eb) 6%, var(--card)); }
+  .bundle-panel { border: 1px solid color-mix(in srgb, var(--brand-primary, #2563eb) 25%, var(--border)); border-left: 4px solid var(--brand-primary, #2563eb);
+    border-radius: 8px; background: var(--card); padding: 0.6rem 0.75rem; max-width: 560px; }
+  .bundle-head { display: flex; flex-direction: column; gap: 0.15rem; margin-bottom: 0.5rem; font-size: 0.85rem; }
+  .bundle-head .muted { font-size: 0.78rem; }
+  .bundle-table { width: 100%; border-collapse: collapse; margin-bottom: 0.5rem; }
+  .bundle-table th, .bundle-table td { padding: 0.25rem 0.4rem; font-size: 0.85rem; text-align: left; }
+  .bundle-table thead th { font-size: 0.7rem; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); }
+  .bundle-table tfoot th { border-top: 2px solid var(--border); font-size: 0.82rem; text-transform: none; letter-spacing: 0; color: var(--text); }
+  .bundle-table input { width: 110px; padding: 0.25rem 0.4rem; }
+  .bundle-table .bundle-n { font-weight: 700; color: var(--muted); width: 3.5rem; }
+  .bundle-del { background: none; border: none; color: var(--danger); cursor: pointer; font-size: 1rem; }
+  .bundle-details summary { cursor: pointer; font-size: 0.85rem; }
+  .bundle-details .bundle-table { margin: 0.35rem 0 0; max-width: 360px; }
 </style>
 
 <script>
+  // Pesaje de bultos por ítem: cada bulto con sus unidades y su peso; «Despachar ahora» se llena con la suma.
+  (function () {
+    const fmt = (n) => String(Math.round(n * 1000) / 1000);
+    const panelOf = (idx) => document.querySelector(`.bundle-panel[data-idx="${idx}"]`);
+    const qtyOf = (idx) => document.querySelector(`.dispatch-qty-input[data-idx="${idx}"]`);
+
+    function renumber(panel) {
+      const start = Number(panel.dataset.start) || 1;
+      const idx = panel.dataset.idx;
+      panel.querySelectorAll('.bundle-body > tr').forEach((tr, k) => {
+        tr.querySelector('.bundle-n').textContent = start + k;
+        tr.querySelector('.bundle-units').name = `items[${idx}][bundles][${k}][units]`;
+        tr.querySelector('.bundle-weight').name = `items[${idx}][bundles][${k}][weight]`;
+      });
+    }
+
+    function update(panel) {
+      const idx = panel.dataset.idx;
+      const rows = [...panel.querySelectorAll('.bundle-body > tr')];
+      const num = (input) => parseFloat(String(input.value).replace(',', '.'));
+      const weighed = rows.filter((tr) => num(tr.querySelector('.bundle-weight')) > 0);
+      // Solo cuentan los bultos ya pesados (el último que agrega Enter todavía no).
+      const units = weighed.reduce((s, tr) => s + (num(tr.querySelector('.bundle-units')) || 0), 0);
+      const kg = weighed.reduce((s, tr) => s + num(tr.querySelector('.bundle-weight')), 0);
+      panel.querySelector('.bundle-total-count').textContent = `${weighed.length} ${weighed.length === 1 ? 'bulto' : 'bultos'}`;
+      panel.querySelector('.bundle-total-units').textContent = units ? `${fmt(units)} u` : '—';
+      panel.querySelector('.bundle-total-kg').textContent = `${fmt(kg)} kg`;
+      const count = document.querySelector(`.bundle-count[data-idx="${idx}"]`);
+      count.textContent = weighed.length || '';
+      count.closest('.bundle-open').classList.toggle('has-bundles', weighed.length > 0);
+      // La cantidad sigue a los bultos mientras no se haya escrito a mano.
+      const qty = qtyOf(idx);
+      if (!qty.dataset.manual) {
+        const total = panel.dataset.kgUnit ? kg : units;
+        qty.value = weighed.length && total ? fmt(total) : '';
+      }
+    }
+
+    function addBundle(panel, focus = true) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="bundle-n"></td>
+        <td><input type="number" step="any" min="0" class="bundle-units" inputmode="decimal"></td>
+        <td><input type="number" step="any" min="0" class="bundle-weight" inputmode="decimal" placeholder="0.00"></td>
+        <td><button type="button" class="bundle-del" title="Quitar bulto" aria-label="Quitar bulto">✕</button></td>`;
+      tr.querySelector('.bundle-units').value = panel.dataset.perBundle || '';
+      panel.querySelector('.bundle-body').appendChild(tr);
+      renumber(panel);
+      update(panel);
+      if (focus) tr.querySelector('.bundle-weight').focus();
+    }
+
+    document.querySelectorAll('.bundle-open').forEach((btn) => btn.addEventListener('click', () => {
+      const idx = btn.dataset.idx;
+      const row = document.querySelector(`.bundle-row[data-idx="${idx}"]`);
+      const open = row.hidden;
+      row.hidden = !open;
+      document.querySelector(`.dispatch-item-row[data-idx="${idx}"]`).classList.toggle('is-open', open);
+      const panel = panelOf(idx);
+      if (open && !panel.querySelector('.bundle-body > tr')) addBundle(panel);
+      else if (open) panel.querySelector('.bundle-body > tr:last-child .bundle-weight').focus();
+    }));
+    document.querySelectorAll('.bundle-add').forEach((btn) => btn.addEventListener('click', () => addBundle(panelOf(btn.dataset.idx))));
+    document.querySelectorAll('.bundle-panel').forEach((panel) => {
+      panel.addEventListener('input', () => update(panel));
+      panel.addEventListener('click', (e) => {
+        if (!e.target.closest('.bundle-del')) return;
+        e.target.closest('tr').remove();
+        renumber(panel);
+        update(panel);
+      });
+      // Enter en el peso: siguiente bulto (balanza rápida). No envía el formulario.
+      panel.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || !e.target.matches('.bundle-units, .bundle-weight')) return;
+        e.preventDefault();
+        if (e.target.matches('.bundle-units')) { e.target.closest('tr').querySelector('.bundle-weight').focus(); return; }
+        if (parseFloat(e.target.value) > 0) addBundle(panel);
+      });
+    });
+    document.querySelectorAll('.dispatch-qty-input').forEach((input) => input.addEventListener('input', () => {
+      input.dataset.manual = input.value ? '1' : '';
+    }));
+    // Al enviar: se descartan los bultos sin peso que no se tocaron (el que agrega Enter al final).
+    window.dropEmptyBundles = () => document.querySelectorAll('.bundle-panel').forEach((panel) => {
+      let changed = false;
+      panel.querySelectorAll('.bundle-body > tr').forEach((tr) => {
+        const units = tr.querySelector('.bundle-units').value.trim();
+        if (tr.querySelector('.bundle-weight').value.trim() === '' && (units === '' || units === String(panel.dataset.perBundle))) {
+          tr.remove();
+          changed = true;
+        }
+      });
+      if (changed) { renumber(panel); update(panel); }
+    });
+  })();
+
   document.getElementById('dispatch-form').addEventListener('submit', (e) => {
+    window.dropEmptyBundles();
+    // Un bulto con unidades pero sin peso no se puede registrar.
+    const missing = [...document.querySelectorAll('.bundle-panel .bundle-body > tr')].find((tr) => {
+      const units = tr.querySelector('.bundle-units').value.trim();
+      const weight = parseFloat(tr.querySelector('.bundle-weight').value);
+      return units && !(weight > 0);
+    });
+    if (missing) {
+      e.preventDefault();
+      const panel = missing.closest('.bundle-panel');
+      document.querySelector(`.bundle-row[data-idx="${panel.dataset.idx}"]`).hidden = false;
+      missing.querySelector('.bundle-weight').focus();
+      window.appAlert({ title: 'Falta un peso', message: `Escribe el peso del bulto ${missing.querySelector('.bundle-n').textContent} o quítalo.`, tone: 'warning', icon: 'truck' });
+      return;
+    }
     const rows = document.querySelectorAll('.dispatch-qty-input');
     let anyQty = false;
     let exceedsBalance = false;
