@@ -19,7 +19,6 @@
     <div class="ov-head-main">
       <span class="ov-eyebrow">Orden de pedido</span>
       <strong class="ov-number"><%= order.code || '#' + order.id %></strong>
-      <span class="ov-client"><%= order.client %></span>
     </div>
     <div class="ov-head-side order-stages">
       <span class="ov-stage"><span class="ov-stage-label">Producción</span><span class="stage-pill" style="background: <%= stages.production.color %>;"><%= stages.production.label %></span></span>
@@ -28,19 +27,34 @@
     </div>
   </div>
 
-  <h2 class="ov-section">Datos del pedido</h2>
-  <div class="ov-grid">
-    <div class="ov-tile"><span>N° Proforma</span><strong><%= order.proforma_number || '—' %></strong></div>
-    <div class="ov-tile"><span>Fecha de pedido</span><strong><%= order.order_date || '—' %></strong></div>
-    <div class="ov-tile ov-tile-key"><span>Fecha de entrega</span><strong><%= order.delivery_date || '—' %></strong></div>
-    <div class="ov-tile"><span>Ciudad</span><strong><%= order.city || '—' %></strong></div>
-    <div class="ov-tile"><span>Sucursal</span><strong><%= order.branch || '—' %></strong></div>
-    <div class="ov-tile"><span>Vendedor</span><strong><%= seller?.name || '—' %></strong></div>
-    <div class="ov-tile"><span>Forma de entrega</span><strong><%= deliveryMethodLabel || '—' %></strong></div>
-    <% if (order.delivery_method && order.delivery_method !== 'interno') { %>
-      <div class="ov-tile"><span>Transporte</span><strong><%= order.transport_name || '—' %></strong></div>
-      <div class="ov-tile"><span>Pago del transporte</span><strong><%= transportPaymentLabel || '—' %></strong></div>
-    <% } %>
+  <div class="ro-summary ov-summary">
+    <section class="ro-group">
+      <h4 class="ro-title"><span aria-hidden="true">🏢</span>Cliente</h4>
+      <dl class="ro-list">
+        <div class="ro-row"><dt>Cliente</dt><dd><%= order.client %></dd></div>
+        <div class="ro-row"><dt>Ciudad</dt><dd><%= order.city || '—' %></dd></div>
+        <div class="ro-row"><dt>Sucursal</dt><dd><%= order.branch || '—' %></dd></div>
+      </dl>
+    </section>
+    <section class="ro-group">
+      <h4 class="ro-title"><span aria-hidden="true">📋</span>Pedido</h4>
+      <dl class="ro-list">
+        <div class="ro-row"><dt>N° Proforma</dt><dd><%= order.proforma_number || '—' %></dd></div>
+        <div class="ro-row"><dt>Fecha de pedido</dt><dd><%= order.order_date || '—' %></dd></div>
+        <div class="ro-row"><dt>Fecha de entrega</dt><dd class="ov-key"><%= order.delivery_date || '—' %></dd></div>
+        <div class="ro-row"><dt>Vendedor</dt><dd><%= seller?.name || '—' %></dd></div>
+      </dl>
+    </section>
+    <section class="ro-group">
+      <h4 class="ro-title"><span aria-hidden="true">🚚</span>Entrega</h4>
+      <dl class="ro-list">
+        <div class="ro-row"><dt>Forma de entrega</dt><dd><%= deliveryMethodLabel || '—' %></dd></div>
+        <% if (order.delivery_method && order.delivery_method !== 'interno') { %>
+          <div class="ro-row"><dt>Transporte</dt><dd><%= order.transport_name || '—' %></dd></div>
+          <div class="ro-row"><dt>Pago del transporte</dt><dd><%= transportPaymentLabel || '—' %></dd></div>
+        <% } %>
+      </dl>
+    </section>
   </div>
 
   <h2 class="ov-section">Productos <span class="ov-count"><%= order.items.length %> <%= order.items.length === 1 ? 'ítem' : 'ítems' %></span></h2>
@@ -136,7 +150,6 @@
   .ov-head-main { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; min-width: 0; }
   .ov-eyebrow { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
   .ov-number { font-size: 1.25rem; color: var(--ov-p-text); letter-spacing: 0.02em; white-space: nowrap; }
-  .ov-client { font-weight: 600; font-size: 1rem; }
   .ov-head-side { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; font-size: 0.85rem; }
   .ov-stage { display: inline-flex; align-items: center; gap: 0.35rem; }
   .ov-stage-label { color: var(--muted); font-size: 0.75rem; }
@@ -148,12 +161,12 @@
   .ov-count { font-size: 0.72rem; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--muted);
     background: var(--ov-soft); border: 1px solid var(--ov-line); border-radius: 999px; padding: 0.05rem 0.5rem; }
 
-  .ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 0.4rem; }
-  .ov-tile { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; padding: 0.4rem 0.6rem;
-    background: var(--ov-soft); border: 1px solid var(--ov-line); border-left: 3px solid var(--ov-p); border-radius: 6px; }
-  .ov-tile > span { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-  .ov-tile > strong { font-size: 0.88rem; overflow-wrap: anywhere; }
-  .ov-tile-key { border-left-color: var(--ov-a); }
+  /* Cuadros por sección (como en la proforma), con los colores del logo. */
+  .ov-summary { margin-top: 0.8rem; margin-bottom: 0.2rem; }
+  .ov-summary .ro-group { background: var(--ov-soft); border-color: var(--ov-line); border-top: 3px solid var(--ov-p); }
+  .ov-summary .ro-group:nth-child(even) { border-top-color: var(--ov-a); }
+  .ov-summary .ro-title { color: var(--ov-p-text); }
+  .ov-summary .ov-key { color: var(--ov-p-text); }
 
   .ov-table-wrap { overflow-x: auto; border: 1px solid var(--ov-line); border-radius: 8px; }
   .ov-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin: 0; }
@@ -205,7 +218,7 @@
     .ov-table th:nth-child(1) { width: 4%; }
     .ov-table th:nth-child(4) { width: 18%; }
     .ov-table th:nth-child(5) { width: 16%; }
-    .ov-grid { grid-template-columns: repeat(4, 1fr); }
+    .ov-summary { grid-template-columns: repeat(3, 1fr); }
   }
 </style>
 </div>

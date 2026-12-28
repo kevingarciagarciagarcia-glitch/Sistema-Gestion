@@ -9,7 +9,7 @@ import { logActivity } from '../activityLog.js';
 import { recordOrderCreated } from '../orderEvents.js';
 import { actorOf, emitNotification } from '../notifications.js';
 import { getColorHexMap } from '../colorPalette.js';
-import { parseOrderDetails, todayInEcuador, deliveryMethodLabel, transportPaymentLabel } from '../orderDetails.js';
+import { addBusinessDays, parseOrderDetails, todayInEcuador, deliveryMethodLabel, transportPaymentLabel } from '../orderDetails.js';
 import { isEmail, mailConfigured, parseRecipients, sendMail } from '../mailer.js';
 import { money, renderProformaPdf, unitPrice } from '../proformaPdf.js';
 import { documentLogo, documentTheme } from '../pdfTheme.js';
@@ -499,6 +499,8 @@ router.post('/:id(\\d+)/convertir', requirePermission('proformas_pasar_pedido', 
   if (proforma.status !== 'aprobada') return back(res, url, 'Solo se pasan a orden de pedido las proformas aprobadas por su vendedor.');
   if (!proforma.items.length) return back(res, url, 'La proforma no tiene productos.');
 
+  const today = todayInEcuador();
+  const deliveryDate = proforma.delivery_days != null ? addBusinessDays(today, proforma.delivery_days) : null;
   const tx = await db.beginTransaction();
   let orderId;
   let orderCode;
@@ -512,12 +514,13 @@ router.post('/:id(\\d+)/convertir', requirePermission('proformas_pasar_pedido', 
     }
     const order = await tx.prepare(`
       INSERT INTO sales_orders (
-        client, client_id, proforma_number, order_date, city, branch, seller_id,
+        client, client_id, proforma_number, order_date, delivery_date, city, branch, seller_id,
         general_observation, delivery_method, transport_id, transport_name, transport_payment
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING id, code
     `).get(
-      proforma.client, proforma.client_id, proforma.code, todayInEcuador(), proforma.city, proforma.branch, proforma.seller_id,
+      // Fecha de entrega: la de hoy más los días hábiles de entrega de la proforma.
+      proforma.client, proforma.client_id, proforma.code, today, deliveryDate, proforma.city, proforma.branch, proforma.seller_id,
       proforma.general_observation, proforma.delivery_method, proforma.transport_id, proforma.transport_name, proforma.transport_payment
     );
     orderId = order.id;
@@ -533,7 +536,11 @@ router.post('/:id(\\d+)/convertir', requirePermission('proformas_pasar_pedido', 
   }
   await logActivity(req, `Convirtió la proforma ${proforma.code} en la orden de pedido ${orderCode}`);
   const canEditOrder = hasPermission(req.user, 'ordenes', 'modificar');
-  const message = `Orden de pedido ${orderCode} creada desde la proforma ${proforma.code}.${canEditOrder ? ' Completa la fecha y la forma de entrega.' : ''}`;
+  const dmy = (date) => date.split('-').reverse().join('/');
+  const missing = [!deliveryDate && 'la fecha de entrega', !proforma.delivery_method && 'la forma de entrega'].filter(Boolean);
+  const message = `Orden de pedido ${orderCode} creada desde la proforma ${proforma.code}.`
+    + (deliveryDate ? ` Entrega: ${dmy(deliveryDate)} (${proforma.delivery_days} días hábiles de la proforma).` : '')
+    + (canEditOrder && missing.length ? ` Completa ${missing.join(' y ')}.` : '');
   const target = canEditOrder ? `/pedidos/${orderId}/edit` : `/pedidos/${orderId}`;
   res.redirect(`${target}?ok=${encodeURIComponent(message)}`);
 }));

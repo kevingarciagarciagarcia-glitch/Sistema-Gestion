@@ -11,7 +11,7 @@ import { getColorHexMap } from '../colorPalette.js';
 import { orderItemTotalKg } from '../orderKg.js';
 import {
   DELIVERY_METHODS, TRANSPORT_PAYMENTS, branchOptions, deliveryMethodLabel, lineTotal, parseOrderDetails,
-  todayInEcuador, transportPaymentLabel
+  addBusinessDays, todayInEcuador, transportPaymentLabel
 } from '../orderDetails.js';
 import { MAX_IMAGE_BYTES, imageIdOrNull, parseImageUpload } from '../orderImages.js';
 import { validateFirstCode } from '../productCodes.js';
@@ -22,6 +22,7 @@ import { firstPhone } from '../personFields.js';
 import { statusInfo } from '../einvoice/catalogs.js';
 import { InvoiceError, inTransaction, invoiceLock, orderBilling } from '../einvoice/invoiceStore.js';
 import { orderCodeById, orderLabel } from '../orderCode.js';
+import { brandTheme } from '../brandTheme.js';
 
 const router = Router();
 // defParamCharset utf8: conserva tildes y «ñ» en el nombre de la imagen.
@@ -454,7 +455,7 @@ router.get('/', requirePermission('ordenes', 'consultar'), asyncHandler(async (r
 router.get('/new', requirePermission('ordenes', 'agregar'), asyncHandler(async (req, res) => {
   const { items: inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, compositionOptions } = await getInventoryItemsFormData();
   res.render('orders/form', {
-    order: null, ...(await formOptions()),
+    order: null, ...(await formOptions()), pfTheme: await brandTheme(db),
     inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, compositionOptions, colorHexByName: await getColorHexMap()
   });
 }));
@@ -705,8 +706,12 @@ router.get('/:id/edit', requirePermission('ordenes', 'modificar'), asyncHandler(
   const colorHexByName = await getColorHexMap();
   order.items.forEach((it) => { it.characteristicsDetail = buildCharacteristicsDetail(it, colorHexByName); });
 
+  // Orden que viene de una proforma: su fecha de entrega sale de los días hábiles de la proforma.
+  const sourceProforma = await db.prepare('SELECT code, delivery_days FROM proformas WHERE sales_order_id = ?').get(order.id);
+  const suggestedDeliveryDate = sourceProforma?.delivery_days != null ? addBusinessDays(order.order_date, sourceProforma.delivery_days) : null;
+
   res.render('orders/form', {
-    order, ...(await formOptions()),
+    order, ...(await formOptions()), pfTheme: await brandTheme(db), sourceProforma, suggestedDeliveryDate,
     inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, compositionOptions, colorHexByName
   });
 }));

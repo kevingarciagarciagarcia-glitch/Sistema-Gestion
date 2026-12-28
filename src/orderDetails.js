@@ -66,3 +66,19 @@ export function lineTotal(quantity, unitPrice, discountPct = 0) {
   const gross = (Number(quantity) || 0) * (Number(unitPrice) || 0);
   return Math.round(gross * (1 - (Number(discountPct) || 0) / 100) * 100) / 100;
 }
+
+// Fecha YYYY-MM-DD más n días hábiles (lunes a viernes). Si cae en fin de semana con n = 0, pasa al lunes.
+// La usa la fecha de entrega de la orden que viene de una proforma («Entrega: N días hábiles»).
+export function addBusinessDays(date, days) {
+  const [y, m, d] = String(date || '').split('-').map(Number);
+  const n = Number(days);
+  if (!y || !m || !d || !Number.isInteger(n) || n < 0) return null;
+  const current = new Date(Date.UTC(y, m - 1, d));
+  const isWeekend = () => current.getUTCDay() === 0 || current.getUTCDay() === 6;
+  if (n === 0) while (isWeekend()) current.setUTCDate(current.getUTCDate() + 1);
+  for (let left = n; left > 0;) {
+    current.setUTCDate(current.getUTCDate() + 1);
+    if (!isWeekend()) left -= 1;
+  }
+  return current.toISOString().slice(0, 10);
+}

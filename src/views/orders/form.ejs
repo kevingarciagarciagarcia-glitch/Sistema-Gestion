@@ -40,6 +40,7 @@
 
 <h1><%= isProforma ? (order?.id ? `Editar proforma ${order.code}` : 'Nueva proforma') : (order ? `Editar orden ${order.code || '#' + order.id}` : 'Nueva orden de pedido') %></h1>
 
+<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
 <% if (query.error) { %>
   <div class="alert error" style="position: relative; padding-right: 2.5rem;">
     <button type="button" onclick="this.parentElement.remove()" aria-label="Cerrar"
@@ -49,7 +50,7 @@
 <% } %>
 
 <div class="card">
-  <form method="post" action="<%= formAction %>" id="order-form"<% if (isProforma) { %> data-doc="proforma" style="--pf-primary: <%= pfTheme.primary || '#2563eb' %>; --pf-accent: <%= pfTheme.accent || pfTheme.primary || '#2563eb' %>; --pf-soft: <%= pfTheme.soft || 'var(--blue-bg, #eff6ff)' %>; --pf-line: <%= pfTheme.line || '#cbd5e1' %>;"<% } %>>
+  <form method="post" action="<%= formAction %>" id="order-form" data-doc="<%= isProforma ? 'proforma' : 'orden' %>" style="--pf-primary: <%= pfTheme.primary || '#2563eb' %>; --pf-accent: <%= pfTheme.accent || pfTheme.primary || '#2563eb' %>; --pf-soft: <%= pfTheme.soft || 'var(--blue-bg, #eff6ff)' %>; --pf-line: <%= pfTheme.line || '#cbd5e1' %>;">
     <div id="order-form-error" class="alert error" style="display: none; position: relative; padding-right: 2.5rem;">
       <button type="button" id="order-form-error-close" aria-label="Cerrar"
         style="position: absolute; top: 0.5rem; right: 0.6rem; background: none; border: none; font-size: 1.1rem; line-height: 1; cursor: pointer; color: inherit; opacity: 0.7;">✕</button>
@@ -158,89 +159,69 @@
       </section>
     </div>
     <% } else { %>
-    <h2 style="margin-top: 0;">Datos de la orden</h2>
-    <div class="form-grid">
-      <div class="field" style="position: relative;">
-        <label for="client_search">Cliente</label>
-        <div style="display: flex; gap: 0.5rem;">
-          <input type="text" id="client_search" name="client" placeholder="Buscar cliente o escribir nombre..." autocomplete="off" value="<%= order?.client || '' %>" required style="flex: 1;">
-          <button type="button" class="btn secondary" id="new-client-btn" style="white-space: nowrap;">+ Nuevo</button>
+    <div class="pf-cards">
+      <section class="pf-card">
+        <header class="pf-card-head"><span class="pf-badge"><%- icon('file') %></span>Orden de pedido</header>
+        <div class="pf-grid pf-cols-3">
+          <div class="field">
+            <label>N° de orden</label>
+            <div class="pf-in"><%- icon('hash') %><input type="text" value="<%= order?.code || 'Al guardar' %>" readonly tabindex="-1" class="pf-readonly"></div>
+          </div>
+          <div class="field">
+            <label for="order_date">Fecha de pedido</label>
+            <div class="pf-in"><%- icon('calendar') %><input type="date" id="order_date" value="<%= order?.order_date || today %>" readonly tabindex="-1" class="pf-readonly" title="<%= order ? 'Fecha de registro del pedido' : 'Automática: fecha de hoy' %>"></div>
+          </div>
+          <div class="field">
+            <label for="delivery_date">Fecha de entrega</label>
+            <div class="pf-in"><%- icon('clock') %><input type="date" id="delivery_date" name="delivery_date" value="<%= order?.delivery_date || locals.suggestedDeliveryDate || '' %>"></div>
+            <% if (locals.sourceProforma?.delivery_days != null) { %>
+              <small class="pf-hint">Según la proforma <%= sourceProforma.code %>: <%= sourceProforma.delivery_days %> días hábiles</small>
+            <% } %>
+          </div>
+          <div class="field">
+            <label for="proforma_number">N° Proforma</label>
+            <div class="pf-in"><%- icon('hash') %><input type="text" id="proforma_number" name="proforma_number" value="<%= order?.proforma_number || '' %>"></div>
+          </div>
+          <div class="field pf-span-2">
+            <label for="seller_id">Vendedor</label>
+            <div class="pf-in"><%- icon('briefcase') %><select data-catalog="vendedores" id="seller_id" name="seller_id" required>
+              <option value="">Selecciona un vendedor</option>
+              <% sellers.forEach(s => { %>
+                <option value="<%= s.id %>" <%= (order ? order.seller_id === s.id : locals.defaultSellerId === s.id) ? 'selected' : '' %>><%= s.name %></option>
+              <% }) %>
+            </select></div>
+          </div>
         </div>
-        <input type="hidden" id="client_id" name="client_id" value="<%= order?.client_id || '' %>">
-        <div id="client_suggestions" class="suggestions-list"></div>
-      </div>
-      <div class="field">
-        <label for="proforma_number">N° Proforma</label>
-        <input type="text" id="proforma_number" name="proforma_number" value="<%= order?.proforma_number || '' %>">
-      </div>
-      <div class="field">
-        <label for="order_date">Fecha de Pedido</label>
-        <input type="date" id="order_date" value="<%= order?.order_date || today %>" readonly tabindex="-1" style="background: var(--bg, var(--surface, #f1f5f9)); cursor: not-allowed;">
-        <small class="muted"><%= order ? 'Fecha de registro del pedido' : 'Automática: fecha de hoy' %></small>
-      </div>
-      <div class="field">
-        <label for="delivery_date">Fecha de Entrega</label>
-        <input type="date" id="delivery_date" name="delivery_date" value="<%= order?.delivery_date || '' %>">
-      </div>
-      <div class="field">
-        <label for="city">Ciudad</label>
-        <input type="text" id="city" name="city" value="<%= order?.city || '' %>">
-        <small class="muted">Se llena con la ciudad del cliente</small>
-      </div>
-      <div class="field">
-        <label for="branch">Sucursal</label>
-        <select id="branch" name="branch" data-current="<%= order?.branch || '' %>">
-          <option value="">Primero elige un cliente</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="seller_id">Vendedor</label>
-        <select data-catalog="vendedores" id="seller_id" name="seller_id" required>
-          <option value="">Selecciona un vendedor</option>
-          <% sellers.forEach(s => { %>
-            <option value="<%= s.id %>" <%= (order ? order.seller_id === s.id : locals.defaultSellerId === s.id) ? 'selected' : '' %>><%= s.name %></option>
-          <% }) %>
-        </select>
-      </div>
-    </div>
+      </section>
 
-
-    <h2>Detalles adicionales</h2>
-    <div class="form-grid">
-      <div class="field">
-        <label for="delivery_method">Forma de entrega</label>
-        <select id="delivery_method" name="delivery_method" required>
-          <option value="">Selecciona la forma de entrega</option>
-          <% deliveryMethods.forEach(m => { %>
-            <option value="<%= m.value %>" data-needs-transport="<%= m.needsTransport ? '1' : '' %>" <%= order?.delivery_method === m.value ? 'selected' : '' %>><%= m.label %></option>
-          <% }) %>
-        </select>
-      </div>
-      <div class="field transport-field" style="position: relative;">
-        <label for="transport_search">Transporte</label>
-        <input type="text" id="transport_search" placeholder="Buscar por código, nombre o destino..." autocomplete="off"
-          value="<%= order?.transport_name || '' %>">
-        <input type="hidden" id="transport_id" name="transport_id" value="<%= order?.transport_id || '' %>">
-        <div id="transport_suggestions" class="suggestions-list"></div>
-        <% if (transports.length === 0) { %><small class="muted">No hay transportes registrados en Personas › Transporte</small><% } %>
-      </div>
-      <div class="field transport-field">
-        <label for="transport_payment">Forma de pago del transporte</label>
-        <select id="transport_payment" name="transport_payment">
-          <option value="">Selecciona la forma de pago</option>
-          <% transportPayments.forEach(p => { %>
-            <option value="<%= p.value %>" <%= order?.transport_payment === p.value ? 'selected' : '' %>><%= p.label %></option>
-          <% }) %>
-        </select>
-      </div>
+      <section class="pf-card pf-alt">
+        <header class="pf-card-head"><span class="pf-badge"><%- icon('building') %></span>Cliente</header>
+        <div class="pf-grid pf-cols-2">
+          <div class="field pf-span" style="position: relative;">
+            <label for="client_search">Cliente</label>
+            <div class="pf-client-row">
+              <div class="pf-in"><%- icon('user') %><input type="text" id="client_search" name="client" placeholder="Buscar cliente o escribir nombre..." autocomplete="off" value="<%= order?.client || '' %>" required></div>
+              <button type="button" class="btn secondary pf-new-client" id="new-client-btn">+ Nuevo</button>
+            </div>
+            <input type="hidden" id="client_id" name="client_id" value="<%= order?.client_id || '' %>">
+            <div id="client_suggestions" class="suggestions-list"></div>
+          </div>
+          <div class="field">
+            <label for="city">Ciudad</label>
+            <div class="pf-in"><%- icon('pin') %><input type="text" id="city" name="city" value="<%= order?.city || '' %>" title="Se llena con la ciudad del cliente"></div>
+          </div>
+          <div class="field">
+            <label for="branch">Sucursal</label>
+            <div class="pf-in"><%- icon('building') %><select id="branch" name="branch" data-current="<%= order?.branch || '' %>">
+              <option value="">Primero elige un cliente</option>
+            </select></div>
+          </div>
+        </div>
+      </section>
     </div>
     <% } %>
 
-    <% if (isProforma) { %>
     <h2 class="pf-section-title"><span class="pf-badge"><%- icon('package') %></span>Productos solicitados</h2>
-    <% } else { %>
-    <h2>Productos solicitados</h2>
-    <% } %>
     <div style="overflow-x: auto;" id="items-table-wrapper">
     <table>
       <thead>
@@ -325,14 +306,46 @@
     <button class="btn" type="submit">Guardar proforma</button>
     <a class="btn secondary" href="<%= order?.id ? `/pedidos/proformas/${order.id}` : '/pedidos/proformas' %>">Cancelar</a>
     <% } else { %>
-    <div style="text-align: right; margin: 1rem 0; font-size: 1.1rem;">
-      Subtotal: <strong id="order-subtotal">$0.00</strong>
-    </div>
-
-    <%# Al final de la orden, después de los productos. %>
-    <div class="field" style="margin-bottom: 1rem;">
-      <label for="general_observation">Observación general del pedido</label>
-      <textarea id="general_observation" name="general_observation" rows="3" placeholder="Indicaciones generales del pedido"><%= order?.general_observation || '' %></textarea>
+    <div class="pf-bottom">
+      <div>
+        <section class="pf-card">
+          <header class="pf-card-head"><span class="pf-badge"><%- icon('truck') %></span>Entrega</header>
+          <div class="pf-grid pf-cols-fit">
+            <div class="field">
+              <label for="delivery_method">Forma de entrega</label>
+              <div class="pf-in"><%- icon('route') %><select id="delivery_method" name="delivery_method" required>
+                <option value="">Selecciona la forma de entrega</option>
+                <% deliveryMethods.forEach(m => { %>
+                  <option value="<%= m.value %>" data-needs-transport="<%= m.needsTransport ? '1' : '' %>" <%= order?.delivery_method === m.value ? 'selected' : '' %>><%= m.label %></option>
+                <% }) %>
+              </select></div>
+            </div>
+            <div class="field transport-field" style="position: relative;">
+              <label for="transport_search">Transporte</label>
+              <div class="pf-in"><%- icon('truck') %><input type="text" id="transport_search" placeholder="Código, nombre o destino..." autocomplete="off" value="<%= order?.transport_name || '' %>"></div>
+              <input type="hidden" id="transport_id" name="transport_id" value="<%= order?.transport_id || '' %>">
+              <div id="transport_suggestions" class="suggestions-list"></div>
+              <% if (transports.length === 0) { %><small class="pf-hint">No hay transportes en Personas › Transporte</small><% } %>
+            </div>
+            <div class="field transport-field">
+              <label for="transport_payment">Pago del transporte</label>
+              <div class="pf-in"><%- icon('cash') %><select id="transport_payment" name="transport_payment">
+                <option value="">Selecciona la forma de pago</option>
+                <% transportPayments.forEach(p => { %>
+                  <option value="<%= p.value %>" <%= order?.transport_payment === p.value ? 'selected' : '' %>><%= p.label %></option>
+                <% }) %>
+              </select></div>
+            </div>
+            <div class="field pf-span">
+              <label for="general_observation">Observación general</label>
+              <div class="pf-in pf-in-area"><%- icon('note') %><textarea id="general_observation" name="general_observation" rows="2" placeholder="Indicaciones generales del pedido"><%= order?.general_observation || '' %></textarea></div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div class="pf-totals">
+        <div class="pf-total-row pf-grand"><span>Subtotal</span><strong id="order-subtotal">$0.00</strong></div>
+      </div>
     </div>
 
     <button class="btn" type="submit">Guardar orden</button>
@@ -1908,10 +1921,9 @@
   updateSubtotal();
 </script>
 
-<% if (isProforma) { %>
 <style>
-  /* Tarjetas compactas de la proforma, con los colores del logo (--pf-primary / --pf-accent). */
-  #order-form[data-doc="proforma"] { --pf-c: var(--pf-primary); }
+  /* Tarjetas compactas de la proforma y de la orden de pedido, con los colores del logo (--pf-primary / --pf-accent). */
+  #order-form[data-doc] { --pf-c: var(--pf-primary); }
   .pf-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; margin-bottom: 1.25rem; }
   .pf-card {
     --pf-c: var(--pf-primary);
@@ -1920,6 +1932,9 @@
   }
   .pf-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; border-radius: 12px 0 0 12px; background: var(--pf-c); }
   .pf-card.pf-alt { --pf-c: var(--pf-accent); }
+  /* Modo oscuro: los colores del logo, aclarados para que los títulos e íconos se lean. */
+  html[data-theme="dark"] .pf-card, html[data-theme="dark"] .pf-section-title { --pf-c: var(--pf-primary-text, var(--pf-primary)); }
+  html[data-theme="dark"] .pf-card.pf-alt { --pf-c: var(--pf-accent-text, var(--pf-accent)); }
   .pf-card-head, .pf-section-title {
     display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.6rem; font-size: 0.82rem; font-weight: 700;
     letter-spacing: 0.04em; text-transform: uppercase; color: var(--pf-c);
@@ -1940,8 +1955,8 @@
   .pf-cols-fit > .pf-span { flex-basis: 100%; }
   .pf-span { grid-column: 1 / -1; }
   .pf-span-2 { grid-column: span 2; }
-  #order-form[data-doc="proforma"] .pf-grid .field { margin: 0; min-width: 0; }
-  #order-form[data-doc="proforma"] .pf-grid label {
+  #order-form[data-doc] .pf-grid .field { margin: 0; min-width: 0; }
+  #order-form[data-doc] .pf-grid label {
     display: block; margin-bottom: 0.2rem; font-size: 0.72rem; font-weight: 600; color: var(--muted); letter-spacing: 0.02em;
   }
   .pf-in { position: relative; }
@@ -1950,22 +1965,22 @@
     color: var(--pf-c); opacity: 0.85; pointer-events: none;
   }
   .pf-in-area > .pf-i { top: 0.65rem; transform: none; }
-  #order-form[data-doc="proforma"] .pf-in > input, #order-form[data-doc="proforma"] .pf-in > select, #order-form[data-doc="proforma"] .pf-in > textarea {
+  #order-form[data-doc] .pf-in > input, #order-form[data-doc] .pf-in > select, #order-form[data-doc] .pf-in > textarea {
     width: 100%; padding: 0.4rem 0.55rem 0.4rem 2rem; font-size: 0.9rem; min-height: 2.1rem; border-radius: 8px;
   }
-  #order-form[data-doc="proforma"] .pf-in > textarea { min-height: 3.2rem; resize: vertical; }
-  #order-form[data-doc="proforma"] .pf-in > :is(input, select, textarea):focus {
+  #order-form[data-doc] .pf-in > textarea { min-height: 3.2rem; resize: vertical; }
+  #order-form[data-doc] .pf-in > :is(input, select, textarea):focus {
     outline: none; border-color: var(--pf-c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pf-c) 20%, transparent);
   }
-  #order-form[data-doc="proforma"] .pf-readonly { background: var(--pf-soft); color: var(--text); cursor: not-allowed; font-weight: 600; }
+  #order-form[data-doc] .pf-readonly { background: var(--pf-soft); color: var(--text); cursor: not-allowed; font-weight: 600; }
   .pf-hint { display: block; margin-top: 0.2rem; font-size: 0.72rem; color: var(--pf-c); }
   .pf-client-row { display: flex; gap: 0.45rem; }
   .pf-client-row .pf-in { flex: 1; min-width: 0; }
   .pf-new-client { white-space: nowrap; padding: 0.35rem 0.7rem; color: var(--pf-primary-text, var(--pf-primary)); border-color: var(--pf-line); }
-  #order-form[data-doc="proforma"] .btn:not(.secondary):not(.danger) { background: var(--pf-primary); border-color: var(--pf-primary); }
-  #order-form[data-doc="proforma"] .btn:not(.secondary):not(.danger):hover { filter: brightness(0.92); }
-  #order-form[data-doc="proforma"] #items-table-wrapper thead th { background: var(--pf-soft); color: var(--pf-primary-text, var(--pf-primary)); }
-  #order-form[data-doc="proforma"] #add-row-btn { color: var(--pf-primary-text, var(--pf-primary)); border-color: var(--pf-line); }
+  #order-form[data-doc] .btn:not(.secondary):not(.danger) { background: var(--pf-primary); border-color: var(--pf-primary); }
+  #order-form[data-doc] .btn:not(.secondary):not(.danger):hover { filter: brightness(0.92); }
+  #order-form[data-doc] #items-table-wrapper thead th { background: var(--pf-soft); color: var(--pf-primary-text, var(--pf-primary)); }
+  #order-form[data-doc] #add-row-btn { color: var(--pf-primary-text, var(--pf-primary)); border-color: var(--pf-line); }
   .pf-bottom .pf-card { margin-top: 0.25rem; }
   @media (max-width: 960px) { .pf-cards { grid-template-columns: 1fr; } }
   @media (max-width: 560px) { .pf-cols-2, .pf-cols-3 { grid-template-columns: 1fr; } .pf-span-2 { grid-column: 1 / -1; } }
@@ -1983,6 +1998,7 @@
   .pf-grand > strong { color: var(--pf-primary-text, var(--pf-primary)); font-size: 1.25rem; }
   @media (max-width: 860px) { .pf-bottom { grid-template-columns: 1fr; } }
 </style>
+<% if (isProforma) { %>
 <script>
   (function () {
     const money = (n) => `$${(Math.round(n * 100) / 100).toFixed(2)}`;
