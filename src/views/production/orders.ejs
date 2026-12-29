@@ -37,6 +37,12 @@
   .stage-chip.active { background: #2563eb; border-color: #2563eb; color: #fff; }
   .stage-chip.active span { background: rgba(255, 255, 255, 0.25); }
   .plan-orders .process-line { font-size: 0.85rem; white-space: nowrap; height: 1.7rem; display: flex; align-items: center; }
+  /* Detalle de ítems del pedido: compacto para que quepan todas las columnas. */
+  .plan-items th { font-size: 0.68rem; padding: 0.4rem 0.45rem; line-height: 1.2; vertical-align: bottom; white-space: normal; }
+  .plan-items td { font-size: 0.84rem; padding: 0.4rem 0.45rem; }
+  .plan-items td:nth-child(3) { min-width: 9rem; }
+  .plan-items td:nth-child(13) { width: 7.5rem; }
+  .plan-items td:nth-child(13) > .progress { min-width: 0 !important; }
 </style>
 
 <%
@@ -118,14 +124,21 @@
             <tr data-items-row="<%= order.id %>" hidden>
               <td></td>
               <td colspan="9" style="background: var(--bg, var(--surface, #f8fafc));">
-                <table style="margin: 0.25rem 0;">
-                  <thead><tr><th>Ítem</th><th>Producto</th><th>Medidas (A × L × E)</th><th>Kg pedido</th><th>Procesos</th><th>Estado</th><th>Avance</th><% if (canReverse || canRollback) { %><th></th><% } %></tr></thead>
+                <table class="plan-items" style="margin: 0.25rem 0;">
+                  <thead><tr><th>Ítem</th><th>Tipo</th><th>Producto</th><th>Color</th><th title="Ancho × Largo × Espesor">Medidas A×L×E</th><th>Cantidad</th><th>Unidad</th><th>Fundas x Bulto</th><th>Fundas x Paquete</th><th>Kg</th><th>Procesos</th><th>Estado</th><th>Avance</th><% if (canReverse || canRollback) { %><th></th><% } %></tr></thead>
                   <tbody>
                     <% order.items.forEach((item) => { %>
                       <tr data-item="<%= item.id %>">
                         <td><strong><%= item.item_number %></strong></td>
-                        <td><%= item.product %><% if (item.product_code) { %><br><span class="muted" style="font-size: 0.78rem;"><%= item.product_code %></span><% } %></td>
-                        <td><%= [item.width, item.length, item.thickness].map(show).join(' × ') %></td>
+                        <td><%= ({ rollo: 'Rollo', funda: 'Funda', lamina: 'Lámina' })[item.type] || show(item.type) %></td>
+                        <%# Producto como «código — nombre» (el nombre ya trae el código si se creó así). %>
+                        <td><%= item.product_code && !String(item.product || '').startsWith(item.product_code) ? `${item.product_code} — ${item.product}` : item.product %></td>
+                        <td><%- include('../partials/color-swatches', { colorText: item.color, colorHexByName }) %></td>
+                        <td style="white-space: nowrap;"><%= [item.width, item.length, item.thickness].map(show).join(' × ') %></td>
+                        <td><%= show(item.quantity) %></td>
+                        <td><%= item.unit_name || '—' %></td>
+                        <td><%= show(item.qty_per_bundle) %></td>
+                        <td><%= show(item.qty_per_package) %></td>
                         <td><%= show(item.total_kg) %></td>
                         <% if (item.processes.length === 0) { %>
                           <td><span class="muted">Sin procesos definidos</span></td>

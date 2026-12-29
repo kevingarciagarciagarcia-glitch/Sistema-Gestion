@@ -36,6 +36,7 @@ import { getTares, orderInfos, progressByOrders, progressWithout, recordUsage, r
 import { AREAS as RECORD_AREAS, PIECE_LABELS, SOURCE_LABELS, progressLabel } from '../production/records.js';
 import { RollbackError, rollbackItem } from '../production/rollbackStore.js';
 import { orderCodeById } from '../orderCode.js';
+import { getColorHexMap } from '../colorPalette.js';
 import {
   MAX_OPTION_NAME_LENGTH, RecipeStockError, attachRawMaterials, cleanOptionName, extrusionChoices,
   getAdditives, getMaterials, kgVsOrder, materialKeyFromName, materialLabels, parseAdditives, rawMaterialOptions
@@ -296,9 +297,12 @@ async function itemsWithProgress(orderIds) {
   if (orderIds.length === 0) return [];
   const items = await db.prepare(`
     SELECT soi.id, soi.order_id, soi.item_number, soi.source_type, soi.fulfillment, soi.product_code, soi.product, soi.type,
-      soi.color, soi.width, soi.length, soi.thickness, soi.quantity, soi.total_kg, plan.id AS plan_id
+      soi.color, soi.width, soi.length, soi.thickness, soi.quantity, soi.total_kg, plan.id AS plan_id,
+      soi.qty_per_bundle, soi.qty_per_package, un.name AS unit_name
     FROM sales_order_items soi
     LEFT JOIN production_item_plans plan ON plan.sales_order_item_id = soi.id
+    LEFT JOIN products prod ON prod.id = soi.product_id
+    LEFT JOIN units un ON un.id = prod.unit_id
     WHERE soi.order_id = ANY(?)
     ORDER BY soi.order_id, soi.item_number
   `).all(orderIds);
@@ -350,7 +354,8 @@ router.get('/pedidos', requirePermission('ordenes_produccion', 'consultar'), asy
     totalOrders: result.total,
     stages: ORDER_STAGES,
     filters,
-    inventoryMessage: INVENTORY_MESSAGE
+    inventoryMessage: INVENTORY_MESSAGE,
+    colorHexByName: await getColorHexMap()
   });
 }));
 
