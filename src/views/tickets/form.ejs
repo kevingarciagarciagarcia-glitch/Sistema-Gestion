@@ -1,9 +1,24 @@
+<% if (locals.embedded) { %>
+<%# Dentro de la ventana emergente del botón «🎫 Reportar»: sin menú lateral ni barra superior. %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <%- include('../partials/theme-head') %>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nuevo ticket</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="tk-embedded">
+<main>
+<% } else { %>
 <%- include('../partials/tickets-header', { currentPage: 'nuevo', pageTitle: 'Nuevo ticket' }) %>
 
 <div class="toolbar">
   <h1 style="margin: 0;">Nuevo ticket</h1>
   <a class="btn secondary" href="/tickets">← Volver a la lista</a>
 </div>
+<% } %>
 
 <% if (Object.keys(errors).length) { %>
   <div class="alert error">Revisa los campos marcados.<% if (errors.adjuntos) { %> <%= errors.adjuntos %><% } %> Si elegiste imágenes, vuelve a adjuntarlas.</div>
@@ -11,8 +26,9 @@
 
 <form class="card tk-form" method="post" action="/tickets" enctype="multipart/form-data" id="tkForm" novalidate>
   <input type="hidden" name="source_url" value="<%= values.source_url || '' %>">
+  <% if (locals.embedded) { %><input type="hidden" name="ventana" value="1"><% } %>
   <% if (values.source_url) { %>
-    <p class="tk-source">📍 Reportado desde <a href="<%= values.source_url %>"><%= values.source_url %></a>. Revisa el módulo y la ventana que se eligieron solos.</p>
+    <p class="tk-source">📍 Reportado desde <a href="<%= values.source_url %>" <%= locals.embedded ? 'target=_top' : '' %>><%= values.source_url %></a>. Revisa el módulo y la ventana que se eligieron solos.</p>
   <% } %>
 
   <fieldset class="tk-field">
@@ -84,11 +100,30 @@
   </div>
 
   <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
-    <a class="btn secondary" href="/tickets">Cancelar</a>
+    <% if (locals.embedded) { %>
+      <button class="btn secondary" type="button" data-tk-close>Cancelar</button>
+    <% } else { %>
+      <a class="btn secondary" href="/tickets">Cancelar</a>
+    <% } %>
     <button class="btn" type="submit">Crear ticket</button>
   </div>
 </form>
 
 <script type="application/json" id="tkModules"><%- JSON.stringify(modules.map((m) => ({ key: m.key, windows: m.windows }))).replace(/</g, '\\u003c') %></script>
 <script src="/js/tickets.js" defer></script>
+<% if (locals.embedded) { %>
+</main>
+<%- include('../partials/app-dialog') %>
+<script>
+  // «Cancelar» (o Esc) cierra la ventana emergente de la pantalla de origen.
+  (function () {
+    function close() { if (window.parent !== window) window.parent.postMessage({ type: 'ticket-close' }, location.origin); }
+    document.querySelector('[data-tk-close]').addEventListener('click', close);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !document.querySelector('#app-dialog:not([hidden])')) close(); });
+  })();
+</script>
+</body>
+</html>
+<% } else { %>
 <%- include('../partials/footer') %>
+<% } %>

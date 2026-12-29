@@ -141,9 +141,13 @@ router.get('/exportar', canRead, asyncHandler(async (req, res) => {
 
 // ---------------------------------------------------------------- Crear
 
+// «ventana=1»: el formulario se abre dentro de la ventana emergente del botón «🎫 Reportar»
+// (sin menú lateral) y, al crear el ticket, avisa a la pantalla de origen en lugar de navegar.
+const isEmbedded = (req) => req.query.ventana === '1' || req.body?.ventana === '1';
+
 function renderForm(req, res, { values, errors = {}, status = 200 }) {
   res.status(status).render('tickets/form', common(req, {
-    currentPage: 'nuevo', values, errors, limits: { TITLE_MIN, TITLE_MAX, DESCRIPTION_MAX, MAX_ATTACHMENTS, MAX_MB: MAX_IMAGE_BYTES / 1024 / 1024, IMAGE_TYPES_LABEL }
+    currentPage: 'nuevo', values, errors, embedded: isEmbedded(req), limits: { TITLE_MIN, TITLE_MAX, DESCRIPTION_MAX, MAX_ATTACHMENTS, MAX_MB: MAX_IMAGE_BYTES / 1024 / 1024, IMAGE_TYPES_LABEL }
   }));
 }
 
@@ -160,6 +164,7 @@ router.post('/', canAdd, receiveFiles, asyncHandler(async (req, res) => {
   if (Object.keys(errors).length) return renderForm(req, res, { values: { ...req.body, ...value }, errors, status: 400 });
   const ticket = await createTicket(value, req.user, files, actorOf(req.user));
   await logActivity(req, `Creó el ticket ${ticket.code} (${kindOf(ticket.kind).label}): ${ticket.title}`);
+  if (isEmbedded(req)) return res.render('tickets/created-embed', { code: ticket.code });
   res.redirect(back(`/tickets/${ticket.code}`, 'ok', `Ticket ${ticket.code} creado. Te avisaremos de cada cambio.`));
 }));
 

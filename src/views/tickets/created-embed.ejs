@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Ticket creado</title>
+</head>
+<body>
+  <%# Respuesta al crear un ticket desde la ventana emergente: avisa a la pantalla de origen. %>
+  <p>Ticket <%= code %> creado. <a href="/tickets/<%= code %>" target="_top">Ver el ticket</a></p>
+  <script>
+    if (window.parent !== window) window.parent.postMessage({ type: 'ticket-created', code: <%- JSON.stringify(code) %> }, location.origin);
+  </script>
+</body>
+</html>

@@ -1147,6 +1147,20 @@ input.is-locked { background: var(--bg); color: var(--muted); cursor: not-allowe
 .ticket-fab:hover { background: #0e7490; }
 @media (max-width: 640px) { .ticket-fab .ticket-fab-text { display: none; } .ticket-fab { padding: 0; width: 44px; justify-content: center; } }
 @media print { .ticket-fab { display: none !important; } }
+/* Ventana emergente del botón «Reportar»: el formulario de nuevo ticket en un iframe. */
+.ticket-pop-open { overflow: hidden; }
+.ticket-pop-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 23, 42, 0.55); display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.ticket-pop { width: min(760px, 100%); height: min(860px, calc(100vh - 2rem)); display: flex; flex-direction: column; background: var(--card); color: var(--text); border-radius: 12px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35); overflow: hidden; }
+.ticket-pop-head { display: flex; align-items: center; justify-content: space-between; padding: 0.65rem 1rem; border-bottom: 1px solid var(--border, #e2e8f0); }
+.ticket-pop-close { border: none; background: none; font-size: 1.1rem; cursor: pointer; color: var(--muted); padding: 0.25rem 0.5rem; border-radius: 6px; }
+.ticket-pop-close:hover { background: var(--surface-2, rgba(0, 0, 0, 0.06)); }
+.ticket-pop-frame { flex: 1; width: 100%; border: 0; background: transparent; }
+body.tk-embedded { background: var(--card); }
+.tk-embedded main { padding: 1rem; max-width: none; }
+.tk-embedded .tk-form { margin: 0; box-shadow: none; border: 0; padding: 0; background: transparent; }
+.ticket-toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 1001; background: #0f766e; color: #fff; padding: 0.7rem 1.1rem; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); font-size: 0.92rem; }
+.ticket-toast a { color: #fff; font-weight: 600; }
+@media print { .ticket-pop-overlay, .ticket-toast { display: none !important; } }
 
 .tk-banner { display: flex; align-items: center; gap: 0.6rem; padding: 0.7rem 1rem; margin-bottom: 1rem; border-radius: 10px; border: 1px solid var(--green-border, #bbf7d0); background: var(--green-bg, #f0fdf4); color: var(--green-text, #166534); text-decoration: none; }
 .tk-banner-go { margin-left: auto; font-weight: 600; }
