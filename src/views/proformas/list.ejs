@@ -1,125 +1,244 @@
 <%- include('../partials/orders-header', { currentPage: 'proformas' }) %>
-
-<div class="toolbar">
-  <h1 style="margin: 0;">Proformas</h1>
-  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-    <% if (mySeller) { %><a class="btn secondary" href="/pedidos/vendedores/<%= mySeller.id %>/firma" title="Firma que sale en el PDF de tus proformas">✍️ Mi firma</a><% } %>
-    <% if (hasPermission('proformas', 'agregar')) { %><a class="btn" href="/pedidos/proformas/new">+ Nueva proforma</a><% } %>
-  </div>
-</div>
-
-<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
-<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
-
-<form class="card pf-filters" method="get" action="/pedidos/proformas">
-  <input type="search" name="q" value="<%= filters.q %>" placeholder="Buscar por N°, cliente o vendedor…" aria-label="Buscar proforma">
-  <label>Desde <input type="date" name="desde" value="<%= filters.desde %>"></label>
-  <label>Hasta <input type="date" name="hasta" value="<%= filters.hasta %>"></label>
-  <% if (filters.estado) { %><input type="hidden" name="estado" value="<%= filters.estado %>"><% } %>
-  <button class="btn" type="submit">Buscar</button>
-  <% if (filters.q || filters.desde || filters.hasta || filters.estado) { %><a class="btn secondary" href="/pedidos/proformas">Limpiar</a><% } %>
-</form>
-
 <%
-  const chipUrl = (estado) => {
-    const p = new URLSearchParams();
-    if (filters.q) p.set('q', filters.q);
-    if (filters.desde) p.set('desde', filters.desde);
-    if (filters.hasta) p.set('hasta', filters.hasta);
-    if (estado) p.set('estado', estado);
-    const qs = p.toString();
-    return `/pedidos/proformas${qs ? `?${qs}` : ''}`;
-  };
+  const norm = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const totalAmount = proformas.reduce((sum, p) => sum + Number(p.total || 0), 0);
 %>
-<% if (toApprove > 0) { %>
-  <a class="pf-banner pf-banner-approve" href="<%= chipUrl('por_aprobar') %>">
-    <span aria-hidden="true">✍️</span>
-    <span>Tienes <strong><%= toApprove %> proforma<%= toApprove === 1 ? '' : 's' %></strong> pendiente<%= toApprove === 1 ? '' : 's' %> de tu aprobación.</span>
-    <span class="pf-banner-go">Revisar →</span>
-  </a>
-<% } %>
-<% if (canConvert && counts.aprobada > 0) { %>
-  <a class="pf-banner pf-banner-convert" href="<%= chipUrl('aprobada') %>">
-    <span aria-hidden="true">🛒</span>
-    <span><strong><%= counts.aprobada %> proforma<%= counts.aprobada === 1 ? '' : 's' %> aprobada<%= counts.aprobada === 1 ? '' : 's' %></strong>, lista<%= counts.aprobada === 1 ? '' : 's' %> para pasar a orden de pedido.</span>
-    <span class="pf-banner-go">Ver →</span>
-  </a>
-<% } %>
-<% if (filters.estado === 'por_aprobar') { %>
-  <p class="muted" style="margin: 0 0 0.5rem;">Mostrando solo las proformas pendientes de tu aprobación. <a href="<%= chipUrl('') %>">Ver todas</a></p>
-<% } %>
 
-<div class="pf-chips">
-  <a class="pf-chip <%= !filters.estado ? 'active' : '' %>" href="<%= chipUrl('') %>">Todas <b><%= total %></b></a>
-  <% statuses.forEach((s) => { %>
-    <a class="pf-chip <%= filters.estado === s.value ? 'active' : '' %>" href="<%= chipUrl(s.value) %>" style="--c: <%= s.color %>;"><span class="pf-dot"></span><%= s.label %> <b><%= counts[s.value] || 0 %></b></a>
-  <% }) %>
-</div>
-
-<div class="card">
-  <% if (!proformas.length) { %>
-    <p class="empty"><%= total ? 'Ninguna proforma coincide con los filtros.' : 'Todavía no hay proformas. Crea la primera con «+ Nueva proforma».' %></p>
-  <% } else { %>
-    <div style="overflow-x: auto;">
-      <table>
-        <thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Vendedor</th><th>Válida hasta</th><th style="text-align: right;">Total</th><th>Estado</th><th>Último envío</th><th></th></tr></thead>
-        <tbody>
-          <% proformas.forEach((p) => { %>
-            <tr>
-              <td><a href="/pedidos/proformas/<%= p.id %>"><strong><%= p.code %></strong></a></td>
-              <td><%= p.issue_date.split('-').reverse().join('/') %></td>
-              <td><%= p.client %><br><span class="muted" style="font-size: 0.8rem;"><%= p.item_count %> producto<%= p.item_count === 1 ? '' : 's' %></span></td>
-              <td><%= p.seller_name || '—' %></td>
-              <td><%= p.valid_until.split('-').reverse().join('/') %></td>
-              <td style="text-align: right; white-space: nowrap;"><strong><%= money(p.total) %></strong></td>
-              <td>
-                <span class="pf-status" style="--c: <%= p.state.color %>;"><%= p.state.label %></span>
-                <% if (p.mineToApprove) { %><br><span class="pf-mine">Por aprobar (tú)</span><% } %>
-                <% if (p.sales_order_id) { %><br><a href="/pedidos/<%= p.sales_order_id %>" style="font-size: 0.8rem;">Pedido <%= p.sales_order_code || '#' + p.sales_order_id %></a><% } %>
-              </td>
-              <td class="muted" style="font-size: 0.82rem;"><%= p.last_sent ? p.last_sent.slice(0, 16).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1') : 'Sin enviar' %></td>
-              <td class="actions-cell">
-                <a class="btn secondary icon-btn" href="/pedidos/proformas/<%= p.id %>" title="Ver" aria-label="Ver proforma <%= p.code %>"><%- include('../partials/action-icon', { name: 'ver' }) %></a>
-                <a class="btn secondary icon-btn" href="/pedidos/proformas/<%= p.id %>/pdf" target="_blank" rel="noopener" title="Ver PDF" aria-label="PDF de <%= p.code %>"><%- include('../partials/action-icon', { name: 'pdf' }) %></a>
-                <a class="btn secondary icon-btn" href="/pedidos/proformas/<%= p.id %>?enviar=correo" title="Enviar por correo" aria-label="Enviar <%= p.code %> por correo"><%- include('../partials/action-icon', { name: 'correo' }) %></a>
-                <a class="btn secondary icon-btn" href="/pedidos/proformas/<%= p.id %>?enviar=whatsapp" title="Enviar por WhatsApp" aria-label="Enviar <%= p.code %> por WhatsApp"><%- include('../partials/action-icon', { name: 'whatsapp' }) %></a>
-                <% if (!['convertida', 'aprobada'].includes(p.status) && hasPermission('proformas', 'modificar')) { %>
-                  <a class="btn secondary icon-btn" href="/pedidos/proformas/<%= p.id %>/edit" title="Editar" aria-label="Editar <%= p.code %>"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
-                <% } %>
-                <% if (!['convertida', 'aprobada'].includes(p.status) && hasPermission('proformas', 'eliminar')) { %>
-                  <form class="inline" method="post" action="/pedidos/proformas/<%= p.id %>/delete" data-confirm="¿Eliminar la proforma <%= p.code %>?">
-                    <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar <%= p.code %>"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
-                  </form>
-                <% } %>
-              </td>
-            </tr>
-          <% }) %>
-        </tbody>
-      </table>
+<div class="tf-view pfl-view">
+  <div class="tf-title tf-title-bar">
+    <span class="tf-title-badge"><%- icon('file') %></span>
+    <div>
+      <h1>Proformas</h1>
+      <div class="tf-meta">
+        <span class="tf-pill"><%- icon('file') %><%= total %> proforma<%= total === 1 ? '' : 's' %></span>
+        <span class="tf-pill"><%- icon('cash') %><%= money(totalAmount) %></span>
+      </div>
     </div>
+    <div class="tf-title-actions">
+      <% if (mySeller) { %><a class="btn secondary" href="/pedidos/vendedores/<%= mySeller.id %>/firma" title="Firma que sale en el PDF de tus proformas"><%- icon('pencil') %> Mi firma</a><% } %>
+      <% if (hasPermission('proformas', 'agregar')) { %><a class="btn tf-submit" href="/pedidos/proformas/new">+ Nueva proforma</a><% } %>
+    </div>
+  </div>
+
+  <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+  <% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+
+  <% if (toApprove > 0) { %>
+    <a class="pf-banner pf-banner-approve" href="?estado=por_aprobar" data-estado="por_aprobar">
+      <span aria-hidden="true">✍️</span>
+      <span>Tienes <strong><%= toApprove %> proforma<%= toApprove === 1 ? '' : 's' %></strong> pendiente<%= toApprove === 1 ? '' : 's' %> de tu aprobación.</span>
+      <span class="pf-banner-go">Revisar →</span>
+    </a>
   <% } %>
+  <% if (canConvert && counts.aprobada > 0) { %>
+    <a class="pf-banner pf-banner-convert" href="?estado=aprobada" data-estado="aprobada">
+      <span aria-hidden="true">🛒</span>
+      <span><strong><%= counts.aprobada %> proforma<%= counts.aprobada === 1 ? '' : 's' %> aprobada<%= counts.aprobada === 1 ? '' : 's' %></strong>, lista<%= counts.aprobada === 1 ? '' : 's' %> para pasar a orden de pedido.</span>
+      <span class="pf-banner-go">Ver →</span>
+    </a>
+  <% } %>
+
+  <%# Buscadores: filtran mientras se escribe, por parte del texto y sin distinguir tildes ni mayúsculas. %>
+  <form class="tf-card tf-filters pfl-filters" id="proforma-filters" method="get" action="/pedidos/proformas" role="search">
+    <input type="hidden" name="estado" id="filter-estado" value="<%= filters.estado %>">
+    <div class="field tf-f-q">
+      <label for="filter-q">Buscar</label>
+      <div class="tf-in"><%- icon('search') %><input type="search" id="filter-q" name="q" value="<%= filters.q %>" placeholder="N° de proforma, cliente o producto…" title="Busca por parte del N° de proforma, cliente, vendedor, contacto, orden de pedido o producto" autocomplete="off"></div>
+    </div>
+    <div class="field">
+      <label for="filter-vendedor">Vendedor</label>
+      <div class="tf-in"><%- icon('briefcase') %>
+        <select id="filter-vendedor" name="vendedor">
+          <option value="">Todos</option>
+          <% sellerOptions.forEach((name) => { %><option value="<%= name %>" <%= filters.vendedor === name ? 'selected' : '' %>><%= name %></option><% }) %>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="filter-desde">Emitida desde</label>
+      <div class="tf-in"><%- icon('calendar') %><input type="date" id="filter-desde" name="desde" value="<%= filters.desde %>"></div>
+    </div>
+    <div class="field">
+      <label for="filter-hasta">Emitida hasta</label>
+      <div class="tf-in"><%- icon('calendar') %><input type="date" id="filter-hasta" name="hasta" value="<%= filters.hasta %>"></div>
+    </div>
+    <button type="button" class="btn secondary tf-btn-sm tf-clear" id="filter-clear" hidden>✕ Limpiar</button>
+  </form>
+
+  <%# Estados: fichas que filtran; los números cuentan lo que dejan pasar los demás buscadores. %>
+  <div class="pf-chips" id="status-chips">
+    <button type="button" class="pf-chip" data-estado="">Todas <b data-count=""><%= total %></b></button>
+    <% statuses.forEach((s) => { %>
+      <button type="button" class="pf-chip" data-estado="<%= s.value %>" style="--c: <%= s.color %>;"><span class="pf-dot"></span><%= s.label %> <b data-count="<%= s.value %>"><%= counts[s.value] || 0 %></b></button>
+    <% }) %>
+    <% if (toApprove > 0) { %>
+      <button type="button" class="pf-chip pf-chip-mine" data-estado="por_aprobar">✍️ Por aprobar (tú) <b data-count="por_aprobar"><%= toApprove %></b></button>
+    <% } %>
+  </div>
+
+  <section class="tf-card tf-table-card">
+    <% if (!proformas.length) { %>
+      <p class="empty">Todavía no hay proformas. Crea la primera con «+ Nueva proforma».</p>
+    <% } else { %>
+      <p class="tf-count" id="proforma-count" aria-live="polite">Mostrando <%= proformas.length %> de <%= proformas.length %></p>
+      <div style="overflow-x: auto;">
+        <table class="tf-table pfl-table">
+          <thead><tr><th>Proforma</th><th>Cliente</th><th>Fechas</th><th>Vendedor</th><th style="text-align: right;">Total</th><th>Estado</th><th>Último envío</th><th></th></tr></thead>
+          <tbody>
+            <% proformas.forEach((p) => { %>
+              <tr data-row
+                  data-text="<%= norm([p.code, p.client, p.seller_name, p.contact_email, p.contact_phone, String(p.contact_phone || '').replace(/\D/g, ''), p.sales_order_code, p.products].join(' ')) %>"
+                  data-seller="<%= p.seller_name || '' %>"
+                  data-state="<%= p.state.value %>"
+                  data-mine="<%= p.mineToApprove ? '1' : '' %>"
+                  data-date="<%= String(p.issue_date || '').slice(0, 10) %>">
+                <td style="white-space: nowrap;">
+                  <a class="op-code" href="/pedidos/proformas/<%= p.id %>"><%= p.code %></a>
+                  <small class="op-sub"><%- icon('package') %><%= p.item_count %> producto<%= p.item_count === 1 ? '' : 's' %></small>
+                </td>
+                <td class="op-client"><strong><%= p.client %></strong>
+                  <% if (p.sales_order_id) { %><a class="op-sub pfl-order" href="/pedidos/<%= p.sales_order_id %>"><%- icon('clipboard') %>Pedido <%= p.sales_order_code || '#' + p.sales_order_id %></a><% } %>
+                </td>
+                <td style="white-space: nowrap;">
+                  <div class="tf-line" title="Emitida"><%- icon('calendar') %><%= fmtDate(p.issue_date) %></div>
+                  <div class="tf-line tf-sub" title="Válida hasta"><%- icon('clock') %>Válida hasta <%= fmtDate(p.valid_until) %></div>
+                </td>
+                <td><% if (p.seller_name) { %><div class="tf-line"><%- icon('user') %><%= p.seller_name %></div><% } else { %><span class="muted">—</span><% } %></td>
+                <td class="op-amount"><%= money(p.total) %></td>
+                <td>
+                  <span class="pf-status" style="--c: <%= p.state.color %>;"><%= p.state.label %></span>
+                  <% if (p.mineToApprove) { %><span class="pf-mine">✍️ Por aprobar (tú)</span><% } %>
+                </td>
+                <td class="pfl-sent"><% if (p.last_sent) { %><span class="tf-line"><%- icon('send') %><%= fmtDate(p.last_sent) %></span><% } else { %><span class="muted">Sin enviar</span><% } %></td>
+                <td class="actions-cell"><div class="pfl-actions">
+                  <a class="btn secondary icon-btn" href="/pedidos/proformas/<%= p.id %>" title="Ver" aria-label="Ver proforma <%= p.code %>"><%- include('../partials/action-icon', { name: 'ver' }) %></a>
+                  <a class="btn secondary icon-btn" href="/pedidos/proformas/<%= p.id %>/pdf" target="_blank" rel="noopener" title="Ver PDF" aria-label="PDF de <%= p.code %>"><%- include('../partials/action-icon', { name: 'pdf' }) %></a>
+                  <a class="btn secondary icon-btn" href="/pedidos/proformas/<%= p.id %>?enviar=correo" title="Enviar por correo" aria-label="Enviar <%= p.code %> por correo"><%- include('../partials/action-icon', { name: 'correo' }) %></a>
+                  <a class="btn secondary icon-btn" href="/pedidos/proformas/<%= p.id %>?enviar=whatsapp" title="Enviar por WhatsApp" aria-label="Enviar <%= p.code %> por WhatsApp"><%- include('../partials/action-icon', { name: 'whatsapp' }) %></a>
+                  <% if (!['convertida', 'aprobada'].includes(p.status) && hasPermission('proformas', 'modificar')) { %>
+                    <a class="btn secondary icon-btn" href="/pedidos/proformas/<%= p.id %>/edit" title="Editar" aria-label="Editar <%= p.code %>"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
+                  <% } %>
+                  <% if (!['convertida', 'aprobada'].includes(p.status) && hasPermission('proformas', 'eliminar')) { %>
+                    <form class="inline" method="post" action="/pedidos/proformas/<%= p.id %>/delete" data-confirm="¿Eliminar la proforma <%= p.code %>?">
+                      <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar <%= p.code %>"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
+                    </form>
+                  <% } %>
+                </div></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <p class="empty" id="proforma-empty" hidden>Ninguna proforma coincide con la búsqueda.</p>
+    <% } %>
+  </section>
 </div>
 
 <style>
-  .pf-filters { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-end; margin-bottom: 0.75rem; }
-  .pf-filters input[type="search"] { flex: 1; min-width: 220px; width: auto; }
-  .pf-filters label { display: flex; flex-direction: column; gap: 0.2rem; margin: 0; }
-  .pf-filters input[type="date"] { width: auto; }
-  .pf-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem; }
-  .pf-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.75rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--text); text-decoration: none; font-size: 0.88rem; }
+  .pfl-filters { grid-template-columns: minmax(0, 2.2fr) repeat(3, minmax(0, 1fr)) auto; }
+  @media (max-width: 1000px) { .pfl-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pfl-filters .tf-f-q { grid-column: 1 / -1; } }
+  .tf-title-actions .btn .tf-i { width: 15px; height: 15px; vertical-align: -2px; }
+  .pf-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.9rem; }
+  .pf-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.75rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--text); font: inherit; font-size: 0.86rem; cursor: pointer; }
   .pf-chip b { color: var(--muted); font-weight: 700; }
-  .pf-chip.active { border-color: var(--primary); background: var(--blue-bg, #eff6ff); color: var(--primary); font-weight: 600; }
+  .pf-chip:hover { border-color: color-mix(in srgb, var(--tf-p) 45%, var(--border)); }
+  .pf-chip.active { border-color: var(--tf-p); background: color-mix(in srgb, var(--tf-p) 12%, var(--card)); color: var(--tf-p); font-weight: 600; }
+  .pf-chip.active b { color: inherit; }
+  .pf-chip-mine { border-style: dashed; }
   .pf-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
-  .pf-status { display: inline-block; padding: 0.12rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 12%, var(--card)); white-space: nowrap; }
-  .pf-mine { display: inline-block; margin-top: 0.2rem; font-size: 0.75rem; font-weight: 700; color: var(--amber-text, #b45309); }
-  .pf-banner { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.6rem; padding: 0.7rem 1rem; border-radius: 12px; text-decoration: none; color: var(--text); font-size: 0.93rem; }
+  .op-code { display: block; font-weight: 700; font-size: 0.95rem; color: var(--tf-p); text-decoration: none; }
+  .op-code:hover { text-decoration: underline; }
+  .op-sub { display: flex; align-items: center; gap: 0.25rem; font-size: 0.76rem; color: var(--muted); }
+  .op-sub .tf-i { width: 12px; height: 12px; }
+  .pfl-order { color: var(--tf-a); text-decoration: none; margin-top: 0.1rem; }
+  .pfl-order:hover { text-decoration: underline; }
+  .op-client { min-width: 10rem; }
+  /* Seis acciones por fila: en dos filas de tres para que la tabla quepa sin desplazarse. */
+  .pfl-actions { display: grid; grid-template-columns: repeat(3, 1.95rem); gap: 0.3rem; justify-content: end; }
+  .pfl-actions > * { margin: 0 !important; }
+  .pfl-actions .btn.icon-btn { width: 1.95rem; height: 1.95rem; }
+  .pfl-actions .btn.icon-btn svg, .pfl-actions .btn.icon-btn img { width: 15px; height: 15px; }
+  .pfl-table th, .pfl-table td { padding-left: 0.45rem; padding-right: 0.45rem; }
+  .op-client strong { display: block; }
+  .op-amount { text-align: right; font-weight: 700; white-space: nowrap; }
+  .pfl-sent { font-size: 0.82rem; white-space: nowrap; }
+  .pf-status { display: inline-block; padding: 0.12rem 0.6rem; border-radius: 999px; font-size: 0.78rem; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 12%, var(--card)); border: 1px solid color-mix(in srgb, var(--c) 35%, var(--border)); white-space: nowrap; }
+  .pf-mine { display: block; margin-top: 0.25rem; font-size: 0.74rem; font-weight: 700; color: var(--amber-text, #b45309); white-space: nowrap; }
+  .pf-banner { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.6rem; padding: 0.65rem 1rem; border-radius: 12px; text-decoration: none; color: var(--text); font-size: 0.92rem; }
   .pf-banner:hover { filter: brightness(0.98); }
-  .pf-banner > span:first-child { font-size: 1.3rem; }
+  .pf-banner > span:first-child { font-size: 1.2rem; }
   .pf-banner-go { margin-left: auto; font-weight: 700; white-space: nowrap; }
-  .pf-banner-approve { background: var(--amber-bg, #fffbeb); border: 1px solid var(--amber-border, #fcd34d); }
+  .pf-banner-approve { background: var(--amber-bg, #fffbeb); border: 1px solid var(--amber-border, #fcd34d); border-left: 4px solid var(--amber-text, #d97706); }
   .pf-banner-approve .pf-banner-go { color: var(--amber-text, #b45309); }
-  .pf-banner-convert { background: var(--cyan-bg, #f0fdfa); border: 1px solid #5eead4; }
+  .pf-banner-convert { background: var(--cyan-bg, #f0fdfa); border: 1px solid #5eead4; border-left: 4px solid #0d9488; }
   .pf-banner-convert .pf-banner-go { color: var(--cyan-text, #0f766e); }
 </style>
+
+<script>
+  // Búsqueda por referencia: cada palabra escrita debe aparecer en la proforma (N°, cliente,
+  // vendedor, contacto, pedido o productos), sin distinguir tildes ni mayúsculas.
+  (function () {
+    const form = document.getElementById('proforma-filters');
+    const rows = Array.from(document.querySelectorAll('[data-row]'));
+    const q = document.getElementById('filter-q');
+    const seller = document.getElementById('filter-vendedor');
+    const from = document.getElementById('filter-desde');
+    const to = document.getElementById('filter-hasta');
+    const estado = document.getElementById('filter-estado');
+    const chips = Array.from(document.querySelectorAll('#status-chips [data-estado]'));
+    const clear = document.getElementById('filter-clear');
+    const count = document.getElementById('proforma-count');
+    const empty = document.getElementById('proforma-empty');
+    const norm = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const byState = (row, value) => !value || (value === 'por_aprobar' ? row.dataset.mine === '1' : row.dataset.state === value);
+
+    function apply() {
+      const words = norm(q.value).split(/\s+/).filter(Boolean);
+      const counts = { '': 0 };
+      let visible = 0;
+      rows.forEach((row) => {
+        const date = row.dataset.date;
+        const base = words.every((w) => row.dataset.text.includes(w))
+          && (!seller.value || row.dataset.seller === seller.value)
+          && (!from.value || (date && date >= from.value))
+          && (!to.value || (date && date <= to.value));
+        if (base) {
+          counts[''] += 1;
+          counts[row.dataset.state] = (counts[row.dataset.state] || 0) + 1;
+          if (row.dataset.mine === '1') counts.por_aprobar = (counts.por_aprobar || 0) + 1;
+        }
+        const ok = base && byState(row, estado.value);
+        row.hidden = !ok;
+        if (ok) visible += 1;
+      });
+      chips.forEach((chip) => {
+        chip.classList.toggle('active', chip.dataset.estado === estado.value);
+        const b = chip.querySelector('[data-count]');
+        if (b) b.textContent = counts[chip.dataset.estado] || 0;
+      });
+      if (count) count.textContent = `Mostrando ${visible} de ${rows.length}`;
+      if (empty) empty.hidden = visible > 0 || !rows.length;
+      clear.hidden = !(q.value.trim() || seller.value || from.value || to.value || estado.value);
+      const params = new URLSearchParams();
+      if (q.value.trim()) params.set('q', q.value.trim());
+      if (seller.value) params.set('vendedor', seller.value);
+      if (estado.value) params.set('estado', estado.value);
+      if (from.value) params.set('desde', from.value);
+      if (to.value) params.set('hasta', to.value);
+      const qs = params.toString();
+      history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : ''));
+    }
+
+    q.addEventListener('input', apply);
+    [seller, from, to].forEach((el) => el.addEventListener('change', apply));
+    chips.forEach((chip) => chip.addEventListener('click', () => { estado.value = chip.dataset.estado; apply(); }));
+    document.querySelectorAll('.pf-banner[data-estado]').forEach((a) => a.addEventListener('click', (e) => {
+      e.preventDefault(); estado.value = a.dataset.estado; apply(); document.getElementById('status-chips').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }));
+    form.addEventListener('submit', (e) => { e.preventDefault(); apply(); });
+    clear.addEventListener('click', () => { q.value = ''; seller.value = ''; from.value = ''; to.value = ''; estado.value = ''; apply(); q.focus(); });
+    apply();
+  })();
+</script>
 
 <%- include('../partials/footer') %>

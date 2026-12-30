@@ -19,6 +19,7 @@ import {
 } from '../proformas.js';
 import { buildCharacteristicsDetail, formOptions, getInventoryItemsFormData, parseOrderItems, saveOrderItems } from './orders.js';
 import { invoiceLock } from '../einvoice/invoiceStore.js';
+import { icon } from '../uiIcons.js';
 
 const router = Router();
 const BASE = '/pedidos/proformas';
@@ -183,21 +184,19 @@ router.get('/', requirePermission('proformas', 'consultar'), asyncHandler(async 
   const estado = String(req.query.estado || '');
   const desde = /^\d{4}-\d{2}-\d{2}$/.test(req.query.desde || '') ? req.query.desde : '';
   const hasta = /^\d{4}-\d{2}-\d{2}$/.test(req.query.hasta || '') ? req.query.hasta : '';
-  const where = ['1 = 1'];
-  const params = [];
-  if (q) { where.push('(p.client ILIKE ? OR p.code ILIKE ? OR s.name ILIKE ?)'); params.push(`%${q}%`, `%${q}%`, `%${q}%`); }
-  if (desde) { where.push('p.issue_date >= ?'); params.push(desde); }
-  if (hasta) { where.push('p.issue_date <= ?'); params.push(hasta); }
+  // Se envían todas las proformas y la búsqueda por referencia se hace en la pantalla mientras se
+  // escribe; q / vendedor / estado / desde / hasta de la dirección rellenan los buscadores.
+  const vendedor = String(req.query.vendedor || '').trim().slice(0, 100);
   const rows = await db.prepare(`
     SELECT p.id, p.code, p.client, p.issue_date, p.valid_until, p.total, p.status, p.contact_email, p.contact_phone,
       p.sales_order_id, p.seller_id, s.name AS seller_name, s.user_id AS seller_user_id,
       (SELECT so.code FROM sales_orders so WHERE so.id = p.sales_order_id) AS sales_order_code,
       (SELECT COUNT(*)::int FROM proforma_items i WHERE i.proforma_id = p.id) AS item_count,
+      (SELECT string_agg(concat_ws(' ', i.product_code, i.product), ' ') FROM proforma_items i WHERE i.proforma_id = p.id) AS products,
       (SELECT MAX(created_at) FROM proforma_sends ps WHERE ps.proforma_id = p.id AND ps.ok AND ps.channel <> 'enlace') AS last_sent
     FROM proformas p LEFT JOIN sellers s ON s.id = p.seller_id
-    WHERE ${where.join(' AND ')}
     ORDER BY p.id DESC
-  `).all(...params);
+  `).all();
   const approverIds = (await getApprovers()).map((a) => a.id);
   rows.forEach((r) => {
     r.state = displayStatus(r, today);
@@ -206,14 +205,12 @@ router.get('/', requirePermission('proformas', 'consultar'), asyncHandler(async 
   });
   const counts = Object.fromEntries([...PROFORMA_STATUSES, EXPIRED_STATUS].map((s) => [s.value, rows.filter((r) => r.state.value === s.value).length]));
   const toApprove = rows.filter((r) => r.mineToApprove).length;
-  let proformas = rows;
-  if (estado === 'por_aprobar') proformas = rows.filter((r) => r.mineToApprove);
-  else if (estado) proformas = rows.filter((r) => r.state.value === estado);
+  const sellerOptions = [...new Set(rows.map((r) => r.seller_name).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'es'));
   res.render('proformas/list', {
-    proformas, counts, toApprove, total: rows.length, statuses: [...PROFORMA_STATUSES, EXPIRED_STATUS],
+    proformas: rows, counts, toApprove, total: rows.length, statuses: [...PROFORMA_STATUSES, EXPIRED_STATUS], sellerOptions, icon,
     canConvert: hasPermission(req.user, 'proformas_pasar_pedido', 'agregar'),
     mySeller: await sellerOfUser(req.user?.id),
-    filters: { q, estado, desde, hasta }, money
+    filters: { q: q.slice(0, 100), estado, vendedor, desde, hasta }, money
   });
 }));
 
