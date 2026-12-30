@@ -98,20 +98,20 @@ async function getDispatchWarehouse(executor = db) {
 async function getUnitOptionsByProduct(productIds) {
   if (productIds.length === 0) return {};
   const products = await db.prepare(`
-    SELECT p.id, p.unit_id, u.name AS unit_name FROM products p LEFT JOIN units u ON u.id = p.unit_id WHERE p.id = ANY(?)
+    SELECT p.id, p.unit_id, u.name AS unit_name, u.abbreviation AS unit_abbr FROM products p LEFT JOIN units u ON u.id = p.unit_id WHERE p.id = ANY(?)
   `).all(productIds);
   const conversions = await db.prepare(`
-    SELECT c.product_id, c.target_unit_id, u.name AS unit_name
+    SELECT c.product_id, c.target_unit_id, u.name AS unit_name, u.abbreviation AS unit_abbr
     FROM product_unit_conversions c JOIN units u ON u.id = c.target_unit_id
     WHERE c.product_id = ANY(?) ORDER BY c.id
   `).all(productIds);
   const options = {};
   products.forEach((p) => {
-    options[p.id] = p.unit_id ? [{ id: p.unit_id, name: p.unit_name, base: true }] : [];
+    options[p.id] = p.unit_id ? [{ id: p.unit_id, name: p.unit_name, abbr: p.unit_abbr, base: true }] : [];
   });
   conversions.forEach((c) => {
     if (options[c.product_id] && !options[c.product_id].some((o) => o.id === c.target_unit_id)) {
-      options[c.product_id].push({ id: c.target_unit_id, name: c.unit_name, base: false });
+      options[c.product_id].push({ id: c.target_unit_id, name: c.unit_name, abbr: c.unit_abbr, base: false });
     }
   });
   return options;

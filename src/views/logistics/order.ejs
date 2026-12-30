@@ -98,7 +98,7 @@
               <% if (it.fromStock && it.unitOptions.length) { %>
                 <select name="items[<%= idx %>][unit_id]" style="min-width: 110px;">
                   <% it.unitOptions.forEach((u) => { %>
-                    <option value="<%= u.id %>"><%= u.name %><%= u.base ? ' (base)' : '' %></option>
+                    <option value="<%= u.id %>"><%= u.name %><%= u.abbr ? ` (${u.abbr})` : '' %><%= u.base ? ' · base' : '' %></option>
                   <% }) %>
                 </select>
               <% } else if (it.fromStock) { %>

@@ -31,7 +31,7 @@
         <select data-catalog="unidades" id="unit_id" name="unit_id">
           <option value="">Selecciona una unidad</option>
           <% units.forEach(u => { %>
-            <option value="<%= u.id %>" <%= supply?.unit_id === u.id ? 'selected' : '' %>><%= u.name %></option>
+            <option value="<%= u.id %>" data-name="<%= u.name %>" <%= supply?.unit_id === u.id ? 'selected' : '' %>><%= u.name %><%= u.abbreviation ? ` (${u.abbreviation})` : '' %></option>
           <% }) %>
         </select>
       </div>

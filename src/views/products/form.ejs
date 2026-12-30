@@ -118,7 +118,7 @@
           <select data-catalog="unidades" id="unit_id" name="unit_id" required>
             <option value="">Selecciona una unidad</option>
             <% units.forEach(u => { %>
-              <option value="<%= u.id %>" <%= product?.unit_id === u.id ? 'selected' : '' %>><%= u.name %></option>
+              <option value="<%= u.id %>" data-name="<%= u.name %>" <%= product?.unit_id === u.id ? 'selected' : '' %>><%= u.name %><%= u.abbreviation ? ` (${u.abbreviation})` : '' %></option>
             <% }) %>
           </select>
         </div>
@@ -351,7 +351,7 @@
             <select data-catalog="unidades" name="conv_unit_<%= i %>">
               <option value="">Unidad...</option>
               <% units.forEach(u => { %>
-                <option value="<%= u.id %>" <%= c?.target_unit_id === u.id ? 'selected' : '' %>><%= u.name %></option>
+                <option value="<%= u.id %>" data-name="<%= u.name %>" <%= c?.target_unit_id === u.id ? 'selected' : '' %>><%= u.name %><%= u.abbreviation ? ` (${u.abbreviation})` : '' %></option>
               <% }) %>
             </select>
           </div>
@@ -448,7 +448,8 @@
   const unitSuffixEls = document.querySelectorAll('[data-current-unit-label]');
 
   function updateUnitSuffixes() {
-    const text = baseUnitSelect.options[baseUnitSelect.selectedIndex]?.text || 'unidad';
+    const option = baseUnitSelect.options[baseUnitSelect.selectedIndex];
+    const text = (option && option.value && (option.dataset.name || option.text)) || 'unidad';
     unitSuffixEls.forEach((el) => { el.textContent = text; });
   }
 
@@ -461,8 +462,8 @@
     const categorySelect = document.getElementById('category_id');
     const hint = document.getElementById('kg-formula-hint');
     const dims = ['width', 'length', 'thickness'].map((id) => document.getElementById(id));
-    const kgOption = Array.from(document.querySelectorAll('select[name="conv_unit_1"] option')).find((o) => o.textContent.trim() === 'Kilogramo');
-    const millarOption = Array.from(baseUnitSelect.options).find((o) => o.textContent.trim() === 'Millar');
+    const kgOption = Array.from(document.querySelectorAll('select[name="conv_unit_1"] option')).find((o) => (o.dataset.name || o.textContent.trim()) === 'Kilogramo');
+    const millarOption = Array.from(baseUnitSelect.options).find((o) => (o.dataset.name || o.textContent.trim()) === 'Millar');
     if (!categorySelect || !kgOption || dims.some((d) => !d)) return;
 
     const row = (i) => ({

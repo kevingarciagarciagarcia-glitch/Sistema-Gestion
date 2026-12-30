@@ -34,7 +34,9 @@ export const CATALOGS = {
   subcategorias_materia_prima: async (db) => (await children(db, 'Materia Prima')).map((c) => ({ value: c.id, label: c.name })),
   subcategorias_produccion: async (db) => (await children(db, 'Producto en Producción')).map((c) => ({ value: c.id, label: c.name })),
   subcategorias_terminado: async (db) => (await children(db, 'Producto Terminado')).map((c) => ({ value: c.id, label: c.name })),
-  unidades: async (db) => (await db.prepare('SELECT id, name FROM units ORDER BY name').all()).map((u) => ({ value: u.id, label: u.name })),
+  // Unidades: «Kilogramo (kg)»; data-name guarda el nombre solo, para el código que lo busca.
+  unidades: async (db) => (await db.prepare('SELECT id, name, abbreviation FROM units ORDER BY name').all())
+    .map((u) => ({ value: u.id, label: u.abbreviation ? `${u.name} (${u.abbreviation})` : u.name, attrs: { 'data-name': u.name } })),
   bodegas: async (db) => (await db.prepare('SELECT id, name FROM warehouses ORDER BY name').all()).map((w) => ({ value: w.id, label: w.name })),
   // Transportes del buscador de la orden de pedido y la proforma: cada opción lleva
   // en data el transporte completo (código, nombre, destinos y texto de búsqueda).
