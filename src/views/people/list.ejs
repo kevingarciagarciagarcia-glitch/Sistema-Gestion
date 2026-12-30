@@ -1,78 +1,203 @@
 <%- include('../partials/people-header', { currentPage: 'personas' }) %>
+<%
+  const norm = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const initials = (name) => String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const ROLE_ICONS = { cliente: 'tag', proveedor: 'truck', empleado: 'briefcase', accionista: 'users' };
+%>
 
-<h1>Personas</h1>
-
-<% if (query.error) { %>
-  <div class="alert error"><%= query.error %></div>
-<% } %>
-
-<% if (employeesWithoutPosition > 0 && !withoutPosition) { %>
-  <div class="alert error">
-    Hay <strong><%= employeesWithoutPosition %></strong> empleado(s) sin cargo. No aparecen como operadores en Producción hasta que se les asigne un cargo con área de producción.
-    <a href="/personas?sin_cargo=1">Ver empleados sin cargo</a>
-  </div>
-<% } %>
-<% if (withoutPosition) { %>
-  <div class="alert">Mostrando solo empleados sin cargo. Edita cada uno para asignarle su departamento y cargo. <a href="/personas">Ver todas las personas</a></div>
-<% } %>
-
-<div class="toolbar">
-  <form class="search-box" method="get" action="/personas">
-    <input type="text" name="q" placeholder="Buscar por nombre, RUC o cédula..." value="<%= search %>">
-    <% if (withoutPosition) { %><input type="hidden" name="sin_cargo" value="1"><% } %>
-  </form>
-  <div style="display: flex; gap: 0.5rem;">
-    <% if (hasPermission('personas', 'agregar')) { %>
-      <a class="btn secondary" href="/personas/carga-masiva">⬆ Carga masiva</a>
-    <% } %>
-    <a class="btn" href="/personas/new">+ Nueva persona</a>
-  </div>
-</div>
-
-<div class="card">
-  <% if (people.length === 0) { %>
-    <p class="empty">Todavía no hay personas registradas.</p>
-  <% } else { %>
-    <div style="overflow-x: auto;">
-    <table>
-      <thead>
-        <tr>
-          <th>Tipo</th><th>RUC/Cédula</th><th>Nombre</th><th>Nombre comercial</th>
-          <th>Teléfono</th><th>Correo</th><th>Provincia</th><th>Ciudad</th><th>Roles</th><th>Cargos</th><th></th>
-        </tr>
-      </thead>
-      <tbody>
-        <% people.forEach(p => { %>
-          <tr>
-            <td><%= PERSON_TYPE_LABELS[p.type] || p.type %></td>
-            <td><%= p.ruc || p.cedula || p.passport || '—' %></td>
-            <td><%= p.name %></td>
-            <td><%= p.commercial_name || '—' %></td>
-            <td><%= p.phone || '—' %></td>
-            <td><%= p.email || '—' %></td>
-            <td><%= p.province || '—' %></td>
-            <td><%= p.city || '—' %></td>
-            <td><%= (rolesByPerson[p.id] || []).join(', ') || '—' %></td>
-            <td>
-              <% const personPositions = positions[p.id] || []; %>
-              <% if (personPositions.length) { %>
-                <% personPositions.forEach((pos) => { %><div style="white-space: nowrap;"><span class="muted"><%= pos.department %> ·</span> <%= pos.name %></div><% }) %>
-              <% } else if ((rolesByPerson[p.id] || []).includes('Empleado')) { %>
-                <span class="badge low">Sin cargo</span>
-              <% } else { %>—<% } %>
-            </td>
-            <td class="actions-cell">
-              <a class="btn secondary icon-btn" href="/personas/<%= p.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
-              <form class="inline" method="post" action="/personas/<%= p.id %>/delete" data-confirm="¿Eliminar esta persona?">
-                <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
-              </form>
-            </td>
-          </tr>
+<div class="tf-view pp-view">
+  <div class="tf-title tf-title-bar">
+    <span class="tf-title-badge"><%- icon('users') %></span>
+    <div>
+      <h1>Personas</h1>
+      <div class="tf-meta">
+        <span class="tf-pill"><%- icon('users') %><%= people.length %> persona<%= people.length === 1 ? '' : 's' %></span>
+        <% Object.entries(ROLE_LABELS).forEach(([key, label]) => { if (!roleCounts[key]) return; %>
+          <span class="tf-pill pp-role-<%= key %>"><%- icon(ROLE_ICONS[key]) %><%= roleCounts[key] %> <%= label.toLowerCase() %><%= roleCounts[key] === 1 ? '' : (label.endsWith('r') ? 'es' : 's') %></span>
         <% }) %>
-      </tbody>
-    </table>
+      </div>
+    </div>
+    <div class="tf-title-actions">
+      <% if (hasPermission('personas', 'agregar')) { %>
+        <a class="btn secondary" href="/personas/carga-masiva"><%- icon('upload') %> Carga masiva</a>
+      <% } %>
+      <a class="btn tf-submit" href="/personas/new">+ Nueva persona</a>
+    </div>
+  </div>
+
+  <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+
+  <% if (employeesWithoutPosition > 0) { %>
+    <div class="pp-warn" id="no-position-warn">
+      <%- icon('alert') %>
+      <span>Hay <strong><%= employeesWithoutPosition %></strong> empleado<%= employeesWithoutPosition === 1 ? '' : 's' %> sin cargo. No aparecen como operadores en Producción hasta que se les asigne un cargo con área de producción.</span>
+      <button type="button" class="btn secondary tf-btn-sm" id="show-no-position">Ver empleados sin cargo</button>
     </div>
   <% } %>
+
+  <%# Buscadores: filtran mientras se escribe, por parte del texto y sin distinguir tildes ni mayúsculas. %>
+  <form class="tf-card tf-filters pp-filters" id="people-filters" method="get" action="/personas" role="search">
+    <div class="field tf-f-q">
+      <label for="filter-q">Buscar</label>
+      <div class="tf-in"><%- icon('search') %><input type="search" id="filter-q" name="q" value="<%= filters.q %>" placeholder="Nombre, RUC/cédula, teléfono o correo…" title="Busca por parte del nombre, nombre comercial, RUC, cédula, pasaporte, teléfono, correo o ciudad" autocomplete="off"></div>
+    </div>
+    <div class="field">
+      <label for="filter-rol">Rol</label>
+      <div class="tf-in"><%- icon('tag') %>
+        <select id="filter-rol" name="rol">
+          <option value="">Todos</option>
+          <% Object.entries(ROLE_LABELS).forEach(([key, label]) => { %><option value="<%= key %>" <%= filters.rol === key ? 'selected' : '' %>><%= label %></option><% }) %>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="filter-tipo">Tipo</label>
+      <div class="tf-in"><%- icon('idcard') %>
+        <select id="filter-tipo" name="tipo">
+          <option value="">Todos</option>
+          <% Object.entries(PERSON_TYPE_LABELS).forEach(([key, label]) => { %><option value="<%= key %>" <%= filters.tipo === key ? 'selected' : '' %>><%= label %></option><% }) %>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="filter-provincia">Provincia</label>
+      <div class="tf-in"><%- icon('pin') %><input type="search" id="filter-provincia" name="provincia" value="<%= filters.provincia %>" list="province-suggestions" placeholder="Ej.: Pichincha" autocomplete="off"></div>
+      <datalist id="province-suggestions"><% provinceOptions.forEach((p) => { %><option value="<%= p %>"><% }) %></datalist>
+    </div>
+    <label class="pp-toggle" title="Solo empleados que todavía no tienen cargo">
+      <input type="checkbox" id="filter-sin-cargo" name="sin_cargo" value="1" <%= filters.sinCargo ? 'checked' : '' %>> Sin cargo
+    </label>
+    <button type="button" class="btn secondary tf-btn-sm tf-clear" id="filter-clear" hidden>✕ Limpiar</button>
+  </form>
+
+  <section class="tf-card tf-table-card">
+    <% if (people.length === 0) { %>
+      <p class="empty">Todavía no hay personas registradas. Crea la primera con «+ Nueva persona» o súbelas con «Carga masiva».</p>
+    <% } else { %>
+      <p class="tf-count" id="people-count" aria-live="polite">Mostrando <%= people.length %> de <%= people.length %></p>
+      <div style="overflow-x: auto;">
+        <table class="tf-table pp-table">
+          <thead>
+            <tr><th>Persona</th><th>Identificación</th><th>Contacto</th><th>Ubicación</th><th>Roles</th><th>Cargos</th><th></th></tr>
+          </thead>
+          <tbody>
+            <% people.forEach((p) => {
+                 const roles = rolesByPerson[p.id] || [];
+                 const personPositions = positions[p.id] || [];
+                 const noPosition = roles.includes('empleado') && !personPositions.length;
+                 const phones = splitPhones(p.phone);
+                 const emails = splitEmails(p.email);
+                 const idValue = p.ruc || p.cedula || p.passport || '';
+                 const idLabel = p.ruc ? 'RUC' : p.cedula ? 'Cédula' : p.passport ? 'Pasaporte' : ''; %>
+              <tr data-row
+                  data-text="<%= norm([p.name, p.commercial_name, p.ruc, p.cedula, p.passport, ...phones, ...phones.map((x) => x.replace(/\D/g, '')), ...emails, p.city, p.province, ...personPositions.map((x) => `${x.department} ${x.name}`)].join(' ')) %>"
+                  data-roles="<%= roles.join(',') %>"
+                  data-type="<%= p.type %>"
+                  data-province="<%= norm(p.province) %>"
+                  data-nocargo="<%= noPosition ? '1' : '' %>">
+                <td>
+                  <a class="tf-name" href="/personas/<%= p.id %>/edit">
+                    <span class="pp-avatar pp-type-<%= p.type %>"><%= initials(p.name) %></span>
+                    <span><strong><%= p.name %></strong><small><%= p.commercial_name || (PERSON_TYPE_LABELS[p.type] || p.type) %></small></span>
+                  </a>
+                </td>
+                <td>
+                  <% if (idValue) { %>
+                    <div class="tf-line"><%- icon('idcard') %><%= idValue %></div>
+                    <div class="tf-sub"><%= idLabel %> · <%= PERSON_TYPE_LABELS[p.type] || p.type %></div>
+                  <% } else { %><span class="muted"><%= PERSON_TYPE_LABELS[p.type] || '—' %></span><% } %>
+                </td>
+                <td>
+                  <% if (phones.length) { %><div class="tf-line"><%- icon('phone') %><%= phones[0] %><% if (phones.length > 1) { %> <span class="tf-more" title="<%= phones.join(', ') %>">+<%= phones.length - 1 %></span><% } %></div><% } %>
+                  <% if (emails.length) { %><div class="tf-line tf-sub"><%- icon('mail') %><span class="pp-ellipsis" title="<%= emails.join(', ') %>"><%= emails[0] %></span><% if (emails.length > 1) { %> <span class="tf-more">+<%= emails.length - 1 %></span><% } %></div><% } %>
+                  <% if (!phones.length && !emails.length) { %><span class="muted">—</span><% } %>
+                </td>
+                <td>
+                  <% if (p.province || p.city) { %>
+                    <div class="tf-line"><%- icon('pin') %><%= p.province || '—' %></div>
+                    <% if (p.city) { %><div class="tf-sub" style="padding-left: 1.1rem;"><%= p.city %></div><% } %>
+                  <% } else { %><span class="muted">—</span><% } %>
+                </td>
+                <td>
+                  <div class="tf-dests">
+                    <% roles.forEach((r) => { %><span class="pp-role pp-role-<%= r %>"><%- icon(ROLE_ICONS[r] || 'tag') %><%= ROLE_LABELS[r] || r %></span><% }) %>
+                    <% if (!roles.length) { %><span class="muted">—</span><% } %>
+                  </div>
+                </td>
+                <td>
+                  <% if (personPositions.length) { %>
+                    <% personPositions.forEach((pos) => { %><div class="pp-pos"><span class="muted"><%= pos.department %> ·</span> <%= pos.name %></div><% }) %>
+                  <% } else if (noPosition) { %>
+                    <span class="pp-nopos"><%- icon('alert') %>Sin cargo</span>
+                  <% } else { %><span class="muted">—</span><% } %>
+                </td>
+                <td class="actions-cell">
+                  <a class="btn secondary icon-btn" href="/personas/<%= p.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
+                  <form class="inline" method="post" action="/personas/<%= p.id %>/delete" data-confirm="¿Eliminar a <%= p.name %>?">
+                    <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
+                  </form>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <p class="empty" id="people-empty" hidden>Ninguna persona coincide con la búsqueda.</p>
+    <% } %>
+  </section>
 </div>
+
+<script>
+  // Búsqueda por referencia: cada palabra escrita debe aparecer en alguna parte de la persona
+  // (nombre, nombre comercial, identificación, teléfono, correo, ciudad o cargo), sin tildes ni mayúsculas.
+  (function () {
+    const form = document.getElementById('people-filters');
+    const rows = Array.from(document.querySelectorAll('[data-row]'));
+    const q = document.getElementById('filter-q');
+    const role = document.getElementById('filter-rol');
+    const type = document.getElementById('filter-tipo');
+    const province = document.getElementById('filter-provincia');
+    const noPos = document.getElementById('filter-sin-cargo');
+    const clear = document.getElementById('filter-clear');
+    const count = document.getElementById('people-count');
+    const empty = document.getElementById('people-empty');
+    const showNoPos = document.getElementById('show-no-position');
+    const norm = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+    function apply() {
+      const words = norm(q.value).split(/\s+/).filter(Boolean);
+      const prov = norm(province.value);
+      let visible = 0;
+      rows.forEach((row) => {
+        const ok = words.every((w) => row.dataset.text.includes(w))
+          && (!role.value || row.dataset.roles.split(',').includes(role.value))
+          && (!type.value || row.dataset.type === type.value)
+          && (!prov || row.dataset.province.includes(prov))
+          && (!noPos.checked || row.dataset.nocargo === '1');
+        row.hidden = !ok;
+        if (ok) visible += 1;
+      });
+      if (count) count.textContent = `Mostrando ${visible} de ${rows.length}`;
+      if (empty) empty.hidden = visible > 0 || !rows.length;
+      clear.hidden = !(q.value.trim() || role.value || type.value || province.value.trim() || noPos.checked);
+      // La dirección guarda los buscadores, para volver a la misma búsqueda o compartirla.
+      const params = new URLSearchParams();
+      if (q.value.trim()) params.set('q', q.value.trim());
+      if (role.value) params.set('rol', role.value);
+      if (type.value) params.set('tipo', type.value);
+      if (province.value.trim()) params.set('provincia', province.value.trim());
+      if (noPos.checked) params.set('sin_cargo', '1');
+      const qs = params.toString();
+      history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : ''));
+    }
+
+    [q, province].forEach((el) => el.addEventListener('input', apply));
+    [role, type, noPos].forEach((el) => el.addEventListener('change', apply));
+    form.addEventListener('submit', (e) => { e.preventDefault(); apply(); });
+    clear.addEventListener('click', () => { q.value = ''; role.value = ''; type.value = ''; province.value = ''; noPos.checked = false; apply(); q.focus(); });
+    if (showNoPos) showNoPos.addEventListener('click', () => { noPos.checked = true; apply(); });
+    apply();
+  })();
+</script>
 
 <%- include('../partials/footer') %>

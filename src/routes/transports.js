@@ -5,7 +5,7 @@ import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { PROVINCES, CITIES_BY_PROVINCE } from '../ecuadorCities.js';
 import { WEEKDAYS } from '../personFields.js';
-import { icon } from '../transportIcons.js';
+import { icon } from '../uiIcons.js';
 import {
   MAX_DEPARTURE_TIMES,
   MAX_DESTINATIONS,

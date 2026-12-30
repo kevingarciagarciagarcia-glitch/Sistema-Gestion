@@ -19,6 +19,7 @@ import {
 import { buildClientTemplate, normalizeId, parseClientWorkbook } from '../peopleImport.js';
 import { getCatalog, parsePositionIds, positionsByPerson } from '../jobPositions.js';
 import { brandTheme } from '../brandTheme.js';
+import { icon } from '../uiIcons.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, defParamCharset: 'utf8' });
@@ -168,31 +169,32 @@ async function parseRequest(body, forcedRoles = null) {
   return { ...parsed, roles, positionIds: employee.positionIds || [], error: employee.error || null };
 }
 
+// Lista: se envían todas las personas y la búsqueda por referencia (parte del texto, sin
+// distinguir tildes ni mayúsculas) se hace en la pantalla mientras se escribe. Los parámetros
+// q / rol / tipo / provincia / sin_cargo de la dirección rellenan los buscadores al abrirla.
 router.get('/', requirePermission('personas', 'consultar'), asyncHandler(async (req, res) => {
-  const search = req.query.q?.trim() || '';
-  const withoutPosition = req.query.sin_cargo === '1';
   const people = await db.prepare(`
-    SELECT * FROM people p
-    WHERE (p.name ILIKE ? OR p.commercial_name ILIKE ? OR p.ruc ILIKE ? OR p.cedula ILIKE ? OR p.passport ILIKE ?)
-      AND (NOT ?::boolean OR (
-        EXISTS (SELECT 1 FROM person_roles r WHERE r.person_id = p.id AND r.role = 'empleado')
-        AND NOT EXISTS (SELECT 1 FROM person_job_positions pj WHERE pj.person_id = p.id)))
-    ORDER BY p.name
-  `).all(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, withoutPosition);
-  const { n: employeesWithoutPosition } = await db.prepare(`
-    SELECT COUNT(*)::int AS n FROM person_roles r
-    WHERE r.role = 'empleado' AND NOT EXISTS (SELECT 1 FROM person_job_positions pj WHERE pj.person_id = r.person_id)
-  `).get();
+    SELECT id, type, ruc, cedula, passport, name, commercial_name, phone, email, province, city
+    FROM people ORDER BY name
+  `).all();
   const positions = await positionsByPerson(db);
 
   const roleRows = await db.prepare('SELECT person_id, role FROM person_roles').all();
   const rolesByPerson = {};
   roleRows.forEach((r) => {
     if (!rolesByPerson[r.person_id]) rolesByPerson[r.person_id] = [];
-    rolesByPerson[r.person_id].push(ROLE_LABELS[r.role]);
+    rolesByPerson[r.person_id].push(r.role);
   });
+  const roleCounts = Object.fromEntries(Object.keys(ROLE_LABELS).map((k) => [k, roleRows.filter((r) => r.role === k).length]));
+  const employeesWithoutPosition = people.filter((p) => (rolesByPerson[p.id] || []).includes('empleado') && !(positions[p.id] || []).length).length;
+  const provinceOptions = [...new Set(people.map((p) => p.province).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'es'));
 
-  res.render('people/list', { people, search, rolesByPerson, positions, withoutPosition, employeesWithoutPosition, PERSON_TYPE_LABELS });
+  const text = (v) => String(v ?? '').trim().slice(0, 100);
+  res.render('people/list', {
+    people, rolesByPerson, positions, employeesWithoutPosition, roleCounts, provinceOptions,
+    ROLE_LABELS, PERSON_TYPE_LABELS, splitPhones, splitEmails, icon,
+    filters: { q: text(req.query.q), rol: text(req.query.rol), tipo: text(req.query.tipo), provincia: text(req.query.provincia), sinCargo: req.query.sin_cargo === '1' }
+  });
 }));
 
 // --- Carga masiva de clientes -------------------------------------------------

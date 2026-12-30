@@ -1277,6 +1277,37 @@ html[data-theme="dark"] .tf-form, html[data-theme="dark"] .tf-title, html[data-t
 .tf-dest .tf-i { width: 11px; height: 11px; color: var(--tf-a); }
 .tf-more { color: var(--muted); font-weight: 600; }
 .tf-state.on { background: var(--success); color: #fff; }
+/* ================================================================ Lista de personas (usa los cuadros tf-*) */
+.tf-title-actions .btn .tf-i { width: 15px; height: 15px; vertical-align: -2px; }
+.pp-filters { grid-template-columns: minmax(0, 2.2fr) repeat(3, minmax(0, 1fr)) auto auto; }
+@media (max-width: 1100px) { .pp-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } .pp-filters .tf-f-q { grid-column: 1 / -1; } }
+.pp-toggle { display: inline-flex; align-items: center; gap: 0.4rem; height: 2.1rem; padding: 0 0.7rem; margin: 0; border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.pp-toggle input { width: auto; margin: 0; accent-color: var(--warning); }
+.pp-toggle:has(input:checked) { border-color: var(--warning); background: color-mix(in srgb, var(--warning) 12%, var(--card)); color: var(--warning); font-weight: 600; }
+.pp-warn { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.9rem; padding: 0.6rem 0.9rem; border: 1px solid color-mix(in srgb, var(--warning) 50%, var(--border)); border-left: 4px solid var(--warning); border-radius: 10px; background: color-mix(in srgb, var(--warning) 9%, var(--card)); font-size: 0.88rem; }
+.pp-warn > .tf-i { width: 18px; height: 18px; color: var(--warning); flex: 0 0 auto; }
+.pp-warn .btn { margin-left: auto; }
+.pp-avatar { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; flex: 0 0 auto; font-size: 0.78rem; font-weight: 700; color: #fff; background: var(--tf-p); }
+.pp-avatar.pp-type-juridico { background: var(--tf-a); border-radius: 9px; }
+.pp-avatar.pp-type-extranjero { background: #7c3aed; }
+.pp-avatar.pp-type-sin_ruc { background: #64748b; }
+.pp-table td { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.pp-ellipsis { display: inline-block; max-width: 190px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.pp-role { --pp-c: var(--tf-p); display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.76rem; font-weight: 600; white-space: nowrap; color: var(--pp-c); background: color-mix(in srgb, var(--pp-c) 12%, var(--card)); border: 1px solid color-mix(in srgb, var(--pp-c) 35%, var(--border)); }
+.pp-role .tf-i { width: 12px; height: 12px; }
+.pp-role-proveedor { --pp-c: #d97706; }
+.pp-role-empleado { --pp-c: #16a34a; }
+.pp-role-accionista { --pp-c: #7c3aed; }
+html[data-theme="dark"] .pp-role-proveedor { --pp-c: #fbbf24; }
+html[data-theme="dark"] .pp-role-empleado { --pp-c: #4ade80; }
+html[data-theme="dark"] .pp-role-accionista { --pp-c: #a78bfa; }
+.tf-pill.pp-role-cliente .tf-i { color: var(--tf-p); }
+.tf-pill.pp-role-proveedor .tf-i { color: #d97706; }
+.tf-pill.pp-role-empleado .tf-i { color: #16a34a; }
+.tf-pill.pp-role-accionista .tf-i { color: #7c3aed; }
+.pp-pos { white-space: nowrap; font-size: 0.84rem; }
+.pp-nopos { display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.76rem; font-weight: 600; color: var(--warning); background: color-mix(in srgb, var(--warning) 12%, var(--card)); }
+.pp-nopos .tf-i { width: 12px; height: 12px; }
 
 .tk-banner { display: flex; align-items: center; gap: 0.6rem; padding: 0.7rem 1rem; margin-bottom: 1rem; border-radius: 10px; border: 1px solid var(--green-border, #bbf7d0); background: var(--green-bg, #f0fdf4); color: var(--green-text, #166534); text-decoration: none; }
 .tk-banner-go { margin-left: auto; font-weight: 600; }
