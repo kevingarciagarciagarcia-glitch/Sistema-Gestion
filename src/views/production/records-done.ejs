@@ -1,29 +1,32 @@
 <%- include('../partials/production-header', { currentPage: 'records-done' }) %>
 <%- include('../partials/record-tabs', { active: 'done' }) %>
 
-<div class="rd-head">
+<div class="tf-view rd-view-wrap">
+<div class="tf-title tf-title-bar rd-head">
+  <span class="tf-title-badge"><%- icon('clipboard') %></span>
   <div>
-    <h1 style="margin-bottom: 0.2rem;">Producción realizada</h1>
-    <p class="muted" style="margin: 0;">Todo lo registrado en Registro de producción: por día y turno, por máquina, por orden y pieza por pieza, con su trazabilidad.</p>
+    <h1>Producción realizada</h1>
+    <p class="muted">Todo lo registrado en Registro de producción: por día y turno, por máquina, por orden y pieza por pieza, con su trazabilidad.</p>
   </div>
-  <a class="btn secondary" data-export href="#">⬇ Exportar a Excel (CSV)</a>
+  <div class="tf-title-actions"><a class="btn secondary" data-export href="#"><%- icon('upload') %> Exportar a Excel (CSV)</a></div>
 </div>
 
-<form class="card rd-filters" data-filters>
-  <div class="field"><label for="f-desde">Desde</label><input type="date" id="f-desde" name="desde" value="<%= filters.from %>"></div>
-  <div class="field"><label for="f-hasta">Hasta</label><input type="date" id="f-hasta" name="hasta" value="<%= filters.to %>"></div>
-  <div class="field"><label for="f-turno">Turno</label><select id="f-turno" name="turno"><option value="">Todos</option><% shifts.forEach((s) => { %><option value="<%= s.id %>" <%= filters.shift === s.id ? 'selected' : '' %>><%= s.name %> (<%= s.code %>)</option><% }) %></select></div>
-  <div class="field"><label for="f-area">Área</label><select id="f-area" name="area"><option value="">Todas</option><% areas.forEach((a) => { %><option value="<%= a.key %>" <%= filters.area === a.key ? 'selected' : '' %>><%= a.label %></option><% }) %></select></div>
-  <div class="field"><label for="f-maquina">Máquina</label><select id="f-maquina" name="maquina"><option value="">Todas</option><% machines.forEach((m) => { %><option value="<%= m.id %>" <%= filters.machine === m.id ? 'selected' : '' %>><%= m.code %><%= m.name ? ` · ${m.name}` : '' %></option><% }) %></select></div>
-  <div class="field"><label for="f-operador">Operador</label><select id="f-operador" name="operador"><option value="">Todos</option><% employees.forEach((p) => { %><option value="<%= p.id %>" <%= filters.operator === p.id ? 'selected' : '' %>><%= p.name %></option><% }) %></select></div>
-  <div class="field"><label for="f-orden">OP o pedido</label><input id="f-orden" name="orden" value="<%= filters.order %>" placeholder="OE-00056 o n.º de pedido"></div>
-  <div class="field"><label for="f-cliente">Cliente</label><input id="f-cliente" name="cliente" value="<%= filters.client %>"></div>
-  <div class="field"><label for="f-pieza">Pieza</label><input id="f-pieza" name="pieza" value="<%= filters.piece %>" placeholder="R-00056-009"></div>
-  <label class="rd-check"><input type="checkbox" name="anuladas" value="1" <%= filters.voided ? 'checked' : '' %>> Incluir anuladas</label>
-  <div class="rd-filter-actions"><button class="btn" type="submit">Filtrar</button><a class="btn secondary" href="/produccion/registro/realizada">Limpiar</a></div>
+<form class="tf-card rd-filters" data-filters>
+  <div class="field"><label for="f-desde">Desde</label><div class="tf-in"><%- icon('calendar') %><input type="date" id="f-desde" name="desde" value="<%= filters.from %>"></div></div>
+  <div class="field"><label for="f-hasta">Hasta</label><div class="tf-in"><%- icon('calendar') %><input type="date" id="f-hasta" name="hasta" value="<%= filters.to %>"></div></div>
+  <div class="field"><label for="f-turno">Turno</label><div class="tf-in"><%- icon('clock') %><select id="f-turno" name="turno"><option value="">Todos</option><% shifts.forEach((s) => { %><option value="<%= s.id %>" <%= filters.shift === s.id ? 'selected' : '' %>><%= s.name %> (<%= s.code %>)</option><% }) %></select></div></div>
+  <div class="field"><label for="f-area">Área</label><div class="tf-in"><%- icon('factory') %><select id="f-area" name="area"><option value="">Todas</option><% areas.forEach((a) => { %><option value="<%= a.key %>" <%= filters.area === a.key ? 'selected' : '' %>><%= a.label %></option><% }) %></select></div></div>
+  <div class="field"><label for="f-maquina">Máquina</label><div class="tf-in"><%- icon('cpu') %><select id="f-maquina" name="maquina"><option value="">Todas</option><% machines.forEach((m) => { %><option value="<%= m.id %>" <%= filters.machine === m.id ? 'selected' : '' %>><%= m.code %><%= m.name ? ` · ${m.name}` : '' %></option><% }) %></select></div></div>
+  <div class="field"><label for="f-operador">Operador</label><div class="tf-in"><%- icon('user') %><select id="f-operador" name="operador"><option value="">Todos</option><% employees.forEach((p) => { %><option value="<%= p.id %>" <%= filters.operator === p.id ? 'selected' : '' %>><%= p.name %></option><% }) %></select></div></div>
+  <div class="field"><label for="f-orden">OP o pedido</label><div class="tf-in"><%- icon('hash') %><input id="f-orden" name="orden" value="<%= filters.order %>" placeholder="OE-00056 o n.º de pedido"></div></div>
+  <div class="field"><label for="f-cliente">Cliente</label><div class="tf-in"><%- icon('users') %><input id="f-cliente" name="cliente" value="<%= filters.client %>" placeholder="Nombre del cliente"></div></div>
+  <div class="field"><label for="f-pieza">Pieza</label><div class="tf-in"><%- icon('package') %><input id="f-pieza" name="pieza" value="<%= filters.piece %>" placeholder="R-00056-009"></div></div>
+  <label class="tf-chip rd-check"><input type="checkbox" name="anuladas" value="1" <%= filters.voided ? 'checked' : '' %>> Incluir anuladas</label>
+  <div class="rd-filter-actions"><button class="btn tf-submit" type="submit"><%- icon('search') %> Filtrar</button><a class="btn secondary" href="/produccion/registro/realizada">✕ Limpiar</a></div>
 </form>
 
 <div data-out><p class="muted">Cargando…</p></div>
+</div>
 
 <div class="rg-modal" data-modal hidden>
   <div class="rg-dialog" role="dialog" aria-modal="true" aria-labelledby="rd-modal-title">
@@ -33,23 +36,32 @@
 </div>
 
 <style>
-  .rd-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.8rem; }
-  .rd-filters { display: flex; flex-wrap: wrap; gap: 0.6rem 0.8rem; align-items: flex-end; padding: 0.8rem 1rem; margin-bottom: 1rem; }
-  .rd-filters .field { margin: 0; min-width: 130px; }
-  .rd-filters input, .rd-filters select { width: 100%; }
-  .rd-check { display: inline-flex; gap: 0.35rem; align-items: center; font-weight: 600; font-size: 0.9rem; padding-bottom: 0.5rem; }
-  .rd-check input { width: auto; }
-  .rd-filter-actions { display: flex; gap: 0.5rem; }
+  main { max-width: 1600px; }
+  .rd-head { align-items: flex-start; }
+  .rd-head .tf-title-actions { align-self: center; }
+  .rd-head .btn .tf-i, .rd-filter-actions .btn .tf-i { width: 15px; height: 15px; vertical-align: -2px; }
+  .rd-head .btn .tf-i { transform: rotate(180deg); }
+  .rd-filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.6rem 0.75rem; align-items: end; margin-bottom: 1rem; }
+  @media (max-width: 1200px) { .rd-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 700px) { .rd-filters { grid-template-columns: 1fr; } }
+  .rd-filters .field { margin: 0; min-width: 0; }
+  .rd-filters .field > label { display: block; margin-bottom: 0.2rem; font-size: 0.72rem; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+  .rd-check { justify-self: start; align-self: center; height: 2.1rem; }
+  .rd-filter-actions { display: flex; gap: 0.5rem; justify-content: flex-end; grid-column: span 2; }
+  @media (max-width: 1200px) { .rd-filter-actions { grid-column: auto; } }
   .rd-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.7rem; margin-bottom: 1rem; }
-  .rd-card { background: var(--card); border: 1px solid var(--border, var(--border)); border-radius: 14px; padding: 0.8rem 0.9rem; border-top: 4px solid var(--c, #2563eb); }
+  .rd-card { background: var(--card); border: 1px solid var(--border, var(--border)); border-radius: 12px; padding: 0.8rem 0.9rem; border-top: 4px solid var(--c, #2563eb); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); background-image: linear-gradient(180deg, color-mix(in srgb, var(--c, #2563eb) 7%, transparent), transparent 60%); }
   .rd-card .v { font-size: 1.55rem; font-weight: 900; line-height: 1.15; }
   .rd-card .l { font-size: 0.82rem; color: var(--text-2, #475569); }
   .rd-card .s { font-size: 0.8rem; color: var(--muted-2, #64748b); margin-top: 0.2rem; }
   .rd-section { margin-bottom: 1rem; }
   .rd-section h2 { margin-top: 0; font-size: 1.1rem; }
+  .rd-section { border-radius: 12px; }
+  .rd-table th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--tf-p); white-space: nowrap; }
   .rd-views { display: flex; gap: 0.3rem; flex-wrap: wrap; margin-bottom: 0.7rem; }
   .rd-view { border: 1px solid var(--border, var(--border)); background: var(--card); padding: 0.4rem 0.9rem; border-radius: 999px; font-weight: 700; cursor: pointer; color: var(--text-2, #475569); }
-  .rd-view.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+  .rd-view:hover { color: var(--tf-p); border-color: color-mix(in srgb, var(--tf-p) 45%, var(--border)); }
+  .rd-view.active { background: var(--tf-p); color: #fff; border-color: var(--tf-p); }
   .rd-chart { display: flex; align-items: flex-end; gap: 6px; height: 180px; padding: 0.5rem 0.2rem 0; border-bottom: 1px solid var(--border-strong, #cbd5e1); overflow-x: auto; }
   .rd-col { flex: 1 0 34px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
   .rd-stack { width: 70%; max-width: 46px; display: flex; flex-direction: column-reverse; border-radius: 4px 4px 0 0; overflow: hidden; }
@@ -110,7 +122,7 @@
 
     function cards(s) {
       return `<div class="rd-cards">
-        <div class="rd-card" style="--c:#0f172a"><div class="v">${fmt(s.kg)} kg</div><div class="l">Producido (neto)</div><div class="s">${s.additional ? `${s.additional} ${s.additional === 1 ? 'adicional' : 'adicionales'} · ` : ''}${s.voided ? `${s.voided} ${s.voided === 1 ? 'anulada' : 'anuladas'}` : 'sin anuladas en la vista'}</div></div>
+        <div class="rd-card" style="--c:var(--tf-p)"><div class="v">${fmt(s.kg)} kg</div><div class="l">Producido (neto)</div><div class="s">${s.additional ? `${s.additional} ${s.additional === 1 ? 'adicional' : 'adicionales'} · ` : ''}${s.voided ? `${s.voided} ${s.voided === 1 ? 'anulada' : 'anuladas'}` : 'sin anuladas en la vista'}</div></div>
         <div class="rd-card" style="--c:${area('extrusion').color}"><div class="v">${s.byArea.extrusion.pieces}</div><div class="l">Rollos de extrusión</div><div class="s">${fmt(s.byArea.extrusion.kg)} kg</div></div>
         <div class="rd-card" style="--c:${area('impresion').color}"><div class="v">${s.byArea.impresion.pieces}</div><div class="l">Rollos impresos</div><div class="s">${fmt(s.byArea.impresion.kg)} kg</div></div>
         <div class="rd-card" style="--c:${area('sellado').color}"><div class="v">${s.bundles}</div><div class="l">Bultos sellados</div><div class="s">${fmt(s.millar, 3)} millar · ${fmt(s.byArea.sellado.kg)} kg</div></div>
@@ -197,7 +209,7 @@
         : view === 'machine' ? machineTable(data.machines)
           : view === 'order' ? orderTable(data.orders) : pieceTable(data.pieces, data.total);
       out.innerHTML = `${cards(s)}
-        <section class="card rd-section">
+        <section class="tf-card rd-section">
           <div class="rd-views">${views.map(([k, l]) => `<button type="button" class="rd-view ${k === view ? 'active' : ''}" data-view="${k}">${l}</button>`).join('')}</div>
           ${body}
         </section>`;
