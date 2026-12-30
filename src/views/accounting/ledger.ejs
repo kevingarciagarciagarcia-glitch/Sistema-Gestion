@@ -7,7 +7,7 @@
   <div>
     <h1>Mayor<% if (result) { %> · <span class="acc-code"><%= result.account.code %></span> <%= result.account.name %><% } %></h1>
     <p class="muted">
-      Del <%= filters.desde %> al <%= filters.hasta %>
+      Del <%= fmtDate(filters.desde) %> al <%= fmtDate(filters.hasta) %>
       <% if (result) { %> · naturaleza <%= result.account.nature %><% if (result.isGroup) { %> · cuenta de grupo: incluye todas sus subcuentas<% } %><% } %>
     </p>
   </div>
@@ -55,7 +55,7 @@
       </thead>
       <tbody>
         <tr style="background: var(--bg, var(--surface, #f8fafc));">
-          <td><%= filters.desde %></td>
+          <td><%= fmtDate(filters.desde) %></td>
           <td></td>
           <% if (result.isGroup) { %><td></td><% } %>
           <td colspan="2"><strong>Saldo inicial</strong></td>
@@ -64,7 +64,7 @@
         </tr>
         <% L.rows.forEach(r => { const link = result.links[sourceKey(r)]; %>
           <tr>
-            <td><%= r.date %></td>
+            <td><%= fmtDate(r.date) %></td>
             <td><a class="acc-link" href="/contabilidad/diario/<%= r.entry_id %>">N° <%= r.number %></a></td>
             <% if (result.isGroup) { %><td class="acc-code" title="<%= r.account_name %>"><%= r.account_code %></td><% } %>
             <td>

@@ -29,7 +29,7 @@
           const [datePart, timePart] = (e.created_at || '').split(' ');
         %>
           <tr>
-            <td><%= datePart || '—' %></td>
+            <td><%= fmtDate(datePart) %></td>
             <td><%= timePart || '—' %></td>
             <td><%= e.display_name || '—' %></td>
             <td><%= e.description %></td>

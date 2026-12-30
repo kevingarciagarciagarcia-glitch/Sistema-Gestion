@@ -99,8 +99,8 @@
               <td style="white-space: nowrap;"><strong><%= order.code || '#' + order.id %></strong></td>
               <td><%= order.client %></td>
               <td><%= show(order.proforma_number) %></td>
-              <td><%= show(order.order_date) %></td>
-              <td><%= show(order.delivery_date) %></td>
+              <td><%= fmtDate(order.order_date) %></td>
+              <td><%= fmtDate(order.delivery_date) %></td>
               <td>
                 <%= order.item_count %>
               </td>

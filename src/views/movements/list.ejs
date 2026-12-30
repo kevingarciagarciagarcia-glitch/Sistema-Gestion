@@ -66,7 +66,7 @@
         <% batches.forEach(b => { %>
           <tr class="batch-row<%= itemSearchActive ? ' expanded' : '' %>" data-batch-toggle>
             <td><button type="button" class="batch-toggle-btn" aria-label="Mostrar detalle">▸</button></td>
-            <td><%= b.created_at %></td>
+            <td><%= fmtDate(b.created_at) %></td>
             <td><%= b.client_name || '—' %></td>
             <td><%= b.order_number || '—' %></td>
             <td><%= b.item_count %> ítem<%= b.item_count === 1 ? '' : 's' %></td>

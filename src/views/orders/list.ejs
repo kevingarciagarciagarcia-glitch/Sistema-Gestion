@@ -34,8 +34,8 @@
             <td style="white-space: nowrap;"><strong><%= o.code || '#' + o.id %></strong></td>
             <td><%= o.client %></td>
             <td><%= o.proforma_number || '—' %></td>
-            <td><%= o.order_date || '—' %></td>
-            <td><%= o.delivery_date || '—' %></td>
+            <td><%= fmtDate(o.order_date) %></td>
+            <td><%= fmtDate(o.delivery_date) %></td>
             <td><%= o.seller_name || '—' %></td>
             <td>$<%= o.subtotal.toFixed(2) %></td>
             <td class="actions-cell no-toggle">

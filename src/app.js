@@ -59,6 +59,7 @@ import { cachedScreenBrand } from './brandTheme.js';
 import { THEMES, normalizeTheme } from './screenTheme.js';
 import { startTicketReminders } from './ticketReminders.js';
 import { startStalledOrdersCheck } from './orderStalled.js';
+import { formatDmy } from './dateFormat.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -85,6 +86,7 @@ app.use(session({
 
 app.use((req, res, next) => {
   res.locals.query = req.query;
+  res.locals.fmtDate = formatDmy; // fechas en pantalla como día/mes/año
   next();
 });
 

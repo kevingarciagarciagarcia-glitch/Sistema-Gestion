@@ -76,7 +76,7 @@
       <tbody>
         <% rows.forEach(r => { %>
           <tr>
-            <td><%= r.createdAt %></td>
+            <td><%= fmtDate(r.createdAt) %></td>
             <td>
               <%= selectedProduct.sku %>
               <br><a class="kardex-code-tag" href="/inventario/movimientos/lote/<%= r.batchId %>">🏷 <%= r.code %></a>

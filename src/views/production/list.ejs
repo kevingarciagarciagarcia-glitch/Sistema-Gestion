@@ -36,7 +36,7 @@
               <td><%= order.sales_order_id ? (order.sales_order_code || `#${order.sales_order_id}`) : '—' %></td>
               <td><%= order.is_manual ? order.client : `${order.item_number} · ${order.client || '—'}` %></td>
               <td><%= order.product || '—' %></td>
-              <td><%= order.delivery_date || '—' %></td>
+              <td><%= fmtDate(order.delivery_date) %></td>
               <td><span class="badge" style="background: <%= STATUS_COLORS[order.status] %>1a; color: <%= STATUS_COLORS[order.status] %>;"><%= order.status_label %></span></td>
               <td style="white-space: nowrap;"><%= order.machine_slot || '—' %></td>
               <td style="white-space: nowrap;" title="Próximo turno planificado"><%= order.next_shift || '—' %></td>

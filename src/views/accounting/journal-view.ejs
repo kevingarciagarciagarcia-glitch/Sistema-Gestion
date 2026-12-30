@@ -49,7 +49,7 @@
     <div><strong><%= title %></strong></div>
   </div>
   <div class="form-grid jv-meta">
-    <div><span class="muted">Fecha</span><br><strong><%= entry.date %></strong></div>
+    <div><span class="muted">Fecha</span><br><strong><%= fmtDate(entry.date) %></strong></div>
     <div><span class="muted">Estado</span><br><strong><%= entry.reversal_of_id ? 'Reverso' : ENTRY_STATUS_LABELS[entry.status] %></strong></div>
     <div>
       <span class="muted">Documento de origen</span><br>
@@ -59,7 +59,7 @@
            } else { %><%= source ? source.label : SOURCE_LABELS[entry.source_type] %><% } %>
       </strong>
     </div>
-    <div><span class="muted">Contabilizado</span><br><strong><%= entry.posted_at || '—' %></strong></div>
+    <div><span class="muted">Contabilizado</span><br><strong><%= fmtDate(entry.posted_at) %></strong></div>
     <div style="grid-column: 1 / -1;"><span class="muted">Glosa</span><br><strong><%= entry.description %></strong></div>
   </div>
 
@@ -119,7 +119,7 @@
   <form method="post" action="/contabilidad/diario/<%= entry.id %>/reversar" class="jv-dialog-body">
     <h3 style="margin: 0;">↩ Reversar el asiento N° <%= entry.number %></h3>
     <p style="margin: 0;">Se crea un asiento nuevo con las mismas cuentas y el debe y el haber invertidos, enlazado a este. Los dos quedan en el libro.</p>
-    <p class="muted" style="margin: 0; font-size: 0.85rem;">Se fecha el <%= entry.date %> si su período sigue abierto; si está cerrado, el primer día del primer período abierto.</p>
+    <p class="muted" style="margin: 0; font-size: 0.85rem;">Se fecha el <%= fmtDate(entry.date) %> si su período sigue abierto; si está cerrado, el primer día del primer período abierto.</p>
     <label style="display: grid; gap: 0.25rem; margin: 0;">Motivo (opcional)
       <input type="text" name="reason" maxlength="150" placeholder="Ej.: Error en la cuenta">
     </label>

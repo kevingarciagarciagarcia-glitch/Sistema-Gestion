@@ -40,8 +40,8 @@
       <h4 class="ro-title"><span aria-hidden="true">📋</span>Pedido</h4>
       <dl class="ro-list">
         <div class="ro-row"><dt>N° Proforma</dt><dd><%= order.proforma_number || '—' %></dd></div>
-        <div class="ro-row"><dt>Fecha de pedido</dt><dd><%= order.order_date || '—' %></dd></div>
-        <div class="ro-row"><dt>Fecha de entrega</dt><dd class="ov-key"><%= order.delivery_date || '—' %></dd></div>
+        <div class="ro-row"><dt>Fecha de pedido</dt><dd><%= fmtDate(order.order_date) %></dd></div>
+        <div class="ro-row"><dt>Fecha de entrega</dt><dd class="ov-key"><%= fmtDate(order.delivery_date) %></dd></div>
         <div class="ro-row"><dt>Vendedor</dt><dd><%= seller?.name || '—' %></dd></div>
       </dl>
     </section>

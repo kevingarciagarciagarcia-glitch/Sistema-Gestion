@@ -226,6 +226,8 @@
     const empty = document.querySelector('[data-pb-empty]');
     const checks = [...document.querySelectorAll('[data-pb-machine]')];
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    // Fechas como día/mes/año (las comparaciones siguen con AAAA-MM-DD).
+    const dmy = (s) => (s ? String(s).slice(0, 10).split('-').reverse().join('/') : '—');
     const art = (type) => document.getElementById(`pb-art-${type}`)?.innerHTML || '';
     const op = (key) => OPS.find((o) => o.key === key) || OPS[0];
     const fmt = (n) => Number(n).toLocaleString('es-EC', { maximumFractionDigits: 2 });
@@ -266,7 +268,7 @@
       if (o.kg != null) parts.push(`<span><b>${fmt(o.kg)}</b> kg</span>`);
       else if (o.quantity != null) parts.push(`<span><b>${fmt(o.quantity)}</b> unid.</span>`);
       if (o.measure) parts.push(`<span>📐 ${esc(o.measure)}</span>`);
-      if (o.delivery_date) parts.push(`<span class="${o.delivery_date < today ? 'pb-late' : ''}">📅 ${esc(o.delivery_date)}</span>`);
+      if (o.delivery_date) parts.push(`<span class="${o.delivery_date < today ? 'pb-late' : ''}">📅 ${esc(dmy(o.delivery_date))}</span>`);
       if (o.next_shift) parts.push(`<span class="pb-shift-chip" title="Próximo turno planificado">🕒 ${esc(o.next_shift.label)}${o.next_shift.more ? ` +${o.next_shift.more}` : ''}</span>`);
       return parts.join('');
     }
@@ -537,7 +539,7 @@
               <td>${esc(o.product)}</td>
               <td>${esc(o.measure || '—')}</td>
               <td>${o.kg != null ? fmt(o.kg) + ' kg' : o.quantity != null ? fmt(o.quantity) + ' u' : '—'}</td>
-              <td class="${o.delivery_date && o.delivery_date < today ? 'pb-late' : ''}">${esc(o.delivery_date || '—')}</td>
+              <td class="${o.delivery_date && o.delivery_date < today ? 'pb-late' : ''}">${esc(dmy(o.delivery_date))}</td>
             </tr>`).join('')}</tbody>
         </table>`;
       mFoot.innerHTML = `

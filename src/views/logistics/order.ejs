@@ -18,8 +18,8 @@
 <div class="card">
   <div class="form-grid" style="margin-bottom: 1rem;">
     <div><span class="muted">Cliente</span><br><strong><%= order.client %></strong></div>
-    <div><span class="muted">Fecha de Pedido</span><br><strong><%= order.order_date || '—' %></strong></div>
-    <div><span class="muted">Fecha de Entrega</span><br><strong><%= order.delivery_date || '—' %></strong></div>
+    <div><span class="muted">Fecha de Pedido</span><br><strong><%= fmtDate(order.order_date) %></strong></div>
+    <div><span class="muted">Fecha de Entrega</span><br><strong><%= fmtDate(order.delivery_date) %></strong></div>
     <% if (order.triage) { %><div><span class="muted">Urgencia</span><br><%- include('../partials/triage-badge', { triage: order.triage, stalledDays: order.stalledDays }) %></div><% } %>
     <div><span class="muted">Vendedor</span><br><strong><%= order.seller_name || '—' %></strong></div>
   </div>
@@ -156,7 +156,7 @@
       <div class="dispatch-entry">
         <div class="toolbar" style="margin-bottom: 0.5rem;">
           <div>
-            <strong><%= d.dispatch_date || d.created_at %></strong>
+            <strong><%= fmtDate(d.dispatch_date || d.created_at) %></strong>
             <span class="muted"> · <%= d.reference || 'Sin referencia' %></span>
             <% if (d.movement_batch_id) { %>
               <span class="muted"> · Egreso:</span>

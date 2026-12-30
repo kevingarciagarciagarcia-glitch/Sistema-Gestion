@@ -226,6 +226,8 @@
     const empty = document.querySelector('[data-ps-empty]');
     const dateInput = document.querySelector('[data-ps-date]');
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    // Fechas como día/mes/año (las comparaciones siguen con AAAA-MM-DD).
+    const dmy = (s) => (s ? String(s).slice(0, 10).split('-').reverse().join('/') : '—');
     const fmt = (n) => Number(n).toLocaleString('es-EC', { maximumFractionDigits: 2 });
     const qtyText = (q, unit) => `${fmt(q)} ${UNITS[unit] || unit || ''}`;
     const hours = (min) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`; };
@@ -552,7 +554,7 @@
           <td>${o.locked ? '<span title="Apagada: no se puede asignar a un turno">🔒</span>' : `<input type="checkbox" data-pick aria-label="Asignar ${esc(o.code)}">`}</td>
           <td><strong>${esc(o.code)}</strong>${o.inQueue ? ` <span class="muted">${o.position === 0 ? '(en máquina)' : '#' + o.position}</span>` : ''}<br><span class="muted">${esc(o.order)}</span>${o.locked ? `<br><span class="ps-lock">${esc(o.locked)}</span>` : ''}</td>
           <td>${esc(o.product)}<br><span class="muted">${esc(o.client)}</span></td>
-          <td class="${o.delivery_date && o.delivery_date < TODAY ? 'ps-short' : ''}">${esc(o.delivery_date || '—')}</td>
+          <td class="${o.delivery_date && o.delivery_date < TODAY ? 'ps-short' : ''}">${esc(dmy(o.delivery_date))}</td>
           <td>${qtyText(o.remaining, o.unit)}</td>
           <td><input type="number" min="0.01" step="any" data-qty disabled aria-label="Cantidad"> <span class="muted">${esc(UNITS[o.unit] || o.unit)}</span></td>
           <td><input type="number" min="1" step="1" data-min disabled aria-label="Minutos" style="width:80px"> min${o.missing ? `<br><span class="ps-warn">⚠ ${esc(o.missing)}: escribe los minutos</span>` : ''}</td>

@@ -295,7 +295,7 @@
       </div>
     <% } %>
     <% if (s.updated_at) { %>
-      <p class="muted" style="font-size: 0.8rem; margin-top: 0.75rem;">Última actualización: <%= s.updated_at %></p>
+      <p class="muted" style="font-size: 0.8rem; margin-top: 0.75rem;">Última actualización: <%= fmtDate(s.updated_at) %></p>
     <% } %>
   </form>
   <% if (canEdit && s.order_count) { %>

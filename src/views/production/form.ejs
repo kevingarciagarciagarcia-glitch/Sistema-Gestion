@@ -49,7 +49,7 @@
 <div class="card">
   <form method="post" action="/produccion/ordenes/<%= order.production_id %>">
     <div class="form-grid" style="margin-bottom: 1rem;">
-      <div><span class="muted">Fecha de la orden</span><br><strong><%= order.extrusion_date || order.impresion_date || order.sellado_date %></strong></div>
+      <div><span class="muted">Fecha de la orden</span><br><strong><%= fmtDate(order.extrusion_date || order.impresion_date || order.sellado_date) %></strong></div>
       <div class="field">
         <label for="status">Estado</label>
         <select id="status" name="status" <%= canModify ? '' : 'disabled' %>>

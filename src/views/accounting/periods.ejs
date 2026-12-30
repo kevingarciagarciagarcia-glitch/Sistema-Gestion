@@ -36,7 +36,7 @@
             <% if (m.posted) { %><a href="/contabilidad/diario?desde=<%= from %>&hasta=<%= m.to %>"><%= m.posted %></a><% } else { %><span class="muted">0</span><% } %>
           </td>
           <td class="acc-num"><% if (m.drafts) { %><a class="acc-bad" href="/contabilidad/diario?estado=borrador&desde=<%= from %>&hasta=<%= m.to %>"><%= m.drafts %></a><% } else { %><span class="muted">0</span><% } %></td>
-          <td><%= m.closedBy %><% if (m.closedAt) { %> <span class="muted">· <%= m.closedAt %></span><% } %></td>
+          <td><%= m.closedBy %><% if (m.closedAt) { %> <span class="muted">· <%= fmtDate(m.closedAt) %></span><% } %></td>
           <% if (canManage) { %>
             <td style="text-align: right;">
               <% if (m.status === 'abierto') { %>

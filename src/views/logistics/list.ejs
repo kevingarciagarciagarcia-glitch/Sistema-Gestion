@@ -102,8 +102,8 @@
             <td style="white-space: nowrap;"><strong><%= o.code || '#' + o.id %></strong></td>
             <td><%- include('../partials/triage-badge', { triage: o.triage, stalledDays: o.stalledDays }) %></td>
             <td><%= o.client %><% if (o.city) { %><br><span class="muted" style="font-size: 0.78rem;"><%= o.city %></span><% } %></td>
-            <td><%= o.order_date || '—' %></td>
-            <td><%= o.delivery_date || '—' %></td>
+            <td><%= fmtDate(o.order_date) %></td>
+            <td><%= fmtDate(o.delivery_date) %></td>
             <td><%= o.totalRequested %></td>
             <td><%= o.totalDispatched %></td>
             <td><%= o.pendingBalance %></td>

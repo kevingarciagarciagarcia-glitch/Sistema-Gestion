@@ -103,7 +103,7 @@
     <% if (isEdit && a.design_name) { %>
       <p style="margin-top: 0;">
         Archivo actual: <a href="/produccion/codigos-arte/<%= a.id %>/diseno" target="_blank" rel="noopener">📄 <%= a.design_name %></a>
-        <span class="muted">(<%= (a.design_size / 1024 / 1024).toFixed(2) %> MB · <%= a.design_uploaded_at %>)</span><br>
+        <span class="muted">(<%= (a.design_size / 1024 / 1024).toFixed(2) %> MB · <%= fmtDate(a.design_uploaded_at) %>)</span><br>
         <span class="muted">Sube otro PDF solo si quieres reemplazarlo.</span>
       </p>
     <% } %>

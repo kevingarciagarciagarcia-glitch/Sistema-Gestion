@@ -157,7 +157,7 @@
       <tbody>
         <% recentMovements.forEach(m => { %>
           <tr>
-            <td style="white-space: nowrap;"><%= m.created_at %></td>
+            <td style="white-space: nowrap;"><%= fmtDate(m.created_at) %></td>
             <td style="white-space: nowrap;"><%= m.product_name %></td>
             <td style="white-space: nowrap;"><%= (m.width == null && m.length == null) ? '—' : `${m.width ?? '—'}x${m.length ?? '—'}` %></td>
             <td style="white-space: nowrap;"><%- include('partials/color-swatches', { colorText: m.color, colorHexByName }) %></td>

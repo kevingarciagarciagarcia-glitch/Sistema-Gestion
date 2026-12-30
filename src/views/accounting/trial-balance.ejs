@@ -7,7 +7,7 @@
   <div>
     <h1>Balance de comprobación · <%= title %></h1>
     <p class="muted">
-      Del <%= result.from %> al <%= result.to %> · solo asientos contabilizados ·
+      Del <%= fmtDate(result.from) %> al <%= fmtDate(result.to) %> · solo asientos contabilizados ·
       <% if (result.balanced) { %><span class="acc-ok">✔ Cuadra</span><% } else { %><span class="acc-bad">✖ No cuadra</span><% } %>
     </p>
   </div>
@@ -68,7 +68,7 @@
         </tr>
       <% }) %>
       <% if (!result.lines.length) { %>
-        <tr><td colspan="8" class="empty">No hay asientos contabilizados hasta el <%= result.to %>.</td></tr>
+        <tr><td colspan="8" class="empty">No hay asientos contabilizados hasta el <%= fmtDate(result.to) %>.</td></tr>
       <% } %>
     </tbody>
     <tfoot>

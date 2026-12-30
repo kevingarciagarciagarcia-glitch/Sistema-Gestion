@@ -6,7 +6,7 @@
 <div class="acc-head">
   <div>
     <h1>Libro diario</h1>
-    <p class="muted">Del <%= filters.desde %> al <%= filters.hasta %> · <%= entries.length %> asiento<%= entries.length === 1 ? '' : 's' %><% if (draftCount) { %> (<%= draftCount %> en borrador)<% } %></p>
+    <p class="muted">Del <%= fmtDate(filters.desde) %> al <%= fmtDate(filters.hasta) %> · <%= entries.length %> asiento<%= entries.length === 1 ? '' : 's' %><% if (draftCount) { %> (<%= draftCount %> en borrador)<% } %></p>
   </div>
   <div class="acc-head-actions no-print">
     <% if (canAdd) { %><a class="btn" href="/contabilidad/diario/nuevo">+ Nuevo asiento</a><% } %>
@@ -55,7 +55,7 @@
 <% } %>
 
 <div class="card" style="padding: 0;">
-  <h2 class="print-only" style="display: none;">Libro diario · del <%= filters.desde %> al <%= filters.hasta %></h2>
+  <h2 class="print-only" style="display: none;">Libro diario · del <%= fmtDate(filters.desde) %> al <%= fmtDate(filters.hasta) %></h2>
   <% if (entries.length === 0) { %>
     <p class="empty" style="padding: 1rem;">No hay asientos con estos filtros.</p>
   <% } else { %>
@@ -75,7 +75,7 @@
           <% const link = links[sourceKey(e)]; %>
           <tbody class="jl-entry jl-<%= e.status %>">
             <tr class="jl-head">
-              <td><%= e.date %></td>
+              <td><%= fmtDate(e.date) %></td>
               <td>
                 <a class="acc-link" href="/contabilidad/diario/<%= e.id %>"><%= e.number ? `N° ${e.number}` : `Borrador #${e.id}` %></a>
               </td>
