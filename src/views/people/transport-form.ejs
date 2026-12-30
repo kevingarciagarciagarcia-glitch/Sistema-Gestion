@@ -9,119 +9,203 @@
   const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
 %>
 
-<h1><%= isEdit ? `Editar transporte ${t.code}` : 'Nuevo transporte' %></h1>
+<%
+  const ICONS = {
+    truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+    hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+    idcard: '<path d="M16 10h2M16 14h2"/><path d="M6.17 15a3 3 0 0 1 5.66 0"/><circle cx="9" cy="11" r="2"/><rect x="2" y="5" width="20" height="14" rx="2"/>',
+    user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+    pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    calendar: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+    route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
+    cash: '<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+    contact: '<path d="M18 20a6 6 0 0 0-12 0"/><circle cx="12" cy="10" r="4"/><circle cx="12" cy="12" r="10"/>'
+  };
+  const icon = (name) => `<svg class="tf-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+%>
+
+<div class="tf-title">
+  <span class="tf-title-badge"><%- icon('truck') %></span>
+  <div>
+    <h1><%= isEdit ? `Editar transporte ${t.code}` : 'Nuevo transporte' %></h1>
+    <p class="muted">Todos los campos son obligatorios, excepto el RUC o cédula.</p>
+  </div>
+</div>
 
 <% if (formError) { %><div class="alert error"><%= formError %></div><% } %>
 
-<div class="card">
-  <form method="post" action="<%= isEdit ? `/personas/transportes/${t.id}` : '/personas/transportes' %>" id="transport-form">
-    <p class="muted" style="margin-top: 0;">Todos los campos son obligatorios, excepto el RUC o cédula.</p>
-
-    <h2>Datos generales</h2>
-    <div class="form-grid">
-      <div class="field">
-        <label>Código de transporte</label>
-        <input type="text" value="<%= isEdit ? t.code : 'Se genera automáticamente al guardar' %>" disabled>
-      </div>
-      <div class="field">
-        <label for="id_number">RUC o cédula <span class="muted">(opcional)</span></label>
-        <input type="text" id="id_number" name="id_number" maxlength="20" value="<%= value(t.id_number) %>">
-      </div>
-      <div class="field">
-        <label for="name">Nombre del transporte</label>
-        <input type="text" id="name" name="name" value="<%= value(t.name) %>" required>
-      </div>
-      <div class="field">
-        <label for="contact_name">Nombre de contacto</label>
-        <input type="text" id="contact_name" name="contact_name" value="<%= value(t.contact_name) %>" required>
-      </div>
-      <div class="field">
-        <label for="contact_phone">Teléfono de contacto</label>
-        <input type="tel" id="contact_phone" name="contact_phone" value="<%= value(t.contact_phone) %>" required>
-      </div>
-      <div class="field" style="grid-column: 1 / -1;">
-        <label for="location_url">Dirección (enlace de la ubicación exacta)</label>
-        <div style="display: flex; gap: 0.5rem;">
-          <input type="url" id="location_url" name="location_url" value="<%= value(t.location_url) %>" placeholder="https://maps.app.goo.gl/..." required>
-          <a class="btn secondary" id="open-location" href="#" target="_blank" rel="noopener noreferrer" style="white-space: nowrap;">📍 Probar enlace</a>
+<form method="post" action="<%= isEdit ? `/personas/transportes/${t.id}` : '/personas/transportes' %>" id="transport-form" class="tf-form">
+  <div class="tf-cards">
+    <section class="tf-card">
+      <header class="tf-card-head"><span class="tf-badge"><%- icon('truck') %></span>Datos generales</header>
+      <div class="tf-grid tf-cols-2">
+        <div class="field">
+          <label>Código de transporte</label>
+          <div class="tf-in"><%- icon('hash') %><input type="text" value="<%= isEdit ? t.code : 'Se genera al guardar' %>" disabled class="tf-readonly"></div>
         </div>
-        <span class="muted" style="font-size: 0.8rem;">En Google Maps: busca el lugar › Compartir › Copiar vínculo, y pégalo aquí.</span>
+        <div class="field">
+          <label for="id_number">RUC o cédula <span class="tf-opt">(opcional)</span></label>
+          <div class="tf-in"><%- icon('idcard') %><input type="text" id="id_number" name="id_number" maxlength="20" value="<%= value(t.id_number) %>"></div>
+        </div>
+        <div class="field tf-span">
+          <label for="name">Nombre del transporte</label>
+          <div class="tf-in"><%- icon('truck') %><input type="text" id="name" name="name" value="<%= value(t.name) %>" required></div>
+        </div>
+        <div class="field">
+          <label for="service_from">Atención: desde</label>
+          <div class="tf-in"><%- icon('clock') %><input type="time" id="service_from" name="service_from" value="<%= value(t.service_from) %>" required></div>
+        </div>
+        <div class="field">
+          <label for="service_to">Atención: hasta</label>
+          <div class="tf-in"><%- icon('clock') %><input type="time" id="service_to" name="service_to" value="<%= value(t.service_to) %>" required></div>
+        </div>
       </div>
-      <div class="field">
-        <label for="service_from">Horario de atención: desde</label>
-        <input type="time" id="service_from" name="service_from" value="<%= value(t.service_from) %>" required>
-      </div>
-      <div class="field">
-        <label for="service_to">Horario de atención: hasta</label>
-        <input type="time" id="service_to" name="service_to" value="<%= value(t.service_to) %>" required>
-      </div>
-    </div>
+    </section>
 
-    <h2>Frecuencia de salidas</h2>
-    <div class="field">
-      <label>Días de salida</label>
-      <div class="weekday-options">
-        <label style="font-weight: 600;"><input type="checkbox" id="all-days"> Todos</label>
-        <% WEEKDAYS.forEach((day) => { %>
-          <label><input type="checkbox" name="departure_days" value="<%= day.key %>" <%= days.includes(day.key) ? 'checked' : '' %>> <%= day.label %></label>
-        <% }) %>
+    <section class="tf-card tf-alt">
+      <header class="tf-card-head"><span class="tf-badge"><%- icon('contact') %></span>Contacto y ubicación</header>
+      <div class="tf-grid tf-cols-2">
+        <div class="field">
+          <label for="contact_name">Nombre de contacto</label>
+          <div class="tf-in"><%- icon('user') %><input type="text" id="contact_name" name="contact_name" value="<%= value(t.contact_name) %>" required></div>
+        </div>
+        <div class="field">
+          <label for="contact_phone">Teléfono de contacto</label>
+          <div class="tf-in"><%- icon('phone') %><input type="tel" id="contact_phone" name="contact_phone" value="<%= value(t.contact_phone) %>" required></div>
+        </div>
+        <div class="field tf-span">
+          <label for="location_url">Dirección (enlace de la ubicación exacta)</label>
+          <div class="tf-row">
+            <div class="tf-in" style="flex: 1;"><%- icon('pin') %><input type="url" id="location_url" name="location_url" value="<%= value(t.location_url) %>" placeholder="https://maps.app.goo.gl/..." required></div>
+            <a class="btn secondary tf-btn-sm" id="open-location" href="#" target="_blank" rel="noopener noreferrer">📍 Probar</a>
+          </div>
+          <span class="tf-hint">En Google Maps: busca el lugar › Compartir › Copiar vínculo, y pégalo aquí.</span>
+        </div>
       </div>
-    </div>
-    <div class="form-grid">
+    </section>
+
+    <section class="tf-card tf-alt">
+      <header class="tf-card-head"><span class="tf-badge"><%- icon('calendar') %></span>Frecuencia de salidas</header>
       <div class="field">
-        <label for="reception_from">Horas de recepción: desde</label>
-        <input type="time" id="reception_from" name="reception_from" value="<%= value(t.reception_from) %>" required>
+        <label>Días de salida</label>
+        <div class="weekday-options">
+          <label class="tf-chip tf-chip-all"><input type="checkbox" id="all-days"> Todos</label>
+          <% WEEKDAYS.forEach((day) => { %>
+            <label class="tf-chip"><input type="checkbox" name="departure_days" value="<%= day.key %>" <%= days.includes(day.key) ? 'checked' : '' %>> <%= day.label %></label>
+          <% }) %>
+        </div>
       </div>
-      <div class="field">
-        <label for="reception_to">Horas de recepción: hasta</label>
-        <input type="time" id="reception_to" name="reception_to" value="<%= value(t.reception_to) %>" required>
+      <div class="tf-grid tf-cols-2">
+        <div class="field">
+          <label for="reception_from">Recepción: desde</label>
+          <div class="tf-in"><%- icon('inbox') %><input type="time" id="reception_from" name="reception_from" value="<%= value(t.reception_from) %>" required></div>
+        </div>
+        <div class="field">
+          <label for="reception_to">Recepción: hasta</label>
+          <div class="tf-in"><%- icon('inbox') %><input type="time" id="reception_to" name="reception_to" value="<%= value(t.reception_to) %>" required></div>
+        </div>
       </div>
-    </div>
-    <div class="field">
-      <label>Horas de salida</label>
-      <div id="time-rows" class="chip-rows"></div>
-      <button type="button" class="btn secondary" id="add-time" style="margin-top: 0.5rem;">+ Agregar hora de salida</button>
-    </div>
-
-    <h2>Destinos (rutas)</h2>
-    <datalist id="city-suggestions">
-      <% CITY_SUGGESTIONS.forEach((c) => { %><option value="<%= c %>"><% }) %>
-    </datalist>
-    <div id="destination-rows"></div>
-    <button type="button" class="btn secondary" id="add-destination">+ Agregar destino</button>
-
-    <h2>Precios</h2>
-    <div class="form-grid">
-      <div class="field">
-        <label for="rate_count">Cantidad de tipos de cobro</label>
-        <input type="number" id="rate_count" name="rate_count" min="1" max="<%= MAX_RATES %>" step="1" value="<%= value(t.rate_count) || 1 %>" required>
+      <div class="field" style="margin-top: 0.55rem;">
+        <label>Horas de salida</label>
+        <div id="time-rows" class="chip-rows"></div>
+        <button type="button" class="btn secondary tf-btn-sm tf-add" id="add-time">+ Agregar hora de salida</button>
       </div>
-    </div>
-    <div id="rate-rows"></div>
+    </section>
 
-    <h2>Seguro</h2>
-    <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: normal;">
-      <input type="checkbox" name="insured" value="1" style="width: auto;" <%= Number(t.insured) === 1 ? 'checked' : '' %>>
-      Mercadería asegurada
-    </label>
+    <section class="tf-card">
+      <header class="tf-card-head"><span class="tf-badge"><%- icon('route') %></span>Destinos (rutas)</header>
+      <datalist id="city-suggestions">
+        <% CITY_SUGGESTIONS.forEach((c) => { %><option value="<%= c %>"><% }) %>
+      </datalist>
+      <div id="destination-rows"></div>
+      <button type="button" class="btn secondary tf-btn-sm tf-add" id="add-destination">+ Agregar destino</button>
+    </section>
 
-    <div style="margin-top: 1.5rem; display: flex; gap: 0.5rem;">
-      <button class="btn" type="submit"><%= isEdit ? 'Guardar cambios' : 'Guardar transporte' %></button>
-      <a class="btn secondary" href="<%= isEdit ? `/personas/transportes/${t.id}` : '/personas/transportes' %>">Cancelar</a>
-    </div>
-  </form>
-</div>
+    <section class="tf-card">
+      <header class="tf-card-head"><span class="tf-badge"><%- icon('cash') %></span>Precios</header>
+      <div class="tf-grid tf-cols-2">
+        <div class="field">
+          <label for="rate_count">Cantidad de tipos de cobro</label>
+          <div class="tf-in"><%- icon('hash') %><input type="number" id="rate_count" name="rate_count" min="1" max="<%= MAX_RATES %>" step="1" value="<%= value(t.rate_count) || 1 %>" required></div>
+        </div>
+      </div>
+      <div id="rate-rows"></div>
+    </section>
+
+    <section class="tf-card tf-alt">
+      <header class="tf-card-head"><span class="tf-badge"><%- icon('shield') %></span>Seguro</header>
+      <label class="tf-check">
+        <input type="checkbox" name="insured" value="1" <%= Number(t.insured) === 1 ? 'checked' : '' %>>
+        <span><strong>Mercadería asegurada</strong><small>Marca si el transporte cubre la carga con seguro.</small></span>
+      </label>
+    </section>
+  </div>
+
+  <div class="tf-actions">
+    <button class="btn tf-submit" type="submit"><%= isEdit ? 'Guardar cambios' : 'Guardar transporte' %></button>
+    <a class="btn secondary" href="<%= isEdit ? `/personas/transportes/${t.id}` : '/personas/transportes' %>">Cancelar</a>
+  </div>
+</form>
 
 <style>
-  .weekday-options { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
-  .weekday-options label { display: flex; align-items: center; gap: 0.35rem; margin: 0; font-weight: normal; }
-  .weekday-options input { width: auto; }
-  .chip-rows { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .inline-row { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem; }
-  .inline-row input[type="time"] { width: 130px; }
-  .rate-row { border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 0.75rem; }
-  .rate-row h3 { margin: 0 0 0.5rem; font-size: 0.95rem; }
-  .remove-btn { padding: 0.3rem 0.6rem; }
+  /* Cuadros compactos con los colores del logo (--brand-primary / --brand-accent, de theme-head). */
+  .tf-form, .tf-title { --tf-p: var(--brand-primary, #2563eb); --tf-a: var(--brand-accent, var(--tf-p)); }
+  html[data-theme="dark"] .tf-form, html[data-theme="dark"] .tf-title { --tf-p: var(--brand-primary-on-dark, var(--brand-primary, #60a5fa)); --tf-a: var(--brand-accent-on-dark, var(--brand-accent, var(--tf-p))); }
+  .tf-title { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
+  .tf-title h1 { margin: 0; }
+  .tf-title p { margin: 0.1rem 0 0; font-size: 0.85rem; }
+  .tf-title-badge { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; background: var(--tf-p); color: #fff; flex: 0 0 auto; }
+  .tf-title-badge .tf-i { width: 24px; height: 24px; }
+  .tf-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; align-items: start; }
+  @media (max-width: 900px) { .tf-cards { grid-template-columns: 1fr; } }
+  .tf-card { --tf-c: var(--tf-p); position: relative; border: 1px solid var(--border); border-radius: 12px; background: var(--card); padding: 0.7rem 0.9rem 0.85rem 1.05rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+  .tf-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; border-radius: 12px 0 0 12px; background: var(--tf-c); }
+  .tf-card.tf-alt { --tf-c: var(--tf-a); }
+  .tf-card-head { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.6rem; font-size: 0.82rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tf-c); }
+  .tf-badge { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 8px; background: color-mix(in srgb, var(--tf-c) 14%, var(--card)); color: var(--tf-c); flex: 0 0 auto; }
+  .tf-badge .tf-i { width: 15px; height: 15px; }
+  .tf-grid { display: grid; gap: 0.55rem 0.7rem; }
+  .tf-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tf-span { grid-column: 1 / -1; }
+  .tf-form .field { margin: 0; min-width: 0; }
+  .tf-form .field > label { display: block; margin-bottom: 0.2rem; font-size: 0.72rem; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+  .tf-opt { font-weight: 400; }
+  .tf-hint { display: block; margin-top: 0.2rem; font-size: 0.74rem; color: var(--muted); }
+  .tf-row { display: flex; gap: 0.5rem; align-items: center; }
+  .tf-in { position: relative; }
+  .tf-in > .tf-i { position: absolute; left: 0.6rem; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--tf-c); opacity: 0.85; pointer-events: none; }
+  .tf-form .tf-in > input { width: 100%; padding: 0.4rem 0.55rem 0.4rem 2rem; font-size: 0.9rem; min-height: 2.1rem; border-radius: 8px; }
+  .tf-form input:focus { outline: none; border-color: var(--tf-c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tf-c) 20%, transparent); }
+  .tf-readonly { background: color-mix(in srgb, var(--tf-c) 8%, var(--card)) !important; font-weight: 600; cursor: not-allowed; }
+  .tf-btn-sm { padding: 0.35rem 0.7rem; font-size: 0.85rem; white-space: nowrap; }
+  .tf-add { margin-top: 0.15rem; color: var(--tf-c); border-color: color-mix(in srgb, var(--tf-c) 45%, var(--border)); }
+  /* Días como fichas que se pintan con el color del cuadro al marcarse. */
+  .weekday-options { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.6rem; }
+  .tf-chip { display: inline-flex; align-items: center; gap: 0.3rem; margin: 0; padding: 0.25rem 0.6rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.82rem; font-weight: 500; cursor: pointer; user-select: none; color: var(--text); }
+  .tf-chip input { width: auto; margin: 0; accent-color: var(--tf-c); }
+  .tf-chip:has(input:checked) { background: color-mix(in srgb, var(--tf-c) 14%, var(--card)); border-color: var(--tf-c); color: var(--tf-c); font-weight: 600; }
+  .tf-chip-all { font-weight: 700; }
+  .chip-rows { display: flex; flex-wrap: wrap; gap: 0.4rem 0.6rem; }
+  .inline-row { display: flex; gap: 0.4rem; align-items: center; margin-bottom: 0.45rem; }
+  .chip-rows .inline-row { margin-bottom: 0.25rem; }
+  .inline-row input { padding: 0.35rem 0.5rem; font-size: 0.9rem; min-height: 2rem; border-radius: 8px; }
+  .inline-row input[type="time"] { width: 120px; }
+  .tf-form .inline-row .tf-in > input { padding-left: 2rem; width: 100%; }
+  .remove-btn { padding: 0.25rem 0.55rem; font-size: 0.8rem; }
+  .rate-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 0.55rem; align-items: end; padding: 0.55rem 0 0; margin-top: 0.55rem; border-top: 1px dashed var(--border); }
+  .rate-num { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin-bottom: 0.25rem; border-radius: 50%; background: var(--tf-c); color: #fff; font-size: 0.78rem; font-weight: 700; }
+  .tf-check { display: flex; align-items: flex-start; gap: 0.6rem; margin: 0; padding: 0.55rem 0.7rem; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; font-weight: normal; }
+  .tf-check:has(input:checked) { border-color: var(--tf-c); background: color-mix(in srgb, var(--tf-c) 10%, var(--card)); }
+  .tf-check input { width: 18px; height: 18px; margin-top: 0.1rem; accent-color: var(--tf-c); }
+  .tf-check span { display: flex; flex-direction: column; gap: 0.1rem; }
+  .tf-check small { color: var(--muted); font-size: 0.78rem; }
+  .tf-actions { display: flex; justify-content: flex-start; gap: 0.5rem; margin-top: 1rem; }
+  .tf-submit { background: var(--brand-primary, var(--primary)); border-color: var(--brand-primary, var(--primary)); }
+  .tf-submit:hover { filter: brightness(0.92); }
 </style>
 
 <script>
@@ -132,6 +216,9 @@
     const MAX_TIMES = <%= MAX_DEPARTURE_TIMES %>;
     const MAX_DESTINATIONS = <%= MAX_DESTINATIONS %>;
     const MAX_RATES = <%= MAX_RATES %>;
+    const ICON_UNIT = <%- json(icon('inbox')) %>;
+    const ICON_PRICE = <%- json(icon('cash')) %>;
+    const ICON_PIN = <%- json(icon('pin')) %>;
     const escapeAttr = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
     // ---- Enlace de ubicación
@@ -177,7 +264,7 @@
       (v) => `<input type="time" name="departure_times" value="${escapeAttr(v)}" required>`);
     INITIAL_TIMES.forEach(addTime);
     const addDestination = makeList(document.getElementById('destination-rows'), document.getElementById('add-destination'), MAX_DESTINATIONS,
-      (v) => `<input type="text" name="destinations" list="city-suggestions" placeholder="Ciudad o ruta, ej.: Quito" value="${escapeAttr(v)}" required style="max-width: 420px;">`);
+      (v) => `<div class="tf-in" style="flex: 1;">${ICON_PIN}<input type="text" name="destinations" list="city-suggestions" placeholder="Ciudad o ruta, ej.: Quito" value="${escapeAttr(v)}" required></div>`);
     INITIAL_DESTINATIONS.forEach(addDestination);
 
     // ---- Precios: una fila por tipo de cobro
@@ -196,13 +283,11 @@
         const row = document.createElement('div');
         row.className = 'rate-row';
         row.innerHTML = `
-          <h3>Cobro ${i + 1}</h3>
-          <div class="form-grid">
-            <div class="field"><label>Unidad de medida</label>
-              <input type="text" data-f="unit" name="rates[r${i}][unit]" value="${escapeAttr(r.unit)}" placeholder="Ej.: Bulto, Kg, Caja" required></div>
-            <div class="field"><label>Valor de cobro ($)</label>
-              <input type="number" data-f="price" name="rates[r${i}][price]" value="${escapeAttr(r.price)}" min="0.01" step="0.01" required></div>
-          </div>`;
+          <span class="rate-num" title="Cobro ${i + 1}">${i + 1}</span>
+          <div class="field"><label>Unidad de medida</label>
+            <div class="tf-in">${ICON_UNIT}<input type="text" data-f="unit" name="rates[r${i}][unit]" value="${escapeAttr(r.unit)}" placeholder="Ej.: Bulto, Kg, Caja" required></div></div>
+          <div class="field"><label>Valor de cobro ($)</label>
+            <div class="tf-in">${ICON_PRICE}<input type="number" data-f="price" name="rates[r${i}][price]" value="${escapeAttr(r.price)}" min="0.01" step="0.01" required></div></div>`;
         ratesBox.appendChild(row);
       }
     }
