@@ -5,6 +5,7 @@ import { asyncHandler } from '../asyncHandler.js';
 import { logActivity } from '../activityLog.js';
 import { PROVINCES, CITIES_BY_PROVINCE } from '../ecuadorCities.js';
 import { WEEKDAYS } from '../personFields.js';
+import { icon } from '../transportIcons.js';
 import {
   MAX_DEPARTURE_TIMES,
   MAX_DESTINATIONS,
@@ -45,7 +46,7 @@ function transportFromBody(body, base = {}) {
 
 function renderForm(res, transport, formError = null, status = 200) {
   res.status(status).render('people/transport-form', {
-    transport, formError, WEEKDAYS, CITY_SUGGESTIONS, MAX_RATES, MAX_DESTINATIONS, MAX_DEPARTURE_TIMES
+    transport, formError, icon, WEEKDAYS, CITY_SUGGESTIONS, MAX_RATES, MAX_DESTINATIONS, MAX_DEPARTURE_TIMES
   });
 }
 
@@ -122,7 +123,7 @@ router.post('/', requirePermission('transportes', 'agregar'), asyncHandler(async
 router.get('/:id', requirePermission('transportes', 'consultar'), asyncHandler(async (req, res) => {
   const transport = await getTransport(req.params.id);
   if (!transport) return res.redirect('/personas/transportes');
-  res.render('people/transport-detail', { transport, describeDays });
+  res.render('people/transport-detail', { transport, describeDays, icon, WEEKDAYS });
 }));
 
 router.get('/:id/edit', requirePermission('transportes', 'modificar'), asyncHandler(async (req, res) => {
