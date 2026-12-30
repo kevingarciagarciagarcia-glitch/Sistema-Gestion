@@ -23,6 +23,7 @@ import { statusInfo } from '../einvoice/catalogs.js';
 import { InvoiceError, inTransaction, invoiceLock, orderBilling } from '../einvoice/invoiceStore.js';
 import { orderCodeById, orderLabel } from '../orderCode.js';
 import { brandTheme } from '../brandTheme.js';
+import { icon } from '../uiIcons.js';
 
 const router = Router();
 // defParamCharset utf8: conserva tildes y «ñ» en el nombre de la imagen.
@@ -414,7 +415,10 @@ export async function saveOrderItems(orderId, items, { executor = db, table = 's
 }
 
 router.get('/', requirePermission('ordenes', 'consultar'), asyncHandler(async (req, res) => {
-  const search = req.query.q?.trim() || '';
+  // Se envían todas las órdenes y la búsqueda por referencia se hace en la pantalla mientras
+  // se escribe; q / vendedor / estado / desde / hasta de la dirección rellenan los buscadores.
+  const text = (v) => String(v ?? '').trim().slice(0, 100);
+  const filters = { q: text(req.query.q), vendedor: text(req.query.vendedor), estado: text(req.query.estado), desde: text(req.query.desde), hasta: text(req.query.hasta) };
   const orders = await db.prepare(`
     SELECT o.*, s.name AS seller_name, COALESCE(SUM(i.line_total), 0) AS subtotal,
       COUNT(DISTINCT plan.id) > 0 AS has_production_plan
@@ -422,10 +426,9 @@ router.get('/', requirePermission('ordenes', 'consultar'), asyncHandler(async (r
     LEFT JOIN sellers s ON s.id = o.seller_id
     LEFT JOIN sales_order_items i ON i.order_id = o.id
     LEFT JOIN production_item_plans plan ON plan.sales_order_item_id = i.id
-    WHERE o.client ILIKE ? OR o.proforma_number ILIKE ? OR o.code ILIKE ? OR o.number::text = ?
     GROUP BY o.id, s.name
     ORDER BY o.id DESC
-  `).all(`%${search}%`, `%${search}%`, `%${search}%`, search.replace(/^#\s*/, '').replace(/^0+(?=\d)/, ''));
+  `).all();
 
   const orderIds = orders.map((o) => o.id);
   const items = orderIds.length > 0
@@ -449,7 +452,8 @@ router.get('/', requirePermission('ordenes', 'consultar'), asyncHandler(async (r
   });
   orders.forEach((o) => { o.items = itemsByOrder[o.id] || []; });
 
-  res.render('orders/list', { orders, search });
+  const sellerOptions = [...new Set(orders.map((o) => o.seller_name).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'es'));
+  res.render('orders/list', { orders, filters, sellerOptions, icon });
 }));
 
 router.get('/new', requirePermission('ordenes', 'agregar'), asyncHandler(async (req, res) => {

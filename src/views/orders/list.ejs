@@ -1,52 +1,116 @@
 <%- include('../partials/orders-header', { currentPage: 'orders' }) %>
 
-<h1>Órdenes de Pedido</h1>
+<%
+  const norm = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const money = (n) => Number(n || 0).toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const inProduction = orders.filter((o) => o.has_production_plan).length;
+  const totalAmount = orders.reduce((sum, o) => sum + Number(o.subtotal || 0), 0);
+  const typeLabels = { rollo: 'Rollo', funda: 'Funda', lamina: 'Lámina' };
+%>
 
-<% if (query.error) { %>
-  <div class="alert error"><%= query.error %></div>
-<% } %>
+<div class="tf-view op-view">
+  <div class="tf-title tf-title-bar">
+    <span class="tf-title-badge"><%- icon('clipboard') %></span>
+    <div>
+      <h1>Órdenes de Pedido</h1>
+      <div class="tf-meta">
+        <span class="tf-pill"><%- icon('file') %><%= orders.length %> orden<%= orders.length === 1 ? '' : 'es' %></span>
+        <span class="tf-pill op-pill-prod"><%- icon('factory') %><%= inProduction %> en producción</span>
+        <span class="tf-pill"><%- icon('pencil') %><%= orders.length - inProduction %> editable<%= orders.length - inProduction === 1 ? '' : 's' %></span>
+        <span class="tf-pill"><%- icon('cash') %>$ <%= money(totalAmount) %></span>
+      </div>
+    </div>
+    <div class="tf-title-actions">
+      <a class="btn tf-submit" href="/pedidos/new">+ Nueva orden</a>
+    </div>
+  </div>
 
-<div class="toolbar">
-  <form class="search-box" method="get" action="/pedidos">
-    <input type="text" name="q" placeholder="Buscar por N° OP, cliente o N° proforma..." value="<%= search %>">
+  <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+
+  <%# Buscadores: filtran mientras se escribe, por parte del texto y sin distinguir tildes ni mayúsculas. %>
+  <form class="tf-card tf-filters op-filters" id="order-filters" method="get" action="/pedidos" role="search">
+    <div class="field tf-f-q">
+      <label for="filter-q">Buscar</label>
+      <div class="tf-in"><%- icon('search') %><input type="search" id="filter-q" name="q" value="<%= filters.q %>" placeholder="N° OP, cliente, proforma o producto…" title="Busca por parte del N° de orden, cliente, N° de proforma, vendedor o producto" autocomplete="off"></div>
+    </div>
+    <div class="field">
+      <label for="filter-vendedor">Vendedor</label>
+      <div class="tf-in"><%- icon('briefcase') %>
+        <select id="filter-vendedor" name="vendedor">
+          <option value="">Todos</option>
+          <% sellerOptions.forEach((name) => { %><option value="<%= name %>" <%= filters.vendedor === name ? 'selected' : '' %>><%= name %></option><% }) %>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="filter-estado">Estado</label>
+      <div class="tf-in"><%- icon('factory') %>
+        <select id="filter-estado" name="estado">
+          <option value="">Todos</option>
+          <option value="editable" <%= filters.estado === 'editable' ? 'selected' : '' %>>Editables</option>
+          <option value="produccion" <%= filters.estado === 'produccion' ? 'selected' : '' %>>En producción</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="filter-desde">Pedido desde</label>
+      <div class="tf-in"><%- icon('calendar') %><input type="date" id="filter-desde" name="desde" value="<%= filters.desde %>"></div>
+    </div>
+    <div class="field">
+      <label for="filter-hasta">Pedido hasta</label>
+      <div class="tf-in"><%- icon('calendar') %><input type="date" id="filter-hasta" name="hasta" value="<%= filters.hasta %>"></div>
+    </div>
+    <button type="button" class="btn secondary tf-btn-sm tf-clear" id="filter-clear" hidden>✕ Limpiar</button>
   </form>
-  <a class="btn" href="/pedidos/new">+ Nueva orden</a>
-</div>
 
-<div class="card">
+  <section class="tf-card tf-table-card">
   <% if (orders.length === 0) { %>
-    <p class="empty">Todavía no hay órdenes de pedido registradas.</p>
+    <p class="empty">Todavía no hay órdenes de pedido registradas. Crea la primera con «+ Nueva orden».</p>
   <% } else { %>
+    <p class="tf-count" id="order-count" aria-live="polite">Mostrando <%= orders.length %> de <%= orders.length %></p>
     <div style="overflow-x: auto;">
-    <table class="batch-summary-table">
+    <table class="tf-table op-table">
       <thead>
         <tr>
           <th style="width: 2rem;"></th>
-          <th>N° OP</th><th>Cliente</th><th>N° Proforma</th><th>Fecha Pedido</th><th>Fecha Entrega</th>
-          <th>Vendedor</th><th>Subtotal</th><th></th>
+          <th>Orden</th><th>Cliente</th><th>Fechas</th><th>Vendedor</th><th style="text-align: center;">Ítems</th>
+          <th style="text-align: right;">Subtotal</th><th style="text-align: center;">Estado</th><th></th>
         </tr>
       </thead>
       <tbody>
-        <% const typeLabels = { rollo: 'Rollo', funda: 'Funda', lamina: 'Lámina' }; %>
         <% orders.forEach(o => { %>
-          <tr class="batch-row" data-batch-toggle>
+          <tr class="batch-row" data-batch-toggle data-row
+              data-text="<%= norm([o.code, '#' + o.id, o.number, o.client, o.proforma_number, o.seller_name, ...o.items.map((it) => `${it.product_code || ''} ${it.product || ''}`)].join(' ')) %>"
+              data-seller="<%= o.seller_name || '' %>"
+              data-state="<%= o.has_production_plan ? 'produccion' : 'editable' %>"
+              data-date="<%= String(o.order_date || '').slice(0, 10) %>">
             <td><button type="button" class="batch-toggle-btn" aria-label="Mostrar detalle">▸</button></td>
-            <td style="white-space: nowrap;"><strong><%= o.code || '#' + o.id %></strong></td>
-            <td><%= o.client %></td>
-            <td><%= o.proforma_number || '—' %></td>
-            <td><%= fmtDate(o.order_date) %></td>
-            <td><%= fmtDate(o.delivery_date) %></td>
-            <td><%= o.seller_name || '—' %></td>
-            <td>$<%= o.subtotal.toFixed(2) %></td>
+            <td style="white-space: nowrap;">
+              <a class="op-code no-toggle" href="/pedidos/<%= o.id %>"><%= o.code || '#' + o.id %></a>
+              <small class="op-sub"><%- icon('file') %><%= o.proforma_number ? `Proforma ${o.proforma_number}` : 'Sin proforma' %></small>
+            </td>
+            <td class="op-client"><strong><%= o.client %></strong></td>
+            <td style="white-space: nowrap;">
+              <div class="tf-line"><%- icon('calendar') %><%= fmtDate(o.order_date) %></div>
+              <div class="tf-line tf-sub" title="Fecha de entrega"><%- icon('truck') %><%= o.delivery_date ? fmtDate(o.delivery_date) : 'Sin fecha de entrega' %></div>
+            </td>
+            <td><% if (o.seller_name) { %><div class="tf-line"><%- icon('user') %><%= o.seller_name %></div><% } else { %><span class="muted">—</span><% } %></td>
+            <td style="text-align: center;"><span class="op-items"><%= o.items.length %></span></td>
+            <td class="op-amount">$ <%= money(o.subtotal) %></td>
+            <td style="text-align: center;">
+              <% if (o.has_production_plan) { %>
+                <span class="op-state op-state-prod"><%- icon('factory') %>En producción</span>
+              <% } else { %>
+                <span class="op-state"><%- icon('pencil') %>Editable</span>
+              <% } %>
+            </td>
             <td class="actions-cell no-toggle">
               <a class="btn secondary icon-btn" href="/pedidos/<%= o.id %>" title="Ver" aria-label="Ver"><%- include('../partials/action-icon', { name: 'ver' }) %></a>
               <% if (!o.has_production_plan) { %>
                 <a class="btn secondary icon-btn" href="/pedidos/<%= o.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
-                <form class="inline" method="post" action="/pedidos/<%= o.id %>/delete" data-confirm="¿Eliminar esta orden de pedido?">
+                <form class="inline" method="post" action="/pedidos/<%= o.id %>/delete" data-confirm="¿Eliminar la orden de pedido <%= o.code || '#' + o.id %>?">
                   <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
                 </form>
-              <% } else { %>
-                <span class="badge">En producción</span>
               <% } %>
             </td>
           </tr>
@@ -54,9 +118,9 @@
             <td></td>
             <td colspan="8" style="padding: 0 0 0.75rem;">
               <% if (o.items.length === 0) { %>
-                <p class="empty">Esta orden no tiene ítems.</p>
+                <p class="op-noitems">Esta orden no tiene ítems.</p>
               <% } else { %>
-                <table class="batch-detail-table">
+                <div class="op-detail-wrap"><table class="batch-detail-table">
                   <thead>
                     <tr>
                       <th>N°</th><th>Tipo</th><th>Entrega</th><th>Producto</th><th>Características</th>
@@ -69,7 +133,7 @@
                       <tr>
                         <td><%= it.item_number %></td>
                         <td><%= typeLabels[it.type] || it.type %></td>
-                        <td><%= it.fulfillment === 'stock' ? 'Stock' : 'Producir' %></td>
+                        <td><span class="op-ful op-ful-<%= it.fulfillment === 'stock' ? 'stock' : 'prod' %>"><%= it.fulfillment === 'stock' ? 'Stock' : 'Producir' %></span></td>
                         <td><%= it.product %></td>
                         <td><%- it.characteristicsDetail || '—' %></td>
                         <td><%= it.quantity %></td>
@@ -83,7 +147,7 @@
                       </tr>
                     <% }) %>
                   </tbody>
-                </table>
+                </table></div>
               <% } %>
             </td>
           </tr>
@@ -91,12 +155,30 @@
       </tbody>
     </table>
     </div>
+    <p class="empty" id="order-empty" hidden>Ninguna orden coincide con la búsqueda.</p>
   <% } %>
+  </section>
 </div>
 
 <style>
   .batch-row { cursor: pointer; }
-  .batch-row:hover { background: var(--surface, #f8fafc); }
+  .batch-row.expanded { background: color-mix(in srgb, var(--tf-p) 6%, transparent); }
+  .op-filters { grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)) auto; }
+  @media (max-width: 1100px) { .op-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .op-filters .tf-f-q { grid-column: 1 / -1; } }
+  .op-code { display: block; font-weight: 700; font-size: 0.95rem; color: var(--tf-p); text-decoration: none; }
+  .op-code:hover { text-decoration: underline; }
+  .op-sub { display: flex; align-items: center; gap: 0.25rem; font-size: 0.76rem; color: var(--muted); }
+  .op-sub .tf-i { width: 12px; height: 12px; }
+  .op-client { min-width: 12rem; }
+  .op-items { display: inline-flex; align-items: center; justify-content: center; min-width: 1.8rem; height: 1.8rem; border-radius: 999px; background: color-mix(in srgb, var(--tf-p) 12%, var(--card)); color: var(--tf-p); font-weight: 700; font-size: 0.82rem; }
+  .op-amount { text-align: right; font-weight: 700; white-space: nowrap; }
+  .op-state { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.12rem 0.55rem; border-radius: 999px; font-size: 0.76rem; font-weight: 600; white-space: nowrap; color: var(--muted); border: 1px solid var(--border); }
+  .op-state .tf-i { width: 12px; height: 12px; }
+  .op-state-prod, .op-pill-prod { color: var(--tf-a); border-color: color-mix(in srgb, var(--tf-a) 40%, var(--border)); background: color-mix(in srgb, var(--tf-a) 10%, var(--card)); }
+  .op-noitems { margin: 0.25rem 0 0; padding: 0.6rem 0.9rem; border: 1px dashed var(--border); border-radius: 8px; color: var(--muted); font-size: 0.85rem; }
+  .op-ful { display: inline-block; padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.74rem; font-weight: 600; }
+  .op-ful-stock { color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
+  .op-ful-prod { color: var(--tf-a); background: color-mix(in srgb, var(--tf-a) 12%, transparent); }
   .batch-toggle-btn {
     background: transparent;
     border: 1px solid var(--border);
@@ -108,24 +190,18 @@
     transition: transform 0.15s ease;
   }
   .batch-row.expanded .batch-toggle-btn { transform: rotate(90deg); }
-  .batch-detail-table { width: 100%; table-layout: fixed; background: var(--bg); border-radius: 6px; }
-  .batch-detail-table th, .batch-detail-table td { padding: 0.45rem 0.6rem; font-size: 0.85rem; word-break: break-word; }
-  .batch-detail-table th { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 0.72rem; }
-  /* 13 columnas: los anchos suman 100% para que Precio Total y Observación tengan espacio. */
-  .batch-detail-table th:nth-child(1) { width: 3%; }   /* N° */
-  .batch-detail-table th:nth-child(2) { width: 5%; }   /* Tipo */
-  .batch-detail-table th:nth-child(3) { width: 6%; }   /* Entrega */
-  .batch-detail-table th:nth-child(4) { width: 15%; }  /* Producto */
-  .batch-detail-table th:nth-child(5) { width: 14%; }  /* Características */
-  .batch-detail-table th:nth-child(6) { width: 6%; }   /* Cantidad */
-  .batch-detail-table th:nth-child(7) { width: 6%; }   /* Unidad */
-  .batch-detail-table th:nth-child(8) { width: 6%; }   /* Fundas x Bulto */
-  .batch-detail-table th:nth-child(9) { width: 6%; }   /* Fundas x Paquete */
-  .batch-detail-table th:nth-child(10) { width: 6%; }  /* Total Kg */
-  .batch-detail-table th:nth-child(11) { width: 6%; }  /* Precio U */
-  .batch-detail-table th:nth-child(12) { width: 7%; }  /* Precio Total */
-  .batch-detail-table th:nth-child(13) { width: 14%; } /* Observación */
-  .batch-detail-table td:nth-child(13) { white-space: pre-line; }
+  /* Detalle de ítems: cada columna toma lo que necesita; las cortas no se parten y
+     Producto, Características y Observación se ajustan en varias líneas. */
+  .op-detail-wrap { overflow-x: auto; }
+  .batch-detail-table { width: 100%; background: var(--bg); border-radius: 8px; border: 1px solid var(--border); }
+  .batch-detail-table th, .batch-detail-table td { padding: 0.45rem 0.55rem; font-size: 0.84rem; vertical-align: middle; }
+  .batch-detail-table th { color: var(--tf-p); font-weight: 600; text-transform: uppercase; font-size: 0.68rem; letter-spacing: 0.03em; white-space: normal; line-height: 1.25; }
+  .batch-detail-table td { white-space: nowrap; }
+  .batch-detail-table td:nth-child(4) { white-space: normal; min-width: 9rem; }
+  .batch-detail-table td:nth-child(5) { white-space: normal; min-width: 11rem; }
+  .batch-detail-table td:nth-child(13) { white-space: pre-line; min-width: 8rem; }
+  .batch-detail-table td:nth-child(n+6):nth-child(-n+12), .batch-detail-table th:nth-child(n+6):nth-child(-n+12) { text-align: right; }
+  .batch-detail-table td:nth-child(7), .batch-detail-table th:nth-child(7) { text-align: left; }
 
   main { max-width: 1500px; }
 </style>
@@ -138,9 +214,58 @@
       const isHidden = detailRow.style.display === 'none';
       detailRow.style.display = isHidden ? 'table-row' : 'none';
       row.classList.toggle('expanded', isHidden);
-      row.querySelector('.batch-toggle-btn').textContent = isHidden ? '▾' : '▸';
     });
   });
+
+  // Búsqueda por referencia: cada palabra escrita debe aparecer en la orden (N° OP, cliente,
+  // proforma, vendedor o productos), sin distinguir tildes ni mayúsculas.
+  (function () {
+    const form = document.getElementById('order-filters');
+    const rows = Array.from(document.querySelectorAll('[data-row]'));
+    const q = document.getElementById('filter-q');
+    const seller = document.getElementById('filter-vendedor');
+    const state = document.getElementById('filter-estado');
+    const from = document.getElementById('filter-desde');
+    const to = document.getElementById('filter-hasta');
+    const clear = document.getElementById('filter-clear');
+    const count = document.getElementById('order-count');
+    const empty = document.getElementById('order-empty');
+    const norm = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+    function apply() {
+      const words = norm(q.value).split(/\s+/).filter(Boolean);
+      let visible = 0;
+      rows.forEach((row) => {
+        const date = row.dataset.date;
+        const ok = words.every((w) => row.dataset.text.includes(w))
+          && (!seller.value || row.dataset.seller === seller.value)
+          && (!state.value || row.dataset.state === state.value)
+          && (!from.value || (date && date >= from.value))
+          && (!to.value || (date && date <= to.value));
+        row.hidden = !ok;
+        const detail = row.nextElementSibling;
+        if (!ok && detail) { detail.style.display = 'none'; row.classList.remove('expanded'); }
+        if (ok) visible += 1;
+      });
+      if (count) count.textContent = `Mostrando ${visible} de ${rows.length}`;
+      if (empty) empty.hidden = visible > 0 || !rows.length;
+      clear.hidden = !(q.value.trim() || seller.value || state.value || from.value || to.value);
+      const params = new URLSearchParams();
+      if (q.value.trim()) params.set('q', q.value.trim());
+      if (seller.value) params.set('vendedor', seller.value);
+      if (state.value) params.set('estado', state.value);
+      if (from.value) params.set('desde', from.value);
+      if (to.value) params.set('hasta', to.value);
+      const qs = params.toString();
+      history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : ''));
+    }
+
+    q.addEventListener('input', apply);
+    [seller, state, from, to].forEach((el) => el.addEventListener('change', apply));
+    form.addEventListener('submit', (e) => { e.preventDefault(); apply(); });
+    clear.addEventListener('click', () => { q.value = ''; seller.value = ''; state.value = ''; from.value = ''; to.value = ''; apply(); q.focus(); });
+    apply();
+  })();
 </script>
 
 <%- include('../partials/footer') %>
