@@ -5,38 +5,58 @@
 <% if (query.error) { %>
   <div class="alert error"><%= query.error %></div>
 <% } %>
+<% if (query.ok) { %>
+  <div class="alert" style="border-color: var(--success); color: var(--success);">✔ <%= query.ok %></div>
+<% } %>
 
+<% if (hasPermission('unidades', 'agregar')) { %>
 <div class="card">
   <h2>Nueva unidad</h2>
-  <form method="post" action="/inventario/unidades">
+  <form method="post" action="/inventario/unidades" id="unit-form">
     <div class="form-grid">
       <div class="field">
         <label for="name">Nombre</label>
-        <input type="text" id="name" name="name" placeholder="Ej: Caja, Kilogramo, Litro..." required>
+        <input type="text" id="name" name="name" placeholder="Ej: Caja, Kilogramo, Litro..." required autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="abbreviation">Siglas <span class="muted">(hasta <%= ABBREVIATION_MAX %> caracteres, sin espacios)</span></label>
+        <input type="text" id="abbreviation" name="abbreviation" maxlength="<%= ABBREVIATION_MAX %>" pattern="\S+" placeholder="Ej: cj, kg, L..." required autocomplete="off" title="Siglas que representan la unidad, sin espacios">
       </div>
     </div>
     <button class="btn" type="submit">Agregar unidad</button>
   </form>
 </div>
+<% } %>
 
 <div class="card">
   <h2>Lista de unidades</h2>
   <% if (units.length === 0) { %>
     <p class="empty">Todavía no hay unidades.</p>
   <% } else { %>
+    <% const canEdit = hasPermission('unidades', 'modificar'); %>
     <table>
       <thead>
-        <tr><th>Nombre</th><th>Productos</th><th></th></tr>
+        <tr><th>Nombre</th><th>Siglas</th><th>Productos</th><th></th></tr>
       </thead>
       <tbody>
         <% units.forEach(u => { %>
           <tr>
             <td><%= u.name %></td>
+            <td>
+              <% if (canEdit) { %>
+                <form class="inline unit-abbr-form" method="post" action="/inventario/unidades/<%= u.id %>/siglas">
+                  <input type="text" name="abbreviation" value="<%= u.abbreviation || '' %>" maxlength="<%= ABBREVIATION_MAX %>" pattern="\S+" required aria-label="Siglas de <%= u.name %>" title="Siglas de <%= u.name %>">
+                  <button class="btn secondary" type="submit" hidden>Guardar</button>
+                </form>
+              <% } else { %>
+                <span class="unit-abbr"><%= u.abbreviation || '—' %></span>
+              <% } %>
+            </td>
             <td><%= u.product_count %></td>
             <td class="actions-cell">
               <% if (u.product_count > 0 || u.conversion_count > 0) { %>
                 <span class="muted" title="No se puede eliminar: en uso por productos o conversiones">En uso</span>
-              <% } else { %>
+              <% } else if (hasPermission('unidades', 'eliminar')) { %>
                 <form class="inline" method="post" action="/inventario/unidades/<%= u.id %>/delete" data-confirm="¿Eliminar esta unidad?">
                   <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
                 </form>
@@ -48,5 +68,45 @@
     </table>
   <% } %>
 </div>
+
+<style>
+  .unit-abbr { display: inline-block; min-width: 2.5rem; padding: 0.1rem 0.5rem; border-radius: 6px; background: var(--blue-bg, #eef2ff); font-weight: 700; font-family: ui-monospace, monospace; }
+  .unit-abbr-form { display: inline-flex; gap: 0.4rem; align-items: center; }
+  .unit-abbr-form input { width: 7rem; padding: 0.3rem 0.5rem; font-weight: 700; font-family: ui-monospace, monospace; }
+  .unit-abbr-form .btn { padding: 0.3rem 0.7rem; font-size: 0.85rem; }
+  .unit-abbr-form .btn[hidden] { display: none; }
+</style>
+
+<script>
+  (function () {
+    // Al escribir el nombre se sugieren las siglas (Kilogramo → kg); si el usuario las cambia, se respetan.
+    const name = document.getElementById('name');
+    const abbr = document.getElementById('abbreviation');
+    if (name && abbr) {
+      let touched = false;
+      let timer = null;
+      abbr.addEventListener('input', () => { touched = abbr.value.trim() !== ''; });
+      name.addEventListener('input', () => {
+        if (touched) return;
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+          if (!name.value.trim()) { abbr.value = ''; return; }
+          try {
+            const res = await fetch('/inventario/unidades/sugerir-siglas?nombre=' + encodeURIComponent(name.value));
+            const data = await res.json();
+            if (!touched) abbr.value = data.abbreviation || '';
+          } catch (e) { /* sin sugerencia: se escriben a mano */ }
+        }, 250);
+      });
+    }
+    // Siglas de la lista: el botón «Guardar» aparece solo cuando se cambian.
+    document.querySelectorAll('.unit-abbr-form').forEach((form) => {
+      const input = form.querySelector('input');
+      const save = form.querySelector('button');
+      const original = input.value;
+      input.addEventListener('input', () => { save.hidden = input.value === original; });
+    });
+  })();
+</script>
 
 <%- include('../partials/footer') %>

@@ -41,7 +41,7 @@ export const MODULES = [
       { key: 'produccion', label: 'Producción', url: '/inventario/productos/produccion', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'terminado', label: 'Producto Terminado', url: '/inventario/productos/terminado', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'categorias', label: 'Categorías', url: '/inventario/categorias', actions: ['consultar', 'agregar', 'eliminar'] },
-      { key: 'unidades', label: 'Unidades', url: '/inventario/unidades', actions: ['consultar', 'agregar', 'eliminar'] },
+      { key: 'unidades', label: 'Unidades', url: '/inventario/unidades', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'bodegas', label: 'Bodegas', url: '/inventario/bodegas', actions: ['consultar', 'agregar', 'eliminar'] },
       { key: 'colores', label: 'Colores', url: '/inventario/colores', actions: ['consultar', 'agregar', 'eliminar'] },
       { key: 'movimientos', label: 'Movimientos', url: '/inventario/movimientos', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },

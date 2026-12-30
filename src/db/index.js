@@ -8,6 +8,7 @@ import { NOTIFICATIONS_CLEANUP_SQL, NOTIFICATIONS_SQL } from './notificationsSch
 import { TICKETS_SQL } from './ticketsSchema.js';
 import { DASHBOARD_SQL } from './dashboardSchema.js';
 import { TRIAGE_SQL } from './triageSchema.js';
+import { suggestAbbreviation, uniqueAbbreviation } from '../unitAbbreviations.js';
 import { NOTIFICATION_TYPES } from '../notificationTypes.js';
 
 const { Pool } = pg;
@@ -121,6 +122,7 @@ async function initSchema() {
       id SERIAL PRIMARY KEY,
       name TEXT NOT NULL UNIQUE
     );
+    ALTER TABLE units ADD COLUMN IF NOT EXISTS abbreviation TEXT;
 
     CREATE TABLE IF NOT EXISTS warehouses (
       id SERIAL PRIMARY KEY,
@@ -1540,9 +1542,21 @@ async function initSchema() {
   const { n: unitCount } = await prepare('SELECT COUNT(*) AS n FROM units').get();
   if (Number(unitCount) === 0) {
     for (const name of ['Unidad', 'Caja', 'Kilogramo', 'Gramo', 'Litro', 'Metro']) {
-      await prepare('INSERT INTO units (name) VALUES (?)').run(name);
+      await prepare('INSERT INTO units (name, abbreviation) VALUES (?, ?)').run(name, suggestAbbreviation(name));
     }
   }
+  // Siglas de las unidades (kg, u, mil…): las que no tienen reciben las conocidas o unas generadas
+  // del nombre, sin repetir; se pueden corregir en Inventario › Configuraciones › Unidades.
+  const unitsWithoutAbbreviation = await prepare("SELECT id, name FROM units WHERE abbreviation IS NULL OR trim(abbreviation) = '' ORDER BY id").all();
+  if (unitsWithoutAbbreviation.length) {
+    const taken = (await prepare("SELECT abbreviation FROM units WHERE abbreviation IS NOT NULL AND trim(abbreviation) <> ''").all()).map((u) => u.abbreviation);
+    for (const unit of unitsWithoutAbbreviation) {
+      const abbreviation = uniqueAbbreviation(suggestAbbreviation(unit.name) || `u${unit.id}`, taken);
+      taken.push(abbreviation);
+      await prepare('UPDATE units SET abbreviation = ? WHERE id = ?').run(abbreviation, unit.id);
+    }
+  }
+  await exec('CREATE UNIQUE INDEX IF NOT EXISTS units_abbreviation_idx ON units (lower(abbreviation))');
 
   const { n: colorCount } = await prepare('SELECT COUNT(*) AS n FROM colors').get();
   if (Number(colorCount) === 0) {
