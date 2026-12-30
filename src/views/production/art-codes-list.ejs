@@ -1,61 +1,105 @@
 <%- include('../partials/production-header', { currentPage: 'art-codes' }) %>
-<% const show = (v) => (v === null || v === undefined || v === '' ? '—' : v); %>
+<%
+  const show = (v) => (v === null || v === undefined || v === '' ? '—' : v);
+  const norm = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const withDesign = arts.filter((a) => a.has_design).length;
+  const clientCount = new Set(arts.map((a) => a.client_display).filter(Boolean)).size;
+  const canEdit = hasPermission('codigos_arte', 'modificar');
+  const canDelete = hasPermission('codigos_arte', 'eliminar');
+%>
 
-<h1>Artes de Impresión</h1>
-<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
-<% if (query.ok) { %><div class="alert" style="border-color: var(--success); color: var(--success);">✔ <%= query.ok %></div><% } %>
-<div class="toolbar">
-  <div></div>
-  <% if (hasPermission('codigos_arte', 'agregar')) { %><a class="btn" href="/produccion/codigos-arte/new">+ Nuevo arte</a><% } %>
-</div>
+<div class="tf-view ac-view">
+  <div class="tf-title tf-title-bar">
+    <span class="tf-title-badge"><%- icon('palette') %></span>
+    <div>
+      <h1>Artes de Impresión</h1>
+      <div class="tf-meta">
+        <span class="tf-pill"><%- icon('palette') %><%= arts.length %> arte<%= arts.length === 1 ? '' : 's' %></span>
+        <span class="tf-pill tf-pill-ok"><%- icon('file') %><%= withDesign %> con diseño PDF</span>
+        <span class="tf-pill"><%- icon('alert') %><%= arts.length - withDesign %> sin PDF</span>
+        <span class="tf-pill"><%- icon('users') %><%= clientCount %> cliente<%= clientCount === 1 ? '' : 's' %></span>
+      </div>
+    </div>
+    <% if (hasPermission('codigos_arte', 'agregar')) { %>
+      <div class="tf-title-actions"><a class="btn tf-submit" href="/produccion/codigos-arte/new">+ Nuevo arte</a></div>
+    <% } %>
+  </div>
 
-<div class="card">
+  <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+  <% if (query.ok) { %><div class="alert" style="border-color: var(--success); color: var(--success);">✔ <%= query.ok %></div><% } %>
+
+  <%# Buscadores: filtran mientras se escribe, por parte del texto y sin distinguir tildes ni mayúsculas. %>
+  <form class="tf-card tf-filters ac-filters" id="art-filters" role="search" onsubmit="return false;">
+    <div class="field tf-f-q">
+      <label for="filter-q">Buscar</label>
+      <div class="tf-in"><%- icon('search') %><input type="search" id="filter-q" value="<%= query.q || '' %>" placeholder="Código, referencia, cliente, medida o color…" title="Busca por parte del código, referencia, cliente, medida, sellado, rodillo, máquina o color" autocomplete="off"></div>
+    </div>
+    <div class="field">
+      <label for="filter-design">Diseño</label>
+      <div class="tf-in"><%- icon('file') %>
+        <select id="filter-design">
+          <option value="">Todos</option>
+          <option value="si" <%= query.diseno === 'si' ? 'selected' : '' %>>Con PDF</option>
+          <option value="no" <%= query.diseno === 'no' ? 'selected' : '' %>>Sin PDF</option>
+        </select>
+      </div>
+    </div>
+    <button type="button" class="btn secondary tf-btn-sm tf-clear" id="filter-clear" hidden>✕ Limpiar</button>
+  </form>
+
+  <section class="tf-card tf-table-card">
   <% if (arts.length === 0) { %>
-    <p class="empty">Todavía no hay artes de impresión registrados.</p>
+    <p class="empty">Todavía no hay artes de impresión registrados. Crea el primero con «+ Nuevo arte».</p>
   <% } else { %>
+    <p class="tf-count" id="art-count" aria-live="polite">Mostrando <%= arts.length %> de <%= arts.length %></p>
     <div style="overflow-x: auto;">
-      <% const canEdit = hasPermission('codigos_arte', 'modificar'); const canDelete = hasPermission('codigos_arte', 'eliminar'); %>
-      <table class="art-table">
+      <table class="tf-table art-table">
         <thead>
-          <tr>
-            <th>Código</th><th>Referencia</th><th>Cliente</th><th>Medida</th><th>Sellado</th><th>Rodillo</th>
-            <th class="center">Ver diseño</th>
-            <% if (canEdit) { %><th class="center">Editar</th><% } %>
-            <% if (canDelete) { %><th class="center">Eliminar</th><% } %>
-          </tr>
+          <tr><th>Arte</th><th>Cliente</th><th>Colores</th><th>Medida</th><th>Sellado</th><th>Rodillo</th><th class="center">Diseño</th><th></th></tr>
         </thead>
         <tbody>
-          <% arts.forEach((art) => { %>
-            <tr>
-              <td style="white-space: nowrap;"><strong><%= art.code %></strong></td>
-              <td><%= art.reference %></td>
-              <td><%= show(art.client_display) %></td>
-              <td><%= show(art.measure) %></td>
+          <% arts.forEach((art) => { const colors = colorsByArt[art.id] || []; %>
+            <tr data-row data-design="<%= art.has_design ? 'si' : 'no' %>"
+              data-text="<%= norm([art.code, art.reference, art.client_display, art.measure, art.sealing, art.roller, art.machine, ...colors.flatMap((c) => [c.color_name, c.color_code])].filter(Boolean).join(' ')) %>">
+              <td>
+                <span class="ac-code"><%= art.code %></span>
+                <span class="ac-ref"><%= art.reference %></span>
+              </td>
+              <td class="ac-client"><% if (art.client_display) { %><span class="tf-line"><%- icon('user') %><%= art.client_display %></span><% } else { %><span class="muted">—</span><% } %></td>
+              <td>
+                <% if (colors.length) { %>
+                  <div class="ac-colors" title="<%= colors.map((c, i) => `${i + 1}. ${[c.color_code, c.color_name].filter(Boolean).join(' · ')}`).join('\n') %>">
+                    <% colors.forEach((c) => { const hex = palette[c.color_name]; %><i style="<%= hex ? `background: ${hex};` : 'border-style: dashed;' %>"></i><% }) %>
+                    <small><%= colors.length %></small>
+                  </div>
+                <% } else { %><span class="muted">—</span><% } %>
+              </td>
+              <td style="white-space: nowrap;"><span class="tf-line"><%- icon('ruler') %><%= show(art.measure) %></span></td>
               <td><%= show(art.sealing) %></td>
-              <td><%= show(art.roller) %></td>
+              <td style="white-space: nowrap;"><%= show(art.roller) %></td>
               <td class="center">
                 <% if (art.has_design) { %>
-                  <button type="button" class="btn secondary" style="white-space: nowrap;" data-preview="<%= art.id %>">👁 Ver diseño</button>
+                  <button type="button" class="btn secondary tf-btn-sm ac-view-btn" data-preview="<%= art.id %>"><%- icon('eye') %> Ver diseño</button>
                 <% } else { %>
-                  <span class="muted" style="font-size: 0.85rem;">Sin PDF</span>
+                  <span class="ac-nopdf">Sin PDF</span>
                 <% } %>
               </td>
-              <% if (canEdit) { %>
-                <td class="center"><a class="btn secondary icon-btn" href="/produccion/codigos-arte/<%= art.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a></td>
-              <% } %>
-              <% if (canDelete) { %>
-                <td class="center">
+              <td class="actions-cell" style="white-space: nowrap;">
+                <% if (canEdit) { %><a class="btn secondary icon-btn" href="/produccion/codigos-arte/<%= art.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a><% } %>
+                <% if (canDelete) { %>
                   <form class="inline" method="post" action="/produccion/codigos-arte/<%= art.id %>/delete" data-confirm="¿Eliminar el arte <%= art.code %>?">
                     <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
                   </form>
-                </td>
-              <% } %>
+                <% } %>
+              </td>
             </tr>
           <% }) %>
         </tbody>
       </table>
     </div>
+    <p class="empty" id="art-empty" hidden>Ningún arte coincide con la búsqueda.</p>
   <% } %>
+  </section>
 </div>
 
 <%# Vista previa del diseño: datos del arte, colores y el PDF. %>
@@ -78,8 +122,20 @@
 </div>
 
 <style>
-  .art-table td, .art-table th { font-size: 0.9rem; }
+  .ac-filters { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) auto; }
+  @media (max-width: 800px) { .ac-filters { grid-template-columns: 1fr; } }
   .art-table .center { text-align: center; }
+  .art-table tr[hidden] { display: none; }
+  .ac-code { display: block; font-weight: 700; font-size: 0.95rem; color: var(--tf-p); white-space: nowrap; }
+  .ac-ref { display: block; font-size: 0.8rem; color: var(--muted); }
+  .ac-client { min-width: 11rem; }
+  .ac-client .tf-line { white-space: normal; }
+  .ac-colors { display: inline-flex; align-items: center; gap: 0; padding-left: 4px; }
+  .ac-colors i { width: 18px; height: 18px; margin-left: -4px; border-radius: 50%; border: 2px solid var(--card); box-shadow: 0 0 0 1px var(--border); display: inline-block; }
+  .ac-colors small { margin-left: 0.35rem; font-weight: 700; color: var(--muted); }
+  .ac-view-btn .tf-i { width: 14px; height: 14px; vertical-align: -2px; }
+  .ac-nopdf { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; border: 1px dashed var(--border); font-size: 0.78rem; color: var(--muted); }
+  main { max-width: 1500px; }
   .preview-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1rem; }
   .preview-overlay[hidden] { display: none; }
   .preview-box { background: var(--card, var(--card)); border-radius: 10px; width: min(1100px, 100%); height: min(92vh, 100%); display: flex; flex-direction: column; padding: 1rem; gap: 0.75rem; }
@@ -129,6 +185,37 @@
     document.getElementById('preview-close').addEventListener('click', close);
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !overlay.hidden) close(); });
+  })();
+
+  // Búsqueda por referencia: cada palabra escrita debe aparecer en el arte.
+  (() => {
+    const rows = [...document.querySelectorAll('tr[data-row]')];
+    const q = document.getElementById('filter-q');
+    const design = document.getElementById('filter-design');
+    const clear = document.getElementById('filter-clear');
+    const count = document.getElementById('art-count');
+    const empty = document.getElementById('art-empty');
+    const norm = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const apply = () => {
+      const words = norm(q.value).split(/\s+/).filter(Boolean);
+      let shown = 0;
+      rows.forEach((row) => {
+        row.hidden = !(words.every((w) => row.dataset.text.includes(w)) && (!design.value || row.dataset.design === design.value));
+        if (!row.hidden) shown++;
+      });
+      if (count) count.textContent = `Mostrando ${shown} de ${rows.length}`;
+      if (empty) empty.hidden = shown > 0;
+      const params = new URLSearchParams(location.search);
+      params.delete('q'); params.delete('diseno');
+      if (q.value.trim()) params.set('q', q.value.trim());
+      if (design.value) params.set('diseno', design.value);
+      history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : ''));
+      clear.hidden = !(q.value.trim() || design.value);
+    };
+    q.addEventListener('input', apply);
+    design.addEventListener('change', apply);
+    clear.addEventListener('click', () => { q.value = ''; design.value = ''; apply(); q.focus(); });
+    apply();
   })();
 </script>
 

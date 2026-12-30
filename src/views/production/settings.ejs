@@ -4,12 +4,27 @@
   const dis = canModify ? '' : 'disabled';
 %>
 
-<h1>Configuración de Producción</h1>
+<div class="tf-view st-view">
+<div class="tf-title tf-title-bar">
+  <span class="tf-title-badge"><%- icon('gear') %></span>
+  <div>
+    <h1>Configuración de Producción</h1>
+    <nav class="tf-meta st-nav" aria-label="Secciones">
+      <a class="tf-pill" href="#codigos"><%- icon('hash') %>Códigos</a>
+      <a class="tf-pill" href="#secuencia"><%- icon('route') %>Secuencia</a>
+      <a class="tf-pill" href="#opciones"><%- icon('tag') %>Opciones</a>
+      <a class="tf-pill" href="#composicion-producto"><%- icon('flask') %>Composición</a>
+      <a class="tf-pill" href="#turnos"><%- icon('clock') %>Turnos</a>
+      <% if (hasPermission('taras', 'consultar')) { %><a class="tf-pill" href="#taras"><%- icon('scale') %>Taras</a><% } %>
+    </nav>
+  </div>
+</div>
 <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
 <% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+<% if (!canModify) { %><p class="muted st-readonly"><%- icon('alert') %> Solo puedes consultar esta configuración.</p><% } %>
 
-<div class="card" style="margin-bottom: 1rem;">
-  <h2 style="margin-top: 0;">Códigos de las órdenes y de los artes</h2>
+<div class="tf-card st-card" id="codigos">
+  <h2 class="tf-card-head"><span class="tf-badge"><%- icon('hash') %></span>Códigos de las órdenes y de los artes</h2>
   <p class="muted" style="margin-top: 0;">
     Cada orden o arte de impresión nuevo recibe el código <strong>prefijo + número</strong>. El número inicial solo se aplica si lo cambias,
     y debe ser mayor que el último número ya usado. Cambiar el prefijo no modifica las órdenes ni los artes ya creados.
@@ -42,8 +57,8 @@
   </form>
 </div>
 
-<div class="card" id="secuencia" style="margin-bottom: 1rem;">
-  <h2 style="margin-top: 0;">Secuencia de procesos</h2>
+<div class="tf-card st-card tf-alt" id="secuencia">
+  <h2 class="tf-card-head"><span class="tf-badge"><%- icon('route') %></span>Secuencia de procesos</h2>
   <p class="muted" style="margin-top: 0;">
     Una orden de Impresión o de Sellado queda <strong>apagada</strong> (no se puede programar ni entrar a la máquina) mientras su Extrusión no termine.
     Se habilita antes si la Extrusión ya registró este porcentaje de sus kg a producir. El Sellado que va después de una Impresión espera a que la Impresión termine.
@@ -57,10 +72,11 @@
   </form>
 </div>
 
-<div class="card">
-  <h2 style="margin-top: 0;">Tipos de saco para Sellado</h2>
+<div class="st-grid3" id="opciones">
+<div class="tf-card st-card">
+  <h2 class="tf-card-head"><span class="tf-badge"><%- icon('scissors') %></span>Tipos de saco para Sellado</h2>
   <p class="muted" style="margin-top: 0;">Son las opciones de «Tipo de saco» en las órdenes de Sellado. Quitar un tipo no cambia las órdenes que ya lo usan.</p>
-  <table style="max-width: 520px;">
+  <table>
     <thead><tr><th>Tipo de saco</th><th>Órdenes que lo usan</th><th></th></tr></thead>
     <tbody>
       <% sackTypes.forEach((sack) => { %>
@@ -89,10 +105,10 @@
   <% } %>
 </div>
 
-<div class="card" id="aditivos" style="margin-top: 1rem;">
-  <h2 style="margin-top: 0;">Aditivos de Extrusión</h2>
+<div class="tf-card st-card tf-alt" id="aditivos">
+  <h2 class="tf-card-head"><span class="tf-badge"><%- icon('flask') %></span>Aditivos de Extrusión</h2>
   <p class="muted" style="margin-top: 0;">Son las opciones del desplegable «Aditivos» de las órdenes de Extrusión (se pueden elegir varios). Quitar un aditivo no cambia las órdenes que ya lo usan.</p>
-  <table style="max-width: 520px;">
+  <table>
     <thead><tr><th>Aditivo</th><th>Órdenes que lo usan</th><th></th></tr></thead>
     <tbody>
       <% additives.forEach((entry) => { %>
@@ -122,10 +138,10 @@
   <% } %>
 </div>
 
-<div class="card" id="materiales" style="margin-top: 1rem;">
-  <h2 style="margin-top: 0;">Materiales de la receta de Extrusión</h2>
+<div class="tf-card st-card" id="materiales">
+  <h2 class="tf-card-head"><span class="tf-badge"><%- icon('layers') %></span>Materiales de la receta de Extrusión</h2>
   <p class="muted" style="margin-top: 0;">Son las opciones del desplegable «Materiales de la receta». En cada orden, a cada material se le asigna una materia prima de bodega con stock. Quitar un material no cambia las recetas que ya lo usan.</p>
-  <table style="max-width: 520px;">
+  <table>
     <thead><tr><th>Material</th><th>Recetas que lo usan</th><th></th></tr></thead>
     <tbody>
       <% materials.forEach((entry) => { %>
@@ -155,8 +171,10 @@
   <% } %>
 </div>
 
-<div class="card" id="composicion-producto" style="margin-top: 1rem;">
-  <h2 style="margin-top: 0;">Composición del producto terminado</h2>
+</div>
+
+<div class="tf-card st-card tf-alt" id="composicion-producto">
+  <h2 class="tf-card-head"><span class="tf-badge"><%- icon('package') %></span>Composición del producto terminado</h2>
   <p class="muted" style="margin-top: 0;">Son las opciones de los desplegables «Tipo de resina» (se elige uno), «Tipo de uso» (uno o varios, con su porcentaje) y «Tipo de sellado» (se elige uno) del producto terminado, también en el producto personalizado de la Proforma y la Orden de pedido. Quitar una opción no cambia los productos que ya la usan.</p>
   <div class="composition-config">
     <% [['resina', 'Tipo de resina', resinOptions, 'Ej.: Lineal'], ['uso', 'Tipo de uso', useOptions, 'Ej.: Reprocesado'], ['sellado', 'Tipo de sellado', sealingOptions, 'Ej.: Lateral y fondo']].forEach(([kind, title, list, example]) => { %>
@@ -196,8 +214,8 @@
   </div>
 </div>
 
-<div class="card" id="turnos" style="margin-top: 1rem;">
-  <h2 style="margin-top: 0;">Turnos de trabajo</h2>
+<div class="tf-card st-card" id="turnos">
+  <h2 class="tf-card-head"><span class="tf-badge"><%- icon('clock') %></span>Turnos de trabajo</h2>
   <p class="muted" style="margin-top: 0;">
     Se usan en Planificar producción › Por turno. Si la hora de fin es menor o igual a la de inicio, el turno termina al día siguiente.
     La capacidad del turno es su duración menos el descanso. Un turno inactivo deja de aparecer en la grilla, pero conserva su historial.
@@ -291,8 +309,8 @@
 </div>
 
 <% if (hasPermission('taras', 'consultar')) { const tdis = canEditTares ? '' : 'disabled'; %>
-<div class="card" id="taras" style="margin-top: 1rem;">
-  <h2 style="margin-top: 0;">Taras</h2>
+<div class="tf-card st-card tf-alt" id="taras">
+  <h2 class="tf-card-head"><span class="tf-badge"><%- icon('scale') %></span>Taras</h2>
   <p class="muted" style="margin-top: 0;">
     Peso del tubo, core o empaque que se descuenta del peso bruto cuando en Registro de producción se marca «Descontar tara».
     Cada área tiene una tara por defecto. Cambiar una tara no modifica las piezas ya registradas.
@@ -333,8 +351,36 @@
   <% } %>
 </div>
 <% } %>
+</div>
 
 <style>
+  /* Rediseño: cuadros tf-* con los colores del logo. */
+  .st-view { display: flex; flex-direction: column; gap: 0.9rem; }
+  .st-view > .tf-title { margin-bottom: 0; }
+  .st-nav a { text-decoration: none; }
+  .st-nav a:hover { color: var(--tf-p); border-color: var(--tf-p); }
+  .st-readonly { display: flex; align-items: center; gap: 0.35rem; margin: 0; }
+  .st-readonly .tf-i { width: 15px; height: 15px; }
+  .st-card { scroll-margin-top: 1rem; padding: 0.9rem 1.1rem 1rem 1.3rem; }
+  .st-card > .tf-card-head { font-size: 0.86rem; margin-bottom: 0.35rem; }
+  .st-card > p.muted { font-size: 0.84rem; margin: 0 0 0.75rem; }
+  .st-card h3 { font-size: 0.92rem !important; color: var(--tf-c); }
+  .st-card table th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--tf-c); white-space: nowrap; }
+  .st-card table td { font-size: 0.88rem; vertical-align: middle; padding-top: 0.35rem; padding-bottom: 0.35rem; }
+  .st-card .btn.icon-btn { width: 1.85rem; height: 1.85rem; }
+  .st-card .btn.icon-btn svg, .st-card .btn.icon-btn img { width: 15px; height: 15px; }
+  .st-card input:not([type="checkbox"]):not([type="color"]), .st-card select { border-radius: 8px; min-height: 2.1rem; padding-top: 0.35rem; padding-bottom: 0.35rem; }
+  .st-card input:focus, .st-card select:focus { outline: none; border-color: var(--tf-c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tf-c) 20%, transparent); }
+  .st-card .field > label { font-size: 0.72rem; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+  .st-card code[data-example] { padding: 0.15rem 0.5rem; border-radius: 6px; background: color-mix(in srgb, var(--tf-c) 12%, var(--card)); color: var(--tf-c); font-weight: 700; }
+  .st-card .btn:not(.secondary):not(.danger) { background: var(--tf-c); border-color: var(--tf-c); }
+  .st-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.9rem; align-items: start; scroll-margin-top: 1rem; }
+  @media (max-width: 1100px) { .st-grid3 { grid-template-columns: 1fr; } }
+  .st-grid3 .st-card table { width: 100%; max-width: none !important; }
+  .st-grid3 .st-card form[style] .field { flex: 1 1 10rem; }
+  .composition-config { max-width: none; gap: 1.1rem; }
+  .composition-config > div { padding: 0.7rem 0.8rem; border: 1px solid var(--border); border-radius: 10px; }
+  main { max-width: 1500px; }
   .shift-list { display: flex; flex-direction: column; gap: 0.7rem; }
   .shift-form { border: 1px solid var(--border, var(--border)); border-left: 6px solid var(--sc); border-radius: 12px; padding: 0.7rem 0.9rem; background: linear-gradient(90deg, color-mix(in srgb, var(--sc) 8%, var(--card)), var(--card) 60%); }
   .shift-title { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.4rem; }

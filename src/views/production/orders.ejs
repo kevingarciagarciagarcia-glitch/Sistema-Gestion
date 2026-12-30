@@ -6,126 +6,117 @@
   const STATUS_COLORS = { pendiente: '#64748b', planificado: '#0891b2', en_proceso: '#2563eb', terminada: '#16a34a' };
 %>
 
-<h1>Seleccionar orden de pedido</h1>
-<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
-<% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
-<% if (!hasPermission('ordenes_produccion', 'agregar')) { %><p class="muted">No tienes permiso para crear órdenes de producción.</p><% } %>
-
-<style>
-  .machine-slot { display: block; font-size: 0.72rem; color: var(--cyan-text, #0e7490); margin-top: 0.15rem; white-space: nowrap; }
-  .plan-orders > tbody > tr > td { vertical-align: middle; }
-  .plan-complete-icon, .no-production-icon { display: inline-flex; align-items: center; cursor: help; }
-  .plan-complete-icon svg, .no-production-icon svg { display: block; transition: transform 0.15s; }
-  .plan-complete-icon:hover svg, .no-production-icon:hover svg { transform: scale(1.1); }
-  .rp-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.25rem 0.5rem; }
-  .rp-btn svg { display: block; transition: transform 0.3s; }
-  .rp-btn:not(.rp-locked):hover svg { transform: rotate(-180deg); }
-  .define-process-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.25rem 0.5rem; }
-  .define-process-btn svg { display: block; transition: transform 0.15s; }
-  .define-process-btn:hover svg { transform: scale(1.12) rotate(-4deg); }
-  .plan-orders > tbody > tr.expandable-row { cursor: pointer; }
-  .plan-orders > tbody > tr.expandable-row:hover > td { background: rgba(37, 99, 235, 0.05); }
-  /* Proceso y estado en columnas separadas, cada línea a la misma altura. */
-  .plan-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.75rem; }
-  .plan-filters input[type="search"] { flex: 1 1 260px; max-width: 360px; }
-  .plan-filters select, .plan-filters input[type="date"] { width: auto; }
-  .plan-filters label { display: flex; align-items: center; gap: 0.35rem; margin: 0; font-size: 0.85rem; color: var(--muted); font-weight: normal; }
-  .stage-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1rem; }
-  .stage-chip { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.75rem; border-radius: 999px; border: 1px solid var(--border, var(--border)); background: var(--card); color: var(--text-2, #334155); font-size: 0.85rem; text-decoration: none; }
-  .stage-chip span { background: var(--surface, #f1f5f9); border-radius: 999px; padding: 0 0.45rem; font-size: 0.75rem; font-weight: 600; }
-  .stage-chip:hover { border-color: var(--border-strong, #94a3b8); }
-  .stage-chip.active { background: #2563eb; border-color: #2563eb; color: #fff; }
-  .stage-chip.active span { background: rgba(255, 255, 255, 0.25); }
-  .plan-orders .process-line { font-size: 0.85rem; white-space: nowrap; height: 1.7rem; display: flex; align-items: center; }
-  /* Detalle de ítems del pedido: compacto para que quepan todas las columnas. */
-  .plan-items th { font-size: 0.68rem; padding: 0.45rem 0.35rem; line-height: 1.2; vertical-align: middle; white-space: nowrap; text-align: center; }
-  .plan-items td { font-size: 0.84rem; padding: 0.4rem 0.35rem; }
-  .plan-items td:nth-child(3) { min-width: 8rem; }
-  /* Cant., Unid. y Kg centrados. */
-  .plan-items td:nth-child(n+6):nth-child(-n+8) { text-align: center; }
-  .plan-items td:nth-child(11) { width: 7.5rem; }
-  .plan-items td:nth-child(11) > .progress { min-width: 0 !important; }
-</style>
-
 <%
-  // Enlace que conserva los filtros actuales y cambia solo la etapa.
-  const stageUrl = (estado) => {
-    const params = new URLSearchParams();
-    if (filters.q) params.set('q', filters.q);
-    if (filters.fecha !== 'pedido') params.set('fecha', filters.fecha);
-    if (filters.desde) params.set('desde', filters.desde);
-    if (filters.hasta) params.set('hasta', filters.hasta);
-    if (estado) params.set('estado', estado);
-    const text = params.toString();
-    return '/produccion/pedidos' + (text ? '?' + text : '');
-  };
-  const hasFilters = filters.q || filters.estado || filters.desde || filters.hasta;
+  const norm = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const pendingItems = orders.reduce((sum, o) => sum + o.available_items, 0);
+  const STAGE_COLORS = { por_planificar: '#d97706', planificado: '#0891b2', en_produccion: '#2563eb', terminado: '#16a34a' };
 %>
-<form class="plan-filters" method="get" action="/produccion/pedidos">
-  <% if (filters.estado) { %><input type="hidden" name="estado" value="<%= filters.estado %>"><% } %>
-  <input type="search" name="q" value="<%= filters.q %>" placeholder="Buscar N° OP, cliente o proforma…" aria-label="Buscar pedido">
-  <select name="fecha" aria-label="Fecha a filtrar">
-    <option value="pedido" <%= filters.fecha === 'pedido' ? 'selected' : '' %>>Fecha pedido</option>
-    <option value="entrega" <%= filters.fecha === 'entrega' ? 'selected' : '' %>>Entrega máx.</option>
-  </select>
-  <label>Desde <input type="date" name="desde" value="<%= filters.desde %>"></label>
-  <label>Hasta <input type="date" name="hasta" value="<%= filters.hasta %>"></label>
-  <button type="submit" class="btn">Filtrar</button>
-  <% if (hasFilters) { %><a class="btn secondary" href="/produccion/pedidos">Limpiar</a><% } %>
-</form>
-<div class="stage-chips" role="group" aria-label="Filtrar por etapa">
-  <a class="stage-chip <%= !filters.estado ? 'active' : '' %>" href="<%= stageUrl('') %>">Todos <span><%= totalOrders %></span></a>
-  <% stages.forEach((stage) => { %>
-    <a class="stage-chip stage-<%= stage.key %> <%= filters.estado === stage.key ? 'active' : '' %>" href="<%= stageUrl(stage.key) %>"><%= stage.label %> <span><%= stageCounts[stage.key] %></span></a>
-  <% }) %>
-</div>
 
-<div class="card">
+<div class="tf-view pp-view">
+  <div class="tf-title tf-title-bar">
+    <span class="tf-title-badge"><%- icon('factory') %></span>
+    <div>
+      <h1>Planificar pedido</h1>
+      <div class="tf-meta">
+        <span class="tf-pill"><%- icon('clipboard') %><%= totalOrders %> pedido<%= totalOrders === 1 ? '' : 's' %> por producir</span>
+        <span class="tf-pill pp-pill-warn"><%- icon('alert') %><%= stageCounts.por_planificar %> por planificar</span>
+        <span class="tf-pill"><%- icon('package') %><%= pendingItems %> ítem<%= pendingItems === 1 ? '' : 's' %> sin procesos</span>
+        <span class="tf-pill tf-pill-ok"><%- icon('check') %><%= stageCounts.terminado %> terminado<%= stageCounts.terminado === 1 ? '' : 's' %></span>
+      </div>
+    </div>
+  </div>
+
+  <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+  <% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+  <% if (!hasPermission('ordenes_produccion', 'agregar')) { %><p class="muted">No tienes permiso para crear órdenes de producción.</p><% } %>
+
+  <%# Buscadores: filtran mientras se escribe, por parte del texto y sin distinguir tildes ni mayúsculas. %>
+  <form class="tf-card tf-filters pp-filters" id="plan-filters" method="get" action="/produccion/pedidos" role="search">
+    <input type="hidden" name="estado" id="filter-estado" value="<%= filters.estado %>">
+    <div class="field tf-f-q">
+      <label for="filter-q">Buscar</label>
+      <div class="tf-in"><%- icon('search') %><input type="search" id="filter-q" name="q" value="<%= filters.q %>" placeholder="N° OP, cliente, proforma o producto…" title="Busca por parte del N° de pedido, cliente, N° de proforma, producto o código de orden de producción" autocomplete="off"></div>
+    </div>
+    <div class="field">
+      <label for="filter-fecha">Fecha a filtrar</label>
+      <div class="tf-in"><%- icon('clock') %>
+        <select id="filter-fecha" name="fecha">
+          <option value="pedido" <%= filters.fecha === 'pedido' ? 'selected' : '' %>>Fecha pedido</option>
+          <option value="entrega" <%= filters.fecha === 'entrega' ? 'selected' : '' %>>Entrega máx.</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="filter-desde">Desde</label>
+      <div class="tf-in"><%- icon('calendar') %><input type="date" id="filter-desde" name="desde" value="<%= filters.desde %>"></div>
+    </div>
+    <div class="field">
+      <label for="filter-hasta">Hasta</label>
+      <div class="tf-in"><%- icon('calendar') %><input type="date" id="filter-hasta" name="hasta" value="<%= filters.hasta %>"></div>
+    </div>
+    <button type="button" class="btn secondary tf-btn-sm tf-clear" id="filter-clear" hidden>✕ Limpiar</button>
+  </form>
+
+  <div class="pf-chips" id="stage-chips" role="group" aria-label="Filtrar por etapa">
+    <button type="button" class="pf-chip" data-stage="">Todos <b data-count><%= totalOrders %></b></button>
+    <% stages.forEach((stage) => { %>
+      <button type="button" class="pf-chip" data-stage="<%= stage.key %>" style="--c: <%= STAGE_COLORS[stage.key] %>;"><i class="pf-dot"></i><%= stage.label %> <b data-count><%= stageCounts[stage.key] %></b></button>
+    <% }) %>
+  </div>
+
+  <section class="tf-card tf-table-card">
   <% if (orders.length === 0) { %>
-    <p class="empty"><%= hasFilters ? 'Ningún pedido coincide con los filtros.' : 'No hay órdenes de pedido con productos para producir.' %></p>
+    <p class="empty">No hay órdenes de pedido con productos para producir.</p>
   <% } else { %>
+    <p class="tf-count" id="plan-count" aria-live="polite">Mostrando <%= orders.length %> de <%= orders.length %></p>
     <div style="overflow-x: auto;">
-      <table class="plan-orders">
-        <thead><tr><th></th><th>N° OP</th><th>Cliente</th><th>Proforma</th><th>Fecha pedido</th><th>Entrega máx.</th><th>Ítems</th><th>Por planificar</th><th>Avance</th><th></th></tr></thead>
+      <table class="tf-table plan-orders">
+        <thead><tr><th style="width: 2rem;"></th><th>Pedido</th><th>Cliente</th><th>Fechas</th><th style="text-align: center;">Ítems</th><th style="text-align: center;">Por planificar</th><th>Avance</th><th></th></tr></thead>
         <tbody>
           <% orders.forEach((order) => { %>
-            <tr data-order-row="<%= order.id %>">
+            <%
+              const searchText = norm([order.code, order.number, '#' + order.id, order.client, order.proforma_number,
+                ...order.items.flatMap((it) => [it.product_code, it.product, ...it.processes.map((p) => p.order_code)])].filter(Boolean).join(' '));
+            %>
+            <tr data-order-row="<%= order.id %>" data-text="<%= searchText %>" data-stages="<%= (order.stages || []).join(' ') %>"
+              data-pedido="<%= String(order.order_date || '').slice(0, 10) %>" data-entrega="<%= String(order.delivery_date || '').slice(0, 10) %>">
               <td>
                 <% if (order.items.length > 0) { %>
-                  <button type="button" class="btn secondary" data-toggle-items="<%= order.id %>" aria-expanded="false"
-                    title="Ver ítems en producción" style="padding: 0.2rem 0.5rem;">▸</button>
+                  <button type="button" class="btn secondary pp-toggle" data-toggle-items="<%= order.id %>" aria-expanded="false" title="Ver ítems en producción">▸</button>
                 <% } %>
               </td>
-              <td style="white-space: nowrap;"><strong><%= order.code || '#' + order.id %></strong></td>
-              <td><%= order.client %></td>
-              <td><%= show(order.proforma_number) %></td>
-              <td><%= fmtDate(order.order_date) %></td>
-              <td><%= fmtDate(order.delivery_date) %></td>
-              <td>
-                <%= order.item_count %>
+              <td style="white-space: nowrap;">
+                <span class="pp-code"><%= order.code || '#' + order.id %></span>
+                <span class="pp-sub"><%- icon('file') %><%= order.proforma_number ? 'Proforma ' + order.proforma_number : 'Sin proforma' %></span>
               </td>
-              <td><%= order.available_items %></td>
+              <td class="pp-client"><strong><%= order.client %></strong></td>
               <td>
+                <span class="tf-line" title="Fecha del pedido"><%- icon('calendar') %><%= fmtDate(order.order_date) %></span>
+                <span class="tf-line tf-sub" title="Entrega máxima"><%- icon('truck') %><%= order.delivery_date ? fmtDate(order.delivery_date) : 'Sin fecha de entrega' %></span>
+              </td>
+              <td style="text-align: center;"><span class="pp-num"><%= order.item_count %></span></td>
+              <td style="text-align: center;"><span class="pp-num <%= order.available_items > 0 ? 'pp-num-warn' : 'pp-num-ok' %>"><%= order.available_items %></span></td>
+              <td style="min-width: 10rem;">
                 <%- include('../partials/progress-bar', { progress: order.progress }) %>
               </td>
               <td style="white-space: nowrap;">
-                <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: nowrap;">
+                <div class="pp-actions">
                 <% if (hasPermission('ordenes_produccion', 'agregar') && order.available_items > 0) { %>
-                  <a class="btn secondary define-process-btn" href="/produccion/pedidos/<%= order.id %>" title="Definir procesos" aria-label="Definir procesos" data-define><%- include('../partials/define-process-icon', { size: 30 }) %></a>
+                  <a class="btn secondary define-process-btn" href="/produccion/pedidos/<%= order.id %>" title="Definir procesos" aria-label="Definir procesos" data-define><%- include('../partials/define-process-icon', { size: 26 }) %></a>
                 <% } else if (order.available_items === 0) { %>
-                  <%- include('../partials/plan-complete-icon', { size: 38 }) %>
+                  <%- include('../partials/plan-complete-icon', { size: 34 }) %>
                 <% } else { %>
                   <span class="muted">Sin permiso para planificar</span>
                 <% } %>
                 <% if (order.planned_items > 0 && hasPermission('detalle_planificacion', 'consultar')) { %>
-                  <a class="btn secondary define-process-btn" href="/produccion/pedidos/<%= order.id %>/detalle" title="Ver detalle" aria-label="Ver detalle" data-view-detail><%- include('../partials/view-detail-icon', { size: 30 }) %></a>
+                  <a class="btn secondary define-process-btn" href="/produccion/pedidos/<%= order.id %>/detalle" title="Ver detalle" aria-label="Ver detalle" data-view-detail><%- include('../partials/view-detail-icon', { size: 26 }) %></a>
                 <% } %>
                 </div>
               </td>
             </tr>
             <tr data-items-row="<%= order.id %>" hidden>
               <td></td>
-              <td colspan="9" style="background: var(--bg, var(--surface, #f8fafc));">
+              <td colspan="7" class="pp-detail-cell">
                 <table class="plan-items" style="margin: 0.25rem 0;">
                   <thead><tr><th>Ítem</th><th>Tipo</th><th>Producto</th><th>Color</th><th title="Ancho × Largo × Espesor">Medidas</th><th title="Cantidad">Cant.</th><th title="Unidad">Unid.</th><th>Kg</th><th>Procesos</th><th>Estado</th><th>Avance</th><% if (canReverse || canRollback) { %><th></th><% } %></tr></thead>
                   <tbody>
@@ -197,8 +188,63 @@
         </tbody>
       </table>
     </div>
+    <p class="empty" id="plan-empty" hidden>Ningún pedido coincide con los filtros.</p>
   <% } %>
+  </section>
 </div>
+
+<style>
+  .machine-slot { display: block; font-size: 0.72rem; color: var(--cyan-text, #0e7490); margin-top: 0.15rem; white-space: nowrap; }
+  .plan-orders > tbody > tr > td { vertical-align: middle; }
+  .plan-complete-icon, .no-production-icon { display: inline-flex; align-items: center; cursor: help; }
+  .plan-complete-icon svg, .no-production-icon svg { display: block; transition: transform 0.15s; }
+  .plan-complete-icon:hover svg, .no-production-icon:hover svg { transform: scale(1.1); }
+  .rp-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.25rem 0.5rem; }
+  .rp-btn svg { display: block; transition: transform 0.3s; }
+  .rp-btn:not(.rp-locked):hover svg { transform: rotate(-180deg); }
+  .define-process-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.25rem 0.5rem; }
+  .define-process-btn svg { display: block; transition: transform 0.15s; }
+  .define-process-btn:hover svg { transform: scale(1.12) rotate(-4deg); }
+  .plan-orders > tbody > tr.expandable-row { cursor: pointer; }
+  /* Proceso y estado en columnas separadas, cada línea a la misma altura. */
+  .plan-orders .process-line { font-size: 0.85rem; white-space: nowrap; height: 1.7rem; display: flex; align-items: center; }
+  /* Detalle de ítems del pedido: compacto para que quepan todas las columnas. */
+  .plan-items th { font-size: 0.68rem; padding: 0.45rem 0.35rem; line-height: 1.2; vertical-align: middle; white-space: nowrap; text-align: center; }
+  .plan-items td { font-size: 0.84rem; padding: 0.4rem 0.35rem; }
+  .plan-items td:nth-child(3) { min-width: 8rem; }
+  /* Cant., Unid. y Kg centrados. */
+  .plan-items td:nth-child(n+6):nth-child(-n+8) { text-align: center; }
+  .plan-items td:nth-child(11) { width: 7.5rem; }
+  .plan-items td:nth-child(11) > .progress { min-width: 0 !important; }
+  /* Rediseño: cuadros tf-* con los colores del logo. */
+  .pp-filters { grid-template-columns: minmax(0, 2.2fr) repeat(3, minmax(0, 1fr)) auto; }
+  @media (max-width: 1000px) { .pp-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pp-filters .tf-f-q { grid-column: 1 / -1; } }
+  .pf-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.9rem; }
+  .pf-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.75rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--text); font: inherit; font-size: 0.86rem; cursor: pointer; }
+  .pf-chip b { color: var(--muted); font-weight: 700; }
+  .pf-chip:hover { border-color: color-mix(in srgb, var(--tf-p) 45%, var(--border)); }
+  .pf-chip.active { border-color: var(--tf-p); background: color-mix(in srgb, var(--tf-p) 12%, var(--card)); color: var(--tf-p); font-weight: 600; }
+  .pf-chip.active b { color: inherit; }
+  .pf-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  .pp-pill-warn { color: var(--amber-text, #b45309); border-color: color-mix(in srgb, #d97706 45%, var(--border)); background: color-mix(in srgb, #d97706 10%, var(--card)); }
+  .pp-code { display: block; font-weight: 700; font-size: 0.95rem; color: var(--tf-p); }
+  .pp-sub { display: flex; align-items: center; gap: 0.25rem; font-size: 0.76rem; color: var(--muted); }
+  .pp-sub .tf-i { width: 12px; height: 12px; }
+  .pp-client { min-width: 12rem; }
+  .pp-num { display: inline-flex; align-items: center; justify-content: center; min-width: 1.7rem; height: 1.7rem; padding: 0 0.35rem; border-radius: 999px; font-weight: 700; font-size: 0.82rem; background: color-mix(in srgb, var(--tf-p) 12%, var(--card)); color: var(--tf-p); }
+  .pp-num-warn { background: color-mix(in srgb, #d97706 14%, var(--card)); color: var(--amber-text, #b45309); }
+  .pp-num-ok { background: color-mix(in srgb, var(--success) 12%, var(--card)); color: var(--success); }
+  .pp-toggle { padding: 0.15rem 0.45rem; font-size: 0.8rem; transition: transform 0.15s; }
+  .pp-toggle[aria-expanded="true"] { transform: rotate(90deg); }
+  .pp-actions { display: flex; gap: 0.4rem; align-items: center; justify-content: flex-end; flex-wrap: nowrap; }
+  .plan-orders > tbody > tr.expandable-row:hover > td { background: color-mix(in srgb, var(--tf-p) 5%, transparent); }
+  .plan-orders > tbody > tr[data-items-row] > td { border-top: 0; }
+  .pp-detail-cell { background: color-mix(in srgb, var(--tf-p) 4%, var(--card)); border-left: 3px solid var(--tf-a); border-radius: 0 0 10px 0; }
+  .plan-orders tr[hidden] { display: none; }
+  .plan-items [data-processes] a { color: var(--tf-p); font-weight: 600; text-decoration: none; }
+  .plan-items [data-processes] a:hover { text-decoration: underline; }
+  main { max-width: 1500px; }
+</style>
 
 <% if (canReverse) { %><%- include('../partials/reverse-blocked-modal') %><%- include('../partials/reverse-confirm-modal') %><% } %>
 <% if (canRollback) { %><%- include('../partials/rollback-modal') %><% } %>
@@ -208,7 +254,6 @@
     btn.addEventListener('click', () => {
       const row = document.querySelector(`[data-items-row="${btn.dataset.toggleItems}"]`);
       row.hidden = !row.hidden;
-      btn.textContent = row.hidden ? '▸' : '▾';
       btn.setAttribute('aria-expanded', String(!row.hidden));
     });
   });
@@ -227,6 +272,67 @@
   // Tras reversar un ítem, el pedido vuelve con su detalle abierto.
   const openOrder = new URLSearchParams(location.search).get('abrir');
   if (openOrder) document.querySelector(`[data-toggle-items="${CSS.escape(openOrder)}"]`)?.click();
+
+  // Búsqueda por referencia: cada palabra escrita debe aparecer (N° OP, cliente, proforma, producto u orden de producción).
+  (() => {
+    const form = document.getElementById('plan-filters');
+    const rows = [...document.querySelectorAll('tr[data-order-row]')];
+    if (!form) return;
+    const q = document.getElementById('filter-q');
+    const fecha = document.getElementById('filter-fecha');
+    const desde = document.getElementById('filter-desde');
+    const hasta = document.getElementById('filter-hasta');
+    const estado = document.getElementById('filter-estado');
+    const clear = document.getElementById('filter-clear');
+    const chips = [...document.querySelectorAll('#stage-chips [data-stage]')];
+    const count = document.getElementById('plan-count');
+    const empty = document.getElementById('plan-empty');
+    const norm = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const apply = () => {
+      const words = norm(q.value).replace(/^#\s*/, '#').split(/\s+/).filter(Boolean);
+      const key = fecha.value === 'entrega' ? 'entrega' : 'pedido';
+      const counts = {};
+      let base = 0;
+      let shown = 0;
+      rows.forEach((row) => {
+        const date = row.dataset[key];
+        const ok = words.every((w) => row.dataset.text.includes(w))
+          && (!desde.value || (date && date >= desde.value))
+          && (!hasta.value || (date && date <= hasta.value));
+        const stages = row.dataset.stages.split(' ').filter(Boolean);
+        if (ok) { base++; stages.forEach((s) => { counts[s] = (counts[s] || 0) + 1; }); }
+        const visible = ok && (!estado.value || stages.includes(estado.value));
+        row.hidden = !visible;
+        const detail = document.querySelector(`[data-items-row="${row.dataset.orderRow}"]`);
+        const toggle = row.querySelector('[data-toggle-items]');
+        if (!visible && detail) { detail.hidden = true; toggle?.setAttribute('aria-expanded', 'false'); }
+        if (visible) shown++;
+      });
+      chips.forEach((chip) => {
+        const k = chip.dataset.stage;
+        chip.querySelector('[data-count]').textContent = k ? (counts[k] || 0) : base;
+        chip.classList.toggle('active', k === estado.value);
+      });
+      if (count) count.textContent = `Mostrando ${shown} de ${rows.length}`;
+      if (empty) empty.hidden = shown > 0;
+      const params = new URLSearchParams();
+      if (q.value.trim()) params.set('q', q.value.trim());
+      if (fecha.value === 'entrega') params.set('fecha', 'entrega');
+      if (desde.value) params.set('desde', desde.value);
+      if (hasta.value) params.set('hasta', hasta.value);
+      if (estado.value) params.set('estado', estado.value);
+      const keep = new URLSearchParams(location.search);
+      ['ok', 'error', 'abrir'].forEach((k) => { if (keep.get(k)) params.set(k, keep.get(k)); });
+      history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : ''));
+      clear.hidden = !(q.value.trim() || desde.value || hasta.value || estado.value || fecha.value === 'entrega');
+    };
+    form.addEventListener('submit', (e) => { e.preventDefault(); apply(); });
+    [q, desde, hasta].forEach((el) => el.addEventListener('input', apply));
+    fecha.addEventListener('change', apply);
+    chips.forEach((chip) => chip.addEventListener('click', () => { estado.value = chip.dataset.stage; apply(); }));
+    clear.addEventListener('click', () => { q.value = ''; desde.value = ''; hasta.value = ''; estado.value = ''; fecha.value = 'pedido'; apply(); q.focus(); });
+    apply();
+  })();
 </script>
 
 <%- include('../partials/footer') %>

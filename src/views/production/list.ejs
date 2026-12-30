@@ -1,78 +1,204 @@
 <%- include('../partials/production-header', { currentPage: process || 'orders' }) %>
+<%
+  const norm = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const STATUS_COLORS = { pendiente: '#64748b', planificado: '#0891b2', en_proceso: '#2563eb', terminada: '#16a34a' };
+  const PROCESS_ICONS = { extrusion: 'layers', impresion: 'printer', sellado: 'scissors' };
+  const statusCounts = Object.fromEntries(statuses.map((s) => [s, orders.filter((o) => o.status === s).length]));
+  const machines = [...new Set(orders.map((o) => o.machine_slot && o.machine_slot.split(' ·')[0]).filter(Boolean))].sort();
+  const initialStatus = statuses.includes(query.estado) ? query.estado : '';
+%>
 
-<h1><%= title %></h1>
-<% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
-
-<% const STATUS_COLORS = { pendiente: '#64748b', planificado: '#0891b2', en_proceso: '#2563eb', terminada: '#16a34a' }; %>
-<div class="toolbar">
-  <label class="status-filter">Estado
-    <select data-status-filter>
-      <option value="">Todos</option>
-      <% statuses.forEach((s) => { %><option value="<%= s %>" <%= query.estado === s ? 'selected' : '' %>><%= statusLabels[s] %></option><% }) %>
-    </select>
-  </label>
-  <% if (hasPermission('ordenes_produccion', 'agregar')) { %>
-    <a class="btn" href="/produccion/pedidos">+ Planificar pedido</a>
-    <% if (!process || process === 'sellado') { %>
-      <a class="btn secondary" href="/produccion/sellado/manual">+ Sellado manual</a>
+<div class="tf-view pl-view">
+  <div class="tf-title tf-title-bar">
+    <span class="tf-title-badge"><%- icon(PROCESS_ICONS[process] || 'factory') %></span>
+    <div>
+      <h1><%= title %></h1>
+      <div class="tf-meta">
+        <span class="tf-pill"><%- icon('clipboard') %><%= orders.length %> orden<%= orders.length === 1 ? '' : 'es' %></span>
+        <span class="tf-pill pl-pill-run"><%- icon('factory') %><%= statusCounts.en_proceso || 0 %> en proceso</span>
+        <span class="tf-pill"><%- icon('calendar') %><%= statusCounts.planificado || 0 %> planificada<%= statusCounts.planificado === 1 ? '' : 's' %></span>
+        <span class="tf-pill tf-pill-ok"><%- icon('check') %><%= statusCounts.terminada || 0 %> terminada<%= statusCounts.terminada === 1 ? '' : 's' %></span>
+      </div>
+    </div>
+    <% if (hasPermission('ordenes_produccion', 'agregar')) { %>
+      <div class="tf-title-actions">
+        <% if (!process || process === 'sellado') { %>
+          <a class="btn secondary" href="/produccion/sellado/manual"><%- icon('scissors') %> Sellado manual</a>
+        <% } %>
+        <a class="btn tf-submit" href="/produccion/pedidos">+ Planificar pedido</a>
+      </div>
     <% } %>
-  <% } %>
-</div>
+  </div>
 
-<div class="card">
+  <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+
+  <%# Buscadores: filtran mientras se escribe, por parte del texto y sin distinguir tildes ni mayúsculas. %>
+  <form class="tf-card tf-filters pl-filters" id="list-filters" role="search" onsubmit="return false;">
+    <div class="field tf-f-q">
+      <label for="filter-q">Buscar</label>
+      <div class="tf-in"><%- icon('search') %><input type="search" id="filter-q" value="<%= query.q || '' %>" placeholder="N° orden, N° pedido, cliente o producto…" title="Busca por parte del N° de orden, N° de pedido, cliente, producto, máquina o turno" autocomplete="off"></div>
+    </div>
+    <div class="field">
+      <label for="filter-machine">Máquina</label>
+      <div class="tf-in"><%- icon('cpu') %>
+        <select id="filter-machine">
+          <option value="">Todas</option>
+          <% machines.forEach((m) => { %><option value="<%= norm(m) %>" <%= norm(query.maquina) === norm(m) ? 'selected' : '' %>><%= m %></option><% }) %>
+          <option value="-" <%= query.maquina === '-' ? 'selected' : '' %>>Sin máquina</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="filter-desde">Entrega desde</label>
+      <div class="tf-in"><%- icon('calendar') %><input type="date" id="filter-desde" value="<%= query.desde || '' %>"></div>
+    </div>
+    <div class="field">
+      <label for="filter-hasta">Entrega hasta</label>
+      <div class="tf-in"><%- icon('calendar') %><input type="date" id="filter-hasta" value="<%= query.hasta || '' %>"></div>
+    </div>
+    <button type="button" class="btn secondary tf-btn-sm tf-clear" id="filter-clear" hidden>✕ Limpiar</button>
+  </form>
+
+  <div class="pf-chips" id="status-chips" role="group" aria-label="Filtrar por estado">
+    <button type="button" class="pf-chip" data-status-chip="">Todas <b data-count><%= orders.length %></b></button>
+    <% statuses.forEach((s) => { %>
+      <button type="button" class="pf-chip" data-status-chip="<%= s %>" style="--c: <%= STATUS_COLORS[s] %>;"><i class="pf-dot"></i><%= statusLabels[s] %> <b data-count><%= statusCounts[s] %></b></button>
+    <% }) %>
+  </div>
+
+  <section class="tf-card tf-table-card">
   <% if (orders.length === 0) { %>
     <p class="empty">Todavía no hay <%= process ? title.toLowerCase() : 'órdenes de producción' %>.</p>
   <% } else { %>
+    <p class="tf-count" id="list-count" aria-live="polite">Mostrando <%= orders.length %> de <%= orders.length %></p>
     <div style="overflow-x: auto;">
-      <table>
+      <table class="tf-table pl-table">
         <thead>
-          <tr><th>Proceso</th><th>N° Orden</th><th>N° Pedido</th><th>Ítem / Cliente</th><th>Producto</th><th>Entrega máx.</th><th>Estado</th><th>Máquina</th><th>Turno</th><th>Avance</th><th></th></tr>
+          <tr><th>Orden</th><th>Pedido / Cliente</th><th>Producto</th><th>Entrega máx.</th><th style="text-align: center;">Estado</th><th>Máquina / Turno</th><th>Avance</th><th></th></tr>
         </thead>
         <tbody>
           <% orders.forEach((order) => { %>
-            <tr data-status="<%= order.status %>" <%= query.estado && query.estado !== order.status ? 'hidden' : '' %>>
-              <td><strong><%= order.process_label %><%= order.is_manual ? ' (manual)' : '' %></strong></td>
-              <td><%= order.order_code || '—' %></td>
-              <td><%= order.sales_order_id ? (order.sales_order_code || `#${order.sales_order_id}`) : '—' %></td>
-              <td><%= order.is_manual ? order.client : `${order.item_number} · ${order.client || '—'}` %></td>
-              <td><%= order.product || '—' %></td>
-              <td><%= fmtDate(order.delivery_date) %></td>
-              <td><span class="badge" style="background: <%= STATUS_COLORS[order.status] %>1a; color: <%= STATUS_COLORS[order.status] %>;"><%= order.status_label %></span></td>
-              <td style="white-space: nowrap;"><%= order.machine_slot || '—' %></td>
-              <td style="white-space: nowrap;" title="Próximo turno planificado"><%= order.next_shift || '—' %></td>
-              <td style="white-space: nowrap; font-size: 0.85rem;"><% if (order.progress) { %><%= order.progress.label %><% if (order.progress.pct !== null) { %> <strong>(<%= Math.round(order.progress.pct) %> %)</strong><% } %><% } else { %>—<% } %></td>
+            <%
+              const machine = order.machine_slot ? order.machine_slot.split(' ·')[0] : '';
+              const text = norm([order.order_code, order.process_label, order.sales_order_code, order.sales_order_id && '#' + order.sales_order_id,
+                order.client, order.product, order.machine_slot, order.next_shift, order.status_label, order.is_manual && 'manual'].filter(Boolean).join(' '));
+              const pct = order.progress && order.progress.pct !== null ? Math.round(order.progress.pct) : null;
+            %>
+            <tr data-row data-text="<%= text %>" data-status="<%= order.status %>" data-machine="<%= machine ? norm(machine) : '-' %>" data-date="<%= String(order.delivery_date || '').slice(0, 10) %>" style="--c: <%= STATUS_COLORS[order.status] %>;">
+              <td style="white-space: nowrap;">
+                <a class="pl-code" href="/produccion/ordenes/<%= order.production_id %>"><%= order.order_code || '—' %></a>
+                <span class="pl-sub"><%- icon(PROCESS_ICONS[order.process] || 'factory') %><%= order.process_label %><%= order.is_manual ? ' · manual' : '' %></span>
+              </td>
+              <td class="pl-client">
+                <% if (order.is_manual) { %>
+                  <span class="pl-sub"><%- icon('pencil') %>Sin pedido</span>
+                <% } else { %>
+                  <span class="pl-sub"><%- icon('clipboard') %><%= order.sales_order_id ? (order.sales_order_code || `#${order.sales_order_id}`) : '—' %> · Ítem <%= order.item_number %></span>
+                <% } %>
+                <strong><%= order.client || '—' %></strong>
+              </td>
+              <td class="pl-product"><%= order.product || '—' %></td>
+              <td style="white-space: nowrap;"><span class="tf-line"><%- icon('truck') %><%= order.delivery_date ? fmtDate(order.delivery_date) : '—' %></span></td>
+              <td style="text-align: center;"><span class="pl-status"><%= order.status_label %></span></td>
+              <td style="white-space: nowrap;">
+                <span class="tf-line"><%- icon('cpu') %><%= order.machine_slot || 'Sin máquina' %></span>
+                <span class="tf-line tf-sub" title="Próximo turno planificado"><%- icon('clock') %><%= order.next_shift || 'Sin turno' %></span>
+              </td>
+              <td class="pl-progress">
+                <% if (order.progress) { %>
+                  <div class="pl-bar-head"><span><%= order.progress.label %></span><% if (pct !== null) { %><strong><%= pct %>%</strong><% } %></div>
+                  <% if (pct !== null) { %><div class="pl-bar"><i style="width: <%= Math.min(100, pct) %>%;"></i></div><% } %>
+                <% } else { %><span class="muted">Sin avance</span><% } %>
+              </td>
               <td class="actions-cell"><a class="btn secondary icon-btn" href="/produccion/ordenes/<%= order.production_id %>" title="Abrir" aria-label="Abrir"><%- include('../partials/action-icon', { name: 'abrir' }) %></a></td>
             </tr>
           <% }) %>
         </tbody>
       </table>
     </div>
+    <p class="empty" id="list-empty" hidden>Ninguna orden coincide con los filtros.</p>
   <% } %>
+  </section>
 </div>
 
-<p class="empty" data-status-empty hidden>No hay órdenes con ese estado.</p>
 <style>
-  .status-filter { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; margin-right: auto; }
-  .status-filter select { width: auto; }
-  tr[hidden] { display: none; }
+  .pl-filters { grid-template-columns: minmax(0, 2.2fr) repeat(3, minmax(0, 1fr)) auto; }
+  @media (max-width: 1000px) { .pl-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pl-filters .tf-f-q { grid-column: 1 / -1; } }
+  .tf-title-actions .btn .tf-i { width: 15px; height: 15px; vertical-align: -2px; }
+  .pl-pill-run { color: #2563eb; border-color: color-mix(in srgb, #2563eb 40%, var(--border)); background: color-mix(in srgb, #2563eb 9%, var(--card)); }
+  .pf-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.9rem; }
+  .pf-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.75rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--text); font: inherit; font-size: 0.86rem; cursor: pointer; }
+  .pf-chip b { color: var(--muted); font-weight: 700; }
+  .pf-chip:hover { border-color: color-mix(in srgb, var(--tf-p) 45%, var(--border)); }
+  .pf-chip.active { border-color: var(--tf-p); background: color-mix(in srgb, var(--tf-p) 12%, var(--card)); color: var(--tf-p); font-weight: 600; }
+  .pf-chip.active b { color: inherit; }
+  .pf-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  .pl-code { display: block; font-weight: 700; font-size: 0.95rem; color: var(--tf-p); text-decoration: none; }
+  .pl-code:hover { text-decoration: underline; }
+  .pl-sub { display: flex; align-items: center; gap: 0.25rem; font-size: 0.76rem; color: var(--muted); white-space: nowrap; }
+  .pl-sub .tf-i { width: 12px; height: 12px; }
+  .pl-client { min-width: 12rem; }
+  .pl-client strong { display: block; }
+  .pl-product { min-width: 12rem; }
+  .pl-status { display: inline-block; padding: 0.12rem 0.6rem; border-radius: 999px; font-size: 0.78rem; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 12%, var(--card)); border: 1px solid color-mix(in srgb, var(--c) 35%, var(--border)); white-space: nowrap; }
+  .pl-progress { min-width: 10rem; }
+  .pl-bar-head { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.78rem; color: var(--muted); }
+  .pl-bar-head strong { color: var(--text); }
+  .pl-bar { height: 7px; margin-top: 0.2rem; border-radius: 999px; background: var(--surface-2, #e2e8f0); overflow: hidden; }
+  .pl-bar i { display: block; height: 100%; background: var(--c); }
+  .pl-table tr[hidden] { display: none; }
+  main { max-width: 1500px; }
 </style>
 <script>
   (() => {
-    const select = document.querySelector('[data-status-filter]');
-    if (!select) return;
+    const rows = [...document.querySelectorAll('tr[data-row]')];
+    const q = document.getElementById('filter-q');
+    const machine = document.getElementById('filter-machine');
+    const desde = document.getElementById('filter-desde');
+    const hasta = document.getElementById('filter-hasta');
+    const clear = document.getElementById('filter-clear');
+    const chips = [...document.querySelectorAll('[data-status-chip]')];
+    const count = document.getElementById('list-count');
+    const empty = document.getElementById('list-empty');
+    let status = <%- JSON.stringify(initialStatus) %>;
+    const norm = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     const apply = () => {
-      const value = select.value;
-      let visible = 0;
-      document.querySelectorAll('tr[data-status]').forEach((row) => {
-        row.hidden = Boolean(value) && row.dataset.status !== value;
-        if (!row.hidden) visible++;
+      const words = norm(q.value).split(/\s+/).filter(Boolean);
+      const counts = {};
+      let base = 0;
+      let shown = 0;
+      rows.forEach((row) => {
+        const date = row.dataset.date;
+        const ok = words.every((w) => row.dataset.text.includes(w))
+          && (!machine.value || row.dataset.machine === machine.value)
+          && (!desde.value || (date && date >= desde.value))
+          && (!hasta.value || (date && date <= hasta.value));
+        if (ok) { base++; counts[row.dataset.status] = (counts[row.dataset.status] || 0) + 1; }
+        row.hidden = !(ok && (!status || row.dataset.status === status));
+        if (!row.hidden) shown++;
       });
-      document.querySelector('[data-status-empty]').hidden = visible > 0 || !document.querySelector('tr[data-status]');
-      const url = new URL(window.location.href);
-      if (value) url.searchParams.set('estado', value); else url.searchParams.delete('estado');
-      history.replaceState(null, '', url.pathname + url.search);
+      chips.forEach((chip) => {
+        const k = chip.dataset.statusChip;
+        chip.querySelector('[data-count]').textContent = k ? (counts[k] || 0) : base;
+        chip.classList.toggle('active', k === status);
+      });
+      if (count) count.textContent = `Mostrando ${shown} de ${rows.length}`;
+      if (empty) empty.hidden = shown > 0;
+      const params = new URLSearchParams();
+      if (q.value.trim()) params.set('q', q.value.trim());
+      if (machine.value) params.set('maquina', machine.value);
+      if (desde.value) params.set('desde', desde.value);
+      if (hasta.value) params.set('hasta', hasta.value);
+      if (status) params.set('estado', status);
+      const error = new URLSearchParams(location.search).get('error');
+      if (error) params.set('error', error);
+      history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : ''));
+      clear.hidden = !(q.value.trim() || machine.value || desde.value || hasta.value || status);
     };
-    select.addEventListener('change', apply);
+    [q, desde, hasta].forEach((el) => el.addEventListener('input', apply));
+    machine.addEventListener('change', apply);
+    chips.forEach((chip) => chip.addEventListener('click', () => { status = chip.dataset.statusChip; apply(); }));
+    clear.addEventListener('click', () => { q.value = ''; machine.value = ''; desde.value = ''; hasta.value = ''; status = ''; apply(); q.focus(); });
     apply();
   })();
 </script>

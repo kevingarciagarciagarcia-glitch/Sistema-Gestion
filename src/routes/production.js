@@ -346,8 +346,10 @@ router.get('/pedidos', requirePermission('ordenes_produccion', 'consultar'), asy
     order.planned_items = order.items.filter((item) => item.plan_id).length;
     order.progress = orderProgress(order.items.map((item) => item.progress));
   });
+  // Se envían todos los pedidos con su etapa; la vista filtra mientras se escribe (búsqueda por referencia)
+  // y parte de los filtros que vienen en la URL.
   const filters = parseOrderFilters(req.query);
-  const result = filterPlanOrders(orders.filter((order) => order.item_count > 0), filters);
+  const result = filterPlanOrders(orders.filter((order) => order.item_count > 0), parseOrderFilters({}));
   res.render('production/orders', {
     orders: result.orders,
     stageCounts: result.counts,
