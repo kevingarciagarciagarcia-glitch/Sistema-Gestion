@@ -25,46 +25,36 @@
         <a class="brand" href="/">📦 Inventario</a>
         <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Ocultar menú">✕</button>
       </div>
+      <%
+        // Menú de Inventario: «Productos» y «Configuraciones» son grupos que se despliegan al hacer
+        // clic; el grupo de la pantalla abierta aparece desplegado. Cada opción respeta su permiso.
+        const navLink = (perm, href, page, label) => hasPermission(perm, 'consultar')
+          ? `<a href="${href}" class="${currentPage === page ? 'active' : ''}">${label}</a>` : '';
+        const navGroup = (label, links) => {
+          const items = links.map((l) => navLink(...l)).filter(Boolean);
+          if (!items.length) return '';
+          const open = links.some((l) => l[2] === currentPage);
+          return `<details class="nav-group"${open ? ' open' : ''}><summary class="${open ? 'has-active' : ''}">${label}</summary><div class="nav-group-items">${items.join('')}</div></details>`;
+        };
+      %>
       <nav class="main-nav">
-        <% if (hasPermission('dashboard', 'consultar')) { %>
-          <a href="/inventario" class="<%= currentPage === 'dashboard' ? 'active' : '' %>">Dashboard</a>
-        <% } %>
-        <% if (hasPermission('materia_prima', 'consultar')) { %>
-          <a href="/inventario/productos/materia-prima" class="<%= currentPage === 'materia_prima' ? 'active' : '' %>">Materia Prima</a>
-        <% } %>
-        <% if (hasPermission('produccion', 'consultar')) { %>
-          <a href="/inventario/productos/produccion" class="<%= currentPage === 'produccion' ? 'active' : '' %>">Producción</a>
-        <% } %>
-        <% if (hasPermission('terminado', 'consultar')) { %>
-          <a href="/inventario/productos/terminado" class="<%= currentPage === 'terminado' ? 'active' : '' %>">Prod. Terminado</a>
-        <% } %>
-        <% if (hasPermission('suministros', 'consultar')) { %>
-          <a href="/inventario/suministros" class="<%= currentPage === 'suministros' ? 'active' : '' %>">Suministros Varios</a>
-        <% } %>
-        <% if (hasPermission('categorias', 'consultar')) { %>
-          <a href="/inventario/categorias" class="<%= currentPage === 'categories' ? 'active' : '' %>">Categorías</a>
-        <% } %>
-        <% if (hasPermission('unidades', 'consultar')) { %>
-          <a href="/inventario/unidades" class="<%= currentPage === 'units' ? 'active' : '' %>">Unidades</a>
-        <% } %>
-        <% if (hasPermission('bodegas', 'consultar')) { %>
-          <a href="/inventario/bodegas" class="<%= currentPage === 'warehouses' ? 'active' : '' %>">Bodegas</a>
-        <% } %>
-        <% if (hasPermission('colores', 'consultar')) { %>
-          <a href="/inventario/colores" class="<%= currentPage === 'colors' ? 'active' : '' %>">Colores</a>
-        <% } %>
-        <% if (hasPermission('movimientos', 'consultar')) { %>
-          <a href="/inventario/movimientos" class="<%= currentPage === 'movements' ? 'active' : '' %>">Movimientos</a>
-        <% } %>
-        <% if (hasPermission('kardex', 'consultar')) { %>
-          <a href="/inventario/kardex" class="<%= currentPage === 'kardex' ? 'active' : '' %>">Kardex</a>
-        <% } %>
-        <% if (hasPermission('stock', 'consultar')) { %>
-          <a href="/inventario/stock" class="<%= currentPage === 'stock' ? 'active' : '' %>">Stock</a>
-        <% } %>
-        <% if (hasPermission('toma_fisica', 'consultar')) { %>
-          <a href="/inventario/toma-fisica" class="<%= currentPage === 'toma_fisica' ? 'active' : '' %>">Toma Física</a>
-        <% } %>
+        <%- navLink('dashboard', '/inventario', 'dashboard', 'Dashboard') %>
+        <%- navGroup('Productos', [
+          ['materia_prima', '/inventario/productos/materia-prima', 'materia_prima', 'Materia Prima'],
+          ['produccion', '/inventario/productos/produccion', 'produccion', 'Producción'],
+          ['terminado', '/inventario/productos/terminado', 'terminado', 'Prod. Terminado'],
+          ['suministros', '/inventario/suministros', 'suministros', 'Suministros Varios']
+        ]) %>
+        <%- navLink('stock', '/inventario/stock', 'stock', 'Stock') %>
+        <%- navLink('movimientos', '/inventario/movimientos', 'movements', 'Movimientos') %>
+        <%- navLink('kardex', '/inventario/kardex', 'kardex', 'Kardex') %>
+        <%- navLink('toma_fisica', '/inventario/toma-fisica', 'toma_fisica', 'Toma Física') %>
+        <%- navGroup('Configuraciones', [
+          ['categorias', '/inventario/categorias', 'categories', 'Categorías'],
+          ['unidades', '/inventario/unidades', 'units', 'Unidades'],
+          ['bodegas', '/inventario/bodegas', 'warehouses', 'Bodegas'],
+          ['colores', '/inventario/colores', 'colors', 'Colores']
+        ]) %>
       </nav>
       <%- include('userbox') %>
     </aside>
