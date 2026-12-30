@@ -41,10 +41,10 @@
   .plan-items th { font-size: 0.68rem; padding: 0.45rem 0.35rem; line-height: 1.2; vertical-align: middle; white-space: nowrap; text-align: center; }
   .plan-items td { font-size: 0.84rem; padding: 0.4rem 0.35rem; }
   .plan-items td:nth-child(3) { min-width: 8rem; }
-  /* Cant., Unid., Bto., Paq. y Kg centrados. */
-  .plan-items td:nth-child(n+6):nth-child(-n+10) { text-align: center; }
-  .plan-items td:nth-child(13) { width: 7.5rem; }
-  .plan-items td:nth-child(13) > .progress { min-width: 0 !important; }
+  /* Cant., Unid. y Kg centrados. */
+  .plan-items td:nth-child(n+6):nth-child(-n+8) { text-align: center; }
+  .plan-items td:nth-child(11) { width: 7.5rem; }
+  .plan-items td:nth-child(11) > .progress { min-width: 0 !important; }
 </style>
 
 <%
@@ -127,7 +127,7 @@
               <td></td>
               <td colspan="9" style="background: var(--bg, var(--surface, #f8fafc));">
                 <table class="plan-items" style="margin: 0.25rem 0;">
-                  <thead><tr><th>Ítem</th><th>Tipo</th><th>Producto</th><th>Color</th><th title="Ancho × Largo × Espesor">Medidas</th><th title="Cantidad">Cant.</th><th title="Unidad">Unid.</th><th title="Fundas por bulto">Bto. (Funda)</th><th title="Fundas por paquete">Paq. (Funda)</th><th>Kg</th><th>Procesos</th><th>Estado</th><th>Avance</th><% if (canReverse || canRollback) { %><th></th><% } %></tr></thead>
+                  <thead><tr><th>Ítem</th><th>Tipo</th><th>Producto</th><th>Color</th><th title="Ancho × Largo × Espesor">Medidas</th><th title="Cantidad">Cant.</th><th title="Unidad">Unid.</th><th>Kg</th><th>Procesos</th><th>Estado</th><th>Avance</th><% if (canReverse || canRollback) { %><th></th><% } %></tr></thead>
                   <tbody>
                     <% order.items.forEach((item) => { %>
                       <tr data-item="<%= item.id %>">
@@ -139,8 +139,6 @@
                         <td style="white-space: nowrap;"><%= [item.width, item.length, item.thickness].map(show).join(' × ') %></td>
                         <td><%= show(item.quantity) %></td>
                         <td><%= item.unit_name || '—' %></td>
-                        <td><%= show(item.qty_per_bundle) %></td>
-                        <td><%= show(item.qty_per_package) %></td>
                         <td><%= show(item.total_kg) %></td>
                         <% if (item.processes.length === 0) { %>
                           <td><span class="muted">Sin procesos definidos</span></td>

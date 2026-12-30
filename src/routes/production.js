@@ -298,7 +298,7 @@ async function itemsWithProgress(orderIds) {
   const items = await db.prepare(`
     SELECT soi.id, soi.order_id, soi.item_number, soi.source_type, soi.fulfillment, soi.product_code, soi.product, soi.type,
       soi.color, soi.width, soi.length, soi.thickness, soi.quantity, soi.total_kg, plan.id AS plan_id,
-      soi.qty_per_bundle, soi.qty_per_package, un.name AS unit_name
+      un.name AS unit_name
     FROM sales_order_items soi
     LEFT JOIN production_item_plans plan ON plan.sales_order_item_id = soi.id
     LEFT JOIN products prod ON prod.id = soi.product_id
