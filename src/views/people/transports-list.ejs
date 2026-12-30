@@ -1,88 +1,175 @@
 <%- include('../partials/people-header', { currentPage: 'transportes' }) %>
+<%
+  const insuredCount = transports.filter((t) => Number(t.insured) === 1).length;
+  const norm = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+%>
 
-<h1>Transporte</h1>
-
-<div class="toolbar">
-  <div></div>
-  <% if (hasPermission('transportes', 'agregar')) { %>
-    <a class="btn" href="/personas/transportes/new">+ Nuevo transporte</a>
-  <% } %>
-</div>
-
-<div class="card" style="margin-bottom: 1rem;">
-  <form method="get" action="/personas/transportes" class="form-grid" style="align-items: end;" id="transport-filters">
-    <div class="field" style="margin-bottom: 0;">
-      <label for="filter-transporte">Transporte</label>
-      <select id="filter-transporte" name="transporte">
-        <option value="">Todos</option>
-        <% transportOptions.forEach((o) => { %>
-          <option value="<%= o.id %>" <%= filters.transporte === o.id ? 'selected' : '' %>><%= o.name %> (<%= o.code %>)</option>
-        <% }) %>
-      </select>
+<div class="tf-view">
+  <div class="tf-title tf-title-bar">
+    <span class="tf-title-badge"><%- icon('truck') %></span>
+    <div>
+      <h1>Transporte</h1>
+      <div class="tf-meta">
+        <span class="tf-pill"><%- icon('truck') %><%= transports.length %> transporte<%= transports.length === 1 ? '' : 's' %></span>
+        <span class="tf-pill tf-pill-ok"><%- icon('shield') %><%= insuredCount %> asegurado<%= insuredCount === 1 ? '' : 's' %></span>
+        <span class="tf-pill"><%- icon('route') %><%= destinationOptions.length %> destino<%= destinationOptions.length === 1 ? '' : 's' %></span>
+      </div>
     </div>
-    <div class="field" style="margin-bottom: 0;">
-      <label for="filter-destino">Destino</label>
-      <select id="filter-destino" name="destino">
-        <option value="">Todos</option>
-        <% destinationOptions.forEach((name) => { %>
-          <option value="<%= name %>" <%= filters.destino.toLowerCase() === name.toLowerCase() ? 'selected' : '' %>><%= name %></option>
-        <% }) %>
-      </select>
-    </div>
-    <div class="field" style="margin-bottom: 0;">
-      <label for="filter-q">Buscar</label>
-      <input type="text" id="filter-q" name="q" placeholder="Código, nombre, RUC, contacto o destino..." value="<%= search %>">
-    </div>
-    <div style="display: flex; gap: 0.5rem;">
-      <button class="btn" type="submit">Filtrar</button>
-      <% if (search || filters.transporte || filters.destino) { %>
-        <a class="btn secondary" href="/personas/transportes">Limpiar</a>
+    <div class="tf-title-actions">
+      <% if (hasPermission('transportes', 'agregar')) { %>
+        <a class="btn tf-submit" href="/personas/transportes/new">+ Nuevo transporte</a>
       <% } %>
     </div>
-  </form>
-</div>
+  </div>
 
-<div class="card">
-  <% if (transports.length === 0) { %>
-    <p class="empty"><%= (search || filters.transporte || filters.destino) ? 'Ningún transporte coincide con los filtros.' : 'Todavía no hay transportes registrados.' %></p>
-  <% } else { %>
-    <div style="overflow-x: auto;">
-      <table>
-        <thead>
-          <tr>
-            <th>Código</th><th>Transporte</th><th>Contacto</th><th>Días de salida</th>
-            <th>Horas de salida</th><th>Destinos</th><th>Asegurada</th><th></th>
-          </tr>
-        </thead>
-        <tbody>
-          <% transports.forEach((t) => { %>
-            <tr>
-              <td><strong><%= t.code %></strong></td>
-              <td><%= t.name %><% if (t.id_number) { %><br><span class="muted" style="font-size: 0.8rem;"><%= t.id_number %></span><% } %></td>
-              <td><%= t.contact_name %><br><span class="muted" style="font-size: 0.8rem;"><%= t.contact_phone %></span></td>
-              <td><%= describeDays(t.departure_days) %></td>
-              <td><%= t.departure_times.split(',').join(' · ') %></td>
-              <td style="max-width: 260px;"><%= t.destinations || '—' %></td>
-              <td><% if (t.insured) { %><span class="badge in">Sí</span><% } else { %><span class="badge">No</span><% } %></td>
-              <td class="actions-cell">
-                <a class="btn secondary icon-btn" href="/personas/transportes/<%= t.id %>" title="Ver" aria-label="Ver"><%- include('../partials/action-icon', { name: 'ver' }) %></a>
-                <% if (hasPermission('transportes', 'modificar')) { %>
-                  <a class="btn secondary icon-btn" href="/personas/transportes/<%= t.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
-                <% } %>
-              </td>
-            </tr>
-          <% }) %>
-        </tbody>
-      </table>
+  <% if (query.ok) { %><div class="alert" style="border-color: var(--success); color: var(--success);">✔ <%= query.ok %></div><% } %>
+
+  <%# Buscadores: filtran mientras se escribe, por parte del texto y sin distinguir tildes ni mayúsculas. %>
+  <form class="tf-card tf-filters" id="transport-filters" method="get" action="/personas/transportes" role="search">
+    <div class="field tf-f-q">
+      <label for="filter-q">Buscar</label>
+      <div class="tf-in"><%- icon('search') %><input type="search" id="filter-q" name="q" value="<%= filters.q %>" placeholder="Nombre, código, RUC, contacto o teléfono…" title="Busca por parte del código, nombre, RUC, contacto, teléfono o destino" autocomplete="off"></div>
     </div>
-  <% } %>
+    <div class="field">
+      <label for="filter-destino">Destino</label>
+      <div class="tf-in"><%- icon('pin') %><input type="search" id="filter-destino" name="destino" value="<%= filters.destino %>" list="destination-suggestions" placeholder="Ej.: Quito" autocomplete="off"></div>
+      <datalist id="destination-suggestions">
+        <% destinationOptions.forEach((name) => { %><option value="<%= name %>"><% }) %>
+      </datalist>
+    </div>
+    <div class="field">
+      <label for="filter-dia">Día de salida</label>
+      <div class="tf-in"><%- icon('calendar') %>
+        <select id="filter-dia" name="dia">
+          <option value="">Todos</option>
+          <% WEEKDAYS.forEach((d) => { %><option value="<%= d.key %>" <%= filters.dia === d.key ? 'selected' : '' %>><%= d.label %></option><% }) %>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="filter-seguro">Seguro</label>
+      <div class="tf-in"><%- icon('shield') %>
+        <select id="filter-seguro" name="seguro">
+          <option value="">Todos</option>
+          <option value="si" <%= filters.seguro === 'si' ? 'selected' : '' %>>Asegurados</option>
+          <option value="no" <%= filters.seguro === 'no' ? 'selected' : '' %>>Sin seguro</option>
+        </select>
+      </div>
+    </div>
+    <button type="button" class="btn secondary tf-btn-sm tf-clear" id="filter-clear" hidden>✕ Limpiar</button>
+  </form>
+
+  <section class="tf-card tf-table-card">
+    <% if (transports.length === 0) { %>
+      <p class="empty">Todavía no hay transportes registrados.<% if (hasPermission('transportes', 'agregar')) { %> Crea el primero con «+ Nuevo transporte».<% } %></p>
+    <% } else { %>
+      <p class="tf-count" id="transport-count" aria-live="polite">Mostrando <%= transports.length %> de <%= transports.length %></p>
+      <div style="overflow-x: auto;">
+        <table class="tf-table">
+          <thead>
+            <tr><th>Transporte</th><th>Contacto</th><th>Días de salida</th><th>Horas de salida</th><th>Destinos</th><th style="text-align: center;">Seguro</th><th></th></tr>
+          </thead>
+          <tbody id="transport-rows">
+            <% transports.forEach((t) => {
+                 const days = String(t.departure_days || '').split(',').filter(Boolean);
+                 const times = String(t.departure_times || '').split(',').filter(Boolean);
+                 const insured = Number(t.insured) === 1;
+                 const shown = t.destinations.slice(0, 3);
+                 const rest = t.destinations.length - shown.length; %>
+              <tr data-row
+                  data-text="<%= norm([t.code, t.name, t.id_number, t.contact_name, t.contact_phone, String(t.contact_phone || '').replace(/\D/g, ''), ...t.destinations].join(' ')) %>"
+                  data-dest="<%= norm(t.destinations.join('|')) %>"
+                  data-days="<%= days.join(',') %>"
+                  data-insured="<%= insured ? 'si' : 'no' %>">
+                <td>
+                  <a class="tf-name" href="/personas/transportes/<%= t.id %>">
+                    <span class="tf-badge"><%- icon('truck') %></span>
+                    <span><strong><%= t.name %></strong><small><%= t.code %><% if (t.id_number) { %> · <%= t.id_number %><% } %></small></span>
+                  </a>
+                </td>
+                <td>
+                  <div class="tf-line"><%- icon('user') %><%= t.contact_name %></div>
+                  <div class="tf-line tf-sub"><%- icon('phone') %><%= t.contact_phone %></div>
+                </td>
+                <td>
+                  <div class="tf-days tf-days-mini" title="<%= describeDays(t.departure_days) %>">
+                    <% WEEKDAYS.forEach((d) => { %><span class="tf-day <%= days.includes(d.key) ? 'on' : '' %>"><%= d.label.slice(0, 2) %></span><% }) %>
+                  </div>
+                </td>
+                <td><div class="tf-times"><% times.forEach((h) => { %><span class="tf-time"><%= h %></span><% }) %></div></td>
+                <td>
+                  <div class="tf-dests" title="<%= t.destinations.join(', ') %>">
+                    <% shown.forEach((d) => { %><span class="tf-dest"><%- icon('pin') %><%= d %></span><% }) %>
+                    <% if (rest > 0) { %><span class="tf-dest tf-more">+<%= rest %></span><% } %>
+                    <% if (!t.destinations.length) { %><span class="muted">—</span><% } %>
+                  </div>
+                </td>
+                <td style="text-align: center;">
+                  <span class="tf-state <%= insured ? 'on' : '' %>" title="<%= insured ? 'Mercadería asegurada' : 'Sin seguro' %>"><%- icon(insured ? 'shield' : 'x') %></span>
+                </td>
+                <td class="actions-cell">
+                  <a class="btn secondary icon-btn" href="/personas/transportes/<%= t.id %>" title="Ver" aria-label="Ver"><%- include('../partials/action-icon', { name: 'ver' }) %></a>
+                  <% if (hasPermission('transportes', 'modificar')) { %>
+                    <a class="btn secondary icon-btn" href="/personas/transportes/<%= t.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
+                  <% } %>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <p class="empty" id="transport-empty" hidden>Ningún transporte coincide con la búsqueda.</p>
+    <% } %>
+  </section>
 </div>
 
 <script>
-  // Al elegir un transporte o un destino se filtra de inmediato.
-  ['filter-transporte', 'filter-destino'].forEach((id) => {
-    document.getElementById(id).addEventListener('change', () => document.getElementById('transport-filters').submit());
-  });
+  // Búsqueda por referencia: cada palabra escrita debe aparecer en alguna parte del transporte
+  // (código, nombre, RUC, contacto, teléfono o destinos), sin distinguir tildes ni mayúsculas.
+  (function () {
+    const form = document.getElementById('transport-filters');
+    const rows = Array.from(document.querySelectorAll('[data-row]'));
+    const q = document.getElementById('filter-q');
+    const dest = document.getElementById('filter-destino');
+    const day = document.getElementById('filter-dia');
+    const insured = document.getElementById('filter-seguro');
+    const clear = document.getElementById('filter-clear');
+    const count = document.getElementById('transport-count');
+    const empty = document.getElementById('transport-empty');
+    const norm = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+    function apply() {
+      const words = norm(q.value).split(/\s+/).filter(Boolean);
+      const destRef = norm(dest.value);
+      let visible = 0;
+      rows.forEach((row) => {
+        const ok = words.every((w) => row.dataset.text.includes(w))
+          && (!destRef || row.dataset.dest.split('|').some((d) => d.includes(destRef)))
+          && (!day.value || row.dataset.days.split(',').includes(day.value))
+          && (!insured.value || row.dataset.insured === insured.value);
+        row.hidden = !ok;
+        if (ok) visible += 1;
+      });
+      if (count) count.textContent = `Mostrando ${visible} de ${rows.length}`;
+      if (empty) empty.hidden = visible > 0 || !rows.length;
+      const active = Boolean(q.value.trim() || dest.value.trim() || day.value || insured.value);
+      clear.hidden = !active;
+      // La dirección guarda los buscadores, para volver a la misma búsqueda o compartirla.
+      const params = new URLSearchParams();
+      if (q.value.trim()) params.set('q', q.value.trim());
+      if (dest.value.trim()) params.set('destino', dest.value.trim());
+      if (day.value) params.set('dia', day.value);
+      if (insured.value) params.set('seguro', insured.value);
+      const qs = params.toString();
+      history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : ''));
+    }
+
+    [q, dest].forEach((el) => el.addEventListener('input', apply));
+    [day, insured].forEach((el) => el.addEventListener('change', apply));
+    form.addEventListener('submit', (e) => { e.preventDefault(); apply(); });
+    clear.addEventListener('click', () => { q.value = ''; dest.value = ''; day.value = ''; insured.value = ''; apply(); q.focus(); });
+    apply();
+  })();
 </script>
 
 <%- include('../partials/footer') %>

@@ -61,31 +61,24 @@ async function saveChildren(tx, transportId, destinations, rates) {
   }
 }
 
+// Lista: se envían todos los transportes y la búsqueda por referencia (parte del texto, sin
+// distinguir tildes ni mayúsculas) se hace en la pantalla mientras se escribe. Los parámetros
+// q / destino / dia / seguro de la dirección rellenan los buscadores al abrirla.
 router.get('/', requirePermission('transportes', 'consultar'), asyncHandler(async (req, res) => {
-  const search = req.query.q?.trim() || '';
-  const transportFilter = Number(req.query.transporte) || null;
-  const destinationFilter = req.query.destino?.trim() || '';
-  const like = `%${search}%`;
   const transports = await db.prepare(`
-    SELECT t.*,
-      (SELECT string_agg(d.name, ', ' ORDER BY d.position) FROM transport_destinations d WHERE d.transport_id = t.id) AS destinations
+    SELECT t.id, t.code, t.name, t.id_number, t.contact_name, t.contact_phone, t.departure_days, t.departure_times, t.insured,
+      COALESCE((SELECT json_agg(d.name ORDER BY d.position) FROM transport_destinations d WHERE d.transport_id = t.id), '[]'::json) AS destinations
     FROM transports t
-    WHERE (t.code ILIKE ? OR t.name ILIKE ? OR COALESCE(t.id_number, '') ILIKE ? OR t.contact_name ILIKE ?
-       OR EXISTS (SELECT 1 FROM transport_destinations d WHERE d.transport_id = t.id AND d.name ILIKE ?))
-      AND (?::int IS NULL OR t.id = ?::int)
-      AND (?::text = '' OR EXISTS (SELECT 1 FROM transport_destinations d WHERE d.transport_id = t.id AND lower(d.name) = lower(?::text)))
     ORDER BY t.name
-  `).all(like, like, like, like, like, transportFilter, transportFilter, destinationFilter, destinationFilter);
+  `).all();
+  for (const t of transports) if (typeof t.destinations === 'string') t.destinations = JSON.parse(t.destinations);
 
-  // Opciones de los filtros: todos los transportes y todos los destinos registrados.
-  const transportOptions = await db.prepare('SELECT id, code, name FROM transports ORDER BY name').all();
-  const destinationOptions = (await db.prepare(`
-    SELECT MIN(name) AS name FROM transport_destinations GROUP BY lower(name) ORDER BY lower(MIN(name))
-  `).all()).map((d) => d.name);
-
+  const destinationOptions = [...new Map(transports.flatMap((t) => t.destinations).map((d) => [d.toLowerCase(), d])).values()]
+    .sort((x, y) => x.localeCompare(y, 'es'));
+  const text = (v) => String(v ?? '').trim().slice(0, 100);
   res.render('people/transports-list', {
-    transports, search, describeDays, transportOptions, destinationOptions,
-    filters: { transporte: transportFilter, destino: destinationFilter }
+    transports, describeDays, destinationOptions, WEEKDAYS, icon,
+    filters: { q: text(req.query.q), destino: text(req.query.destino), dia: text(req.query.dia), seguro: text(req.query.seguro) }
   });
 }));
 
