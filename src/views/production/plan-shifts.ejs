@@ -1,24 +1,26 @@
 <%- include('../partials/production-header', { currentPage: 'plan-shifts' }) %>
 <%- include('../partials/plan-tabs', { active: 'shift' }) %>
 
-<div class="ps-head">
+<div class="tf-view ps-view">
+<div class="tf-title tf-title-bar ps-head">
+  <span class="tf-title-badge"><%- icon('clock') %></span>
   <div>
-    <h1 style="margin-bottom: 0.2rem;">Planificar producción · Por turno</h1>
-    <p class="muted" style="margin: 0;">Reparte la cola de cada máquina en los turnos: cantidad, tiempo estimado, operador y cierre con lo producido.</p>
+    <h1>Planificar producción · Por turno</h1>
+    <p class="muted">Reparte la cola de cada máquina en los turnos: cantidad, tiempo estimado, operador y cierre con lo producido.</p>
   </div>
-  <div class="ps-badges">
+  <div class="tf-title-actions ps-badges">
     <span class="ps-now" data-ps-now></span>
     <span class="ps-missing" data-ps-missing hidden></span>
   </div>
 </div>
 
-<section class="card ps-toolbar">
+<section class="tf-card ps-toolbar">
   <div class="ps-picker">
     <div class="ps-picker-head">
-      <strong>Máquinas</strong>
+      <h2 class="tf-card-head"><span class="tf-badge"><%- icon('cpu') %></span>Máquinas</h2>
       <span>
-        <button type="button" class="btn secondary ps-mini" data-ps-all>Todas</button>
-        <button type="button" class="btn secondary ps-mini" data-ps-none>Ninguna</button>
+        <button type="button" class="btn secondary ps-mini" data-ps-all><%- icon('check') %> Todas</button>
+        <button type="button" class="btn secondary ps-mini" data-ps-none><%- icon('x') %> Ninguna</button>
       </span>
     </div>
     <% if (machines.length === 0) { %>
@@ -33,7 +35,7 @@
   </div>
   <div class="ps-nav">
     <button type="button" class="btn secondary ps-mini" data-ps-prev aria-label="Anterior">◀</button>
-    <input type="date" data-ps-date aria-label="Fecha" value="<%= today %>">
+    <div class="tf-in ps-date-in"><%- icon('calendar') %><input type="date" data-ps-date aria-label="Fecha" value="<%= today %>"></div>
     <button type="button" class="btn secondary ps-mini" data-ps-today>Hoy</button>
     <button type="button" class="btn secondary ps-mini" data-ps-next aria-label="Siguiente">▶</button>
     <span class="ps-seg" role="group" aria-label="Vista">
@@ -41,16 +43,17 @@
       <button type="button" data-ps-view="7">Semana</button>
     </span>
     <% if (canModify) { %><button type="button" class="btn ps-distribute" data-ps-distribute>⚡ Distribuir</button><% } %>
-    <% if (canConfigure) { %><a class="ps-config" href="/produccion/configuracion#turnos" title="Turnos y parámetros">⚙ Turnos</a><% } %>
+    <% if (canConfigure) { %><a class="btn secondary ps-mini ps-config" href="/produccion/configuracion#turnos" title="Turnos y parámetros"><%- icon('gear') %> Turnos</a><% } %>
   </div>
 </section>
 
-<div class="card ps-empty" data-ps-empty hidden>
-  <div style="font-size: 2.2rem;" aria-hidden="true">🕒</div>
+<div class="tf-card ps-empty" data-ps-empty hidden>
+  <span class="ps-empty-icon" aria-hidden="true"><%- icon('clock') %></span>
   <p><strong>Selecciona una o más máquinas para ver sus turnos.</strong></p>
 </div>
 <div class="ps-grid-wrap" data-ps-wrap hidden>
   <table class="ps-grid" data-ps-grid></table>
+</div>
 </div>
 
 <!-- Ventana genérica -->
@@ -71,7 +74,9 @@
 <div class="ps-toast" data-ps-toast role="status" hidden></div>
 
 <style>
-  .ps-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.8rem; }
+  main { max-width: 1700px; }
+  .ps-head { align-items: flex-start; }
+  .ps-head .tf-title-actions { align-self: center; }
   .ps-badges { display: flex; gap: 0.5rem; flex-wrap: wrap; }
   .ps-now, .ps-missing { border-radius: 999px; padding: 0.3rem 0.8rem; font-size: 0.85rem; font-weight: 700; }
   .ps-now { background: var(--green-bg, #ecfdf5); color: var(--green-text, #047857); border: 1px solid var(--green-border, #a7f3d0); }
@@ -80,8 +85,12 @@
   .ps-missing[hidden] { display: none; }
   .ps-toolbar { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: flex-end; margin-bottom: 1rem; }
   .ps-picker { flex: 1; min-width: 280px; }
-  .ps-picker-head { display: flex; gap: 0.8rem; align-items: center; margin-bottom: 0.4rem; }
-  .ps-mini { padding: 0.3rem 0.65rem; }
+  .ps-picker-head { display: flex; gap: 0.8rem; align-items: center; margin-bottom: 0.5rem; }
+  .ps-picker-head .tf-card-head { margin: 0; }
+  .ps-mini { padding: 0.3rem 0.65rem; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.3rem; }
+  .ps-mini .tf-i { width: 14px; height: 14px; }
+  .ps-date-in > input { width: auto; padding: 0.35rem 0.55rem 0.35rem 2rem; min-height: 2.1rem; border-radius: 8px; }
+  .ps-toolbar { align-items: center; }
   .ps-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
   .ps-chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.25rem 0.6rem; border-radius: 999px; border: 1px solid var(--border, var(--border-strong, #cbd5e1)); background: var(--card); font-size: 0.85rem; cursor: pointer; }
   .ps-chip input { width: auto; margin: 0; accent-color: var(--mc); }
@@ -91,11 +100,13 @@
   .ps-nav input[type="date"] { width: auto; }
   .ps-seg { display: inline-flex; border: 1px solid var(--border, var(--border-strong, #cbd5e1)); border-radius: 10px; overflow: hidden; }
   .ps-seg button { border: none; background: var(--card); padding: 0.35rem 0.8rem; cursor: pointer; font-weight: 600; color: var(--text-2, #475569); }
-  .ps-seg button.active { background: #0f172a; color: #fff; }
+  .ps-seg button.active { background: var(--tf-p); color: #fff; }
   .ps-distribute { background: #7c3aed; border-color: #7c3aed; }
   .ps-distribute:hover { background: #6d28d9; border-color: #6d28d9; }
-  .ps-config { font-size: 0.85rem; font-weight: 600; }
+  .ps-config { text-decoration: none; }
   .ps-empty { text-align: center; padding: 2rem 1rem; }
+  .ps-empty-icon { display: inline-flex; width: 56px; height: 56px; border-radius: 16px; align-items: center; justify-content: center; background: color-mix(in srgb, var(--tf-p) 12%, var(--card)); color: var(--tf-p); }
+  .ps-empty-icon .tf-i { width: 30px; height: 30px; }
   .ps-empty[hidden], .ps-grid-wrap[hidden] { display: none; }
 
   .ps-grid-wrap { overflow: auto; border: 1px solid var(--border, var(--border)); border-radius: 14px; background: var(--card); box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06); max-height: calc(100vh - 140px); }
@@ -104,7 +115,7 @@
   .ps-grid thead th { position: sticky; top: 0; z-index: 3; background: var(--surface, #f8fafc); }
   .ps-grid thead tr:nth-child(2) th { top: 34px; }
   .ps-grid .ps-mcol { position: sticky; left: 0; z-index: 2; background: var(--card); min-width: 170px; max-width: 190px; }
-  .ps-grid thead .ps-mcol { z-index: 4; background: var(--surface, #f8fafc); }
+  .ps-grid thead .ps-mcol { z-index: 4; background: var(--surface, #f8fafc); padding: 0.45rem 0.6rem; text-align: left; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--tf-p); }
   .ps-date { padding: 0.45rem 0.6rem; font-size: 0.82rem; font-weight: 800; color: var(--text-2, #334155); text-transform: capitalize; text-align: left; height: 34px; box-sizing: border-box; }
   .ps-date.today { color: var(--green-text, #047857); }
   .ps-shift-h { padding: 0.45rem 0.6rem; text-align: left; border-top: 4px solid var(--sc); min-width: 250px; }
@@ -135,7 +146,7 @@
   .ps-state.en_curso { background: var(--blue-bg, #dbeafe); color: var(--blue-text, #1d4ed8); }
   .ps-state.cerrado { background: var(--surface-2, #e2e8f0); color: var(--text-2, #334155); }
   .ps-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
-  .ps-card { background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--mc); border-radius: 9px; padding: 0.35rem 0.45rem; font-size: 0.8rem; }
+  .ps-card { background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--mc); border-radius: 9px; padding: 0.35rem 0.45rem; font-size: 0.8rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); }
   .ps-card[draggable="true"] { cursor: grab; }
   .ps-card.dragging { opacity: 0.4; }
   .ps-card-top { display: flex; gap: 0.35rem; align-items: baseline; }

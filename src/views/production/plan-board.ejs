@@ -1,26 +1,32 @@
 <%- include('../partials/production-header', { currentPage: 'plan-board' }) %>
 <%- include('../partials/plan-tabs', { active: 'machine' }) %>
 
-<div class="pb-head">
+<div class="tf-view pb-view">
+<div class="tf-title tf-title-bar pb-head">
+  <span class="tf-title-badge"><%- icon('cpu') %></span>
   <div>
-    <h1 style="margin-bottom: 0.2rem;">Planificar producción</h1>
-    <p class="muted" style="margin: 0;">Cada máquina muestra dentro la orden en ejecución y debajo su cola en secuencia.</p>
+    <h1>Planificar producción</h1>
+    <p class="muted">Cada máquina muestra dentro la orden en ejecución y debajo su cola en secuencia.</p>
+    <div class="tf-meta pb-pending" data-pb-pending></div>
   </div>
-  <div class="pb-head-side">
-    <div class="pb-pending" data-pb-pending></div>
-    <% if (canShutdown && machines.length) { %>
+  <% if (canShutdown && machines.length) { %>
+    <div class="tf-title-actions">
       <button type="button" class="btn pb-shutdown" data-pb-shutdown title="Detiene todas las máquinas de todas las áreas">⏻ Apagar planta</button>
-    <% } %>
-  </div>
+    </div>
+  <% } %>
 </div>
 
 <!-- 1. Selección de máquinas -->
-<section class="pb-picker card" data-pb-picker>
+<section class="tf-card pb-picker" data-pb-picker>
   <div class="pb-picker-head">
-    <strong><span class="pb-step">1</span> Selecciona las máquinas que vas a programar</strong>
+    <h2 class="tf-card-head"><span class="pb-step">1</span>Selecciona las máquinas que vas a programar</h2>
     <span class="pb-picker-actions">
-      <button type="button" class="btn secondary" data-pb-all>Todas</button>
-      <button type="button" class="btn secondary" data-pb-none>Ninguna</button>
+      <% if (machines.length) { %>
+        <div class="tf-in pb-search"><%- icon('search') %><input type="search" data-pb-search placeholder="Buscar orden, pedido, cliente o producto en el tablero…" title="Resalta en el tablero las órdenes que contienen lo escrito" autocomplete="off"></div>
+        <span class="pb-hits" data-pb-hits aria-live="polite"></span>
+      <% } %>
+      <button type="button" class="btn secondary tf-btn-sm" data-pb-all><%- icon('check') %> Todas</button>
+      <button type="button" class="btn secondary tf-btn-sm" data-pb-none><%- icon('x') %> Ninguna</button>
     </span>
   </div>
   <% if (machines.length === 0) { %>
@@ -48,11 +54,13 @@
 </section>
 
 <!-- 2. Tablero -->
-<div class="pb-empty card" data-pb-empty hidden>
-  <div style="font-size: 2.2rem;" aria-hidden="true">🏭</div>
+<div class="tf-card pb-empty" data-pb-empty hidden>
+  <span class="pb-empty-icon" aria-hidden="true"><%- icon('cpu') %></span>
   <p><strong>Selecciona una o más máquinas para ver su programación.</strong></p>
+  <p class="muted">Marca arriba las máquinas; la selección se recuerda en este equipo.</p>
 </div>
 <div class="pb-board" data-pb-board></div>
+</div>
 
 <!-- Ilustraciones -->
 <% machineTypes.forEach((t) => { %>
@@ -79,19 +87,26 @@
 <div class="pb-toast" data-pb-toast role="status" hidden></div>
 
 <style>
-  .pb-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
-  .pb-head-side { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  main { max-width: 1700px; }
+  .pb-head { align-items: flex-start; }
+  .pb-head .tf-title-actions { align-self: center; }
   .pb-shutdown { background: #b91c1c; border-color: #b91c1c; font-weight: 800; white-space: nowrap; }
   .pb-shutdown:hover { background: #991b1b; border-color: #991b1b; }
-  .pb-pending { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-  .pb-pending span { background: var(--card, var(--card)); border: 1px solid var(--border, var(--border)); border-radius: 999px; padding: 0.3rem 0.75rem; font-size: 0.85rem; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06); }
-  .pb-pending strong { color: var(--amber-text, #b45309); }
+  .pb-pending { margin-top: 0.45rem; }
+  .pb-pending .tf-pill strong { color: var(--amber-text, #b45309); }
+  .pb-pending .tf-pill.pb-zero strong { color: var(--success); }
 
-  .pb-picker { margin-bottom: 1.2rem; }
-  .pb-picker-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
-  .pb-picker-actions { display: flex; gap: 0.4rem; }
-  .pb-picker-actions .btn { padding: 0.3rem 0.7rem; }
-  .pb-step { display: inline-flex; width: 24px; height: 24px; border-radius: 50%; background: #0f172a; color: #fff; align-items: center; justify-content: center; font-size: 0.8rem; margin-right: 0.35rem; }
+  .pb-picker { margin-bottom: 1.1rem; }
+  .pb-picker-head { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem 1rem; flex-wrap: wrap; }
+  .pb-picker-head .tf-card-head { margin: 0; }
+  .pb-picker-actions { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; flex: 0 0 auto; }
+  .pb-picker-actions .btn .tf-i { width: 14px; height: 14px; vertical-align: -2px; }
+  .pb-search { width: 300px; max-width: 100%; }
+  .pb-search > input { width: 100%; padding: 0.35rem 0.55rem 0.35rem 2rem; font-size: 0.88rem; min-height: 2rem; border-radius: 8px; }
+  .pb-search > input:focus { outline: none; border-color: var(--tf-p); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tf-p) 20%, transparent); }
+  .pb-hits { font-size: 0.8rem; font-weight: 700; color: var(--tf-p); white-space: nowrap; }
+  .pb-hits:empty { display: none; }
+  .pb-step { display: inline-flex; width: 24px; height: 24px; border-radius: 8px; background: var(--tf-p); color: #fff; align-items: center; justify-content: center; font-size: 0.8rem; }
   .pb-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.8rem; margin-top: 0.8rem; }
   .pb-group { border: 1px solid var(--ms); border-left: 5px solid var(--mc); border-radius: 12px; padding: 0.5rem 0.7rem; background: linear-gradient(90deg, var(--ms), var(--card) 70%); }
   .pb-group-title { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: var(--mc); margin-bottom: 0.4rem; }
@@ -103,17 +118,23 @@
   .pb-chip:has(input:checked) { border-color: var(--mc); background: var(--ms); }
 
   .pb-empty { text-align: center; padding: 2rem 1rem; }
+  .pb-empty p { margin: 0.3rem 0 0; }
+  .pb-empty-icon { display: inline-flex; width: 56px; height: 56px; border-radius: 16px; align-items: center; justify-content: center; background: color-mix(in srgb, var(--tf-p) 12%, var(--card)); color: var(--tf-p); }
+  .pb-empty-icon .tf-i { width: 30px; height: 30px; }
+  /* Búsqueda en el tablero: resalta las órdenes que coinciden y atenúa el resto. */
+  .pb-board.pb-searching .pb-qcard:not(.pb-hit), .pb-board.pb-searching .pb-active:not(.pb-hit) { opacity: 0.35; }
+  .pb-hit { outline: 3px solid var(--tf-a); outline-offset: 1px; }
   .pb-empty[hidden] { display: none; }
-  .pb-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.2rem; align-items: start; }
+  .pb-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.2rem; align-items: start; }
   .pb-col { display: flex; flex-direction: column; align-items: stretch; }
 
   /* Cuadro de la máquina: la OP activa va DENTRO */
-  .pb-machine { border: 4px solid var(--mc); border-radius: 16px; background: var(--card); box-shadow: 0 8px 22px rgba(15, 23, 42, 0.1); overflow: hidden; }
+  .pb-machine { border: 3px solid var(--mc); border-radius: 16px; background: var(--card); box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08); overflow: hidden; }
   .pb-machine-head { display: flex; gap: 0.6rem; align-items: center; padding: 0.6rem 0.75rem; background: linear-gradient(90deg, var(--ms), var(--card)); border-bottom: 1px solid var(--ms); }
   .pb-machine-head svg { flex: none; }
   .pb-machine-titles { flex: 1; min-width: 0; line-height: 1.25; }
   .pb-code { font-weight: 800; color: #fff; background: var(--mc); border-radius: 999px; padding: 0.1rem 0.55rem; font-size: 0.82rem; white-space: nowrap; display: inline-block; }
-  .pb-machine-name { font-weight: 700; display: block; margin-top: 0.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pb-machine-name { font-weight: 700; display: block; margin-top: 0.2rem; overflow-wrap: anywhere; line-height: 1.2; }
   .pb-area { font-size: 0.75rem; color: var(--muted-2, #64748b); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
   .pb-opstatus { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.78rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 999px; color: var(--oc); background: color-mix(in srgb, var(--oc) 12%, var(--card)); border: 1px solid color-mix(in srgb, var(--oc) 35%, var(--card)); white-space: nowrap; }
   .pb-opstatus::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--oc); }
@@ -124,9 +145,12 @@
   .pb-active-label::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #2563eb; animation: pb-pulse 1.4s infinite; }
   .pb-free { text-align: center; padding: 1rem 0.5rem; color: var(--muted-2, #64748b); font-weight: 600; border: 2px dashed var(--border-strong, #cbd5e1); border-radius: 12px; background: var(--card); }
   .pb-waiting { display: block; margin-top: 0.3rem; font-size: 0.8rem; color: var(--red-text, #b91c1c); font-weight: 600; }
-  .pb-card-code { font-weight: 800; font-size: 1rem; }
+  .pb-card-code { font-weight: 800; font-size: 1rem; color: var(--text-strong, inherit); text-decoration: none; }
+  a.pb-card-code:hover { color: var(--mc); text-decoration: underline; }
   .pb-card-line { font-size: 0.82rem; color: var(--text-2, #475569); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pb-card-meta { display: flex; flex-wrap: wrap; gap: 0.35rem 0.8rem; font-size: 0.78rem; color: var(--text-2, #334155); margin-top: 0.3rem; }
+  .pb-card-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.4rem; font-size: 0.76rem; color: var(--text-2, #334155); margin-top: 0.35rem; }
+  .pb-card-meta > span { padding: 0.05rem 0.45rem; border-radius: 999px; background: var(--surface, #f1f5f9); border: 1px solid var(--border); }
+  .pb-card-meta > span.pb-late { background: var(--red-bg, #fef2f2); border-color: var(--red-border, #fecaca); }
   .pb-card-meta b { font-weight: 700; }
   .pb-machine-actions { display: flex; gap: 0.4rem; margin-top: 0.6rem; }
   .pb-machine-actions .btn { flex: 1; justify-content: center; display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.4rem 0.6rem; }
@@ -143,7 +167,8 @@
   .pb-queue { list-style: none; margin: 0; padding: 0.55rem; border: 2px dashed color-mix(in srgb, var(--mc) 45%, var(--card)); border-radius: 14px; background: color-mix(in srgb, var(--ms) 45%, var(--card)); display: flex; flex-direction: column; gap: 0.45rem; min-height: 56px; }
   .pb-queue-title { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-2, #64748b); padding: 0 0.2rem; display: flex; justify-content: space-between; }
   .pb-queue-empty { font-size: 0.85rem; color: var(--faint, #94a3b8); text-align: center; padding: 0.6rem; }
-  .pb-qcard { display: flex; gap: 0.55rem; align-items: flex-start; background: var(--card); border: 1px dashed var(--border-strong, #cbd5e1); border-radius: 10px; padding: 0.45rem 0.55rem; font-size: 0.9rem; }
+  .pb-qcard { display: flex; gap: 0.55rem; align-items: flex-start; background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--mc); border-radius: 10px; padding: 0.5rem 0.6rem; font-size: 0.9rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); transition: box-shadow 0.15s, opacity 0.15s; }
+  .pb-qcard:hover { box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1); }
   .pb-qcard[draggable="true"] { cursor: grab; }
   .pb-qcard.dragging { opacity: 0.4; }
   .pb-qcard.drop-before { box-shadow: 0 -3px 0 var(--mc); }
@@ -152,7 +177,7 @@
   .pb-qbody { flex: 1; min-width: 0; }
   .pb-qcard .pb-card-code { font-size: 0.9rem; }
   .pb-qtools { display: flex; flex-wrap: wrap; gap: 0.2rem; margin-top: 0.35rem; }
-  .pb-tool { border: 1px solid var(--border, var(--border)); background: var(--card); border-radius: 7px; padding: 0.1rem 0.4rem; font-size: 0.78rem; cursor: pointer; color: var(--text-2, #334155); }
+  .pb-tool { border: 1px solid var(--border, var(--border)); background: color-mix(in srgb, var(--ms) 35%, var(--card)); border-radius: 999px; padding: 0.12rem 0.5rem; font-size: 0.76rem; font-weight: 600; cursor: pointer; color: var(--text-2, #334155); }
   .pb-tool:hover:not(:disabled) { border-color: var(--mc); color: var(--mc); }
   .pb-tool:disabled { opacity: 0.35; cursor: default; }
   .pb-tool.danger:hover { border-color: #dc2626; color: var(--red-text, #dc2626); }
@@ -219,6 +244,7 @@
     const PROCESS_LABELS = <%- JSON.stringify(processLabels) %>;
     const CAN = <%- JSON.stringify({ modify: canModify, open: canOpenOrders, record: canRecord }) %>;
     const STORAGE_KEY = 'planBoardMachines';
+    const PROCESS_ICONS = <%- JSON.stringify({ extrusion: icon('layers'), impresion: icon('printer'), sellado: icon('scissors') }) %>;
     let pending = <%- JSON.stringify(pending) %>;
     let machines = ALL;
 
@@ -259,7 +285,7 @@
 
     function renderPending() {
       document.querySelector('[data-pb-pending]').innerHTML = Object.entries(PROCESS_LABELS)
-        .map(([key, label]) => `<span>${esc(label)}: <strong>${pending[key] || 0}</strong> pendientes</span>`).join('');
+        .map(([key, label]) => `<span class="tf-pill ${pending[key] ? '' : 'pb-zero'}">${PROCESS_ICONS[key] || ''}${esc(label)}: <strong>${pending[key] || 0}</strong> pendiente${pending[key] === 1 ? '' : 's'}</span>`).join('');
     }
 
     // ---- Tarjetas ----
@@ -365,7 +391,27 @@
       board.innerHTML = shown.map(machineColumn).join('');
       empty.hidden = shown.length > 0 || checks.length === 0;
       renderPending();
+      highlight();
     }
+
+    // ---- Búsqueda en el tablero: cada palabra escrita debe aparecer en la orden ----
+    const searchInput = document.querySelector('[data-pb-search]');
+    const hitsEl = document.querySelector('[data-pb-hits]');
+    const plain = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    function highlight() {
+      if (!searchInput) return;
+      const words = plain(searchInput.value).split(/\s+/).filter(Boolean);
+      const cards = [...board.querySelectorAll('.pb-qcard, .pb-active')];
+      let hits = 0;
+      cards.forEach((card) => {
+        const hit = words.length > 0 && words.every((w) => plain(card.textContent).includes(w));
+        card.classList.toggle('pb-hit', hit);
+        if (hit) hits++;
+      });
+      board.classList.toggle('pb-searching', words.length > 0);
+      hitsEl.textContent = words.length ? `${hits} coincidencia${hits === 1 ? '' : 's'}` : '';
+    }
+    searchInput?.addEventListener('input', highlight);
 
     async function refresh() {
       const response = await fetch('/produccion/planificar/datos', { headers: { accept: 'application/json' } });
