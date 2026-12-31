@@ -110,7 +110,14 @@
                   <% if (pct !== null) { %><div class="pl-bar"><i style="width: <%= Math.min(100, pct) %>%;"></i></div><% } %>
                 <% } else { %><span class="muted">Sin avance</span><% } %>
               </td>
-              <td class="actions-cell"><a class="btn secondary icon-btn" href="/produccion/ordenes/<%= order.production_id %>" title="Abrir" aria-label="Abrir"><%- include('../partials/action-icon', { name: 'abrir' }) %></a></td>
+              <td class="actions-cell">
+                <div class="pl-actions">
+                  <% if (order.sales_order_id && order.item_id) { %>
+                    <a class="btn secondary icon-btn" target="_blank" rel="noopener" href="/produccion/pedidos/<%= order.sales_order_id %>/items/<%= order.item_id %>/hoja?area=<%= order.process %>" title="Imprimir orden de producción (hoja de <%= order.process_label %>)" aria-label="Imprimir orden de producción"><%- icon('printer') %></a>
+                  <% } %>
+                  <a class="btn secondary icon-btn" href="/produccion/ordenes/<%= order.production_id %>" title="Abrir" aria-label="Abrir"><%- include('../partials/action-icon', { name: 'abrir' }) %></a>
+                </div>
+              </td>
             </tr>
           <% }) %>
         </tbody>
@@ -122,6 +129,8 @@
 </div>
 
 <style>
+  .pl-actions { display: flex; gap: 0.35rem; justify-content: flex-end; align-items: center; }
+  .pl-actions .tf-i { width: 16px; height: 16px; }
   .pl-filters { grid-template-columns: minmax(0, 2.2fr) repeat(3, minmax(0, 1fr)) auto; }
   @media (max-width: 1000px) { .pl-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pl-filters .tf-f-q { grid-column: 1 / -1; } }
   .tf-title-actions .btn .tf-i { width: 15px; height: 15px; vertical-align: -2px; }

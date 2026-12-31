@@ -242,7 +242,7 @@ async function renderOrderList(req, res, process) {
     SELECT
       po.id AS production_id, po.process, po.status, po.created_at,
       so.id AS sales_order_id, so.code AS sales_order_code, so.client, so.delivery_date,
-      soi.item_number, soi.product,
+      soi.id AS item_id, soi.item_number, soi.product,
       COALESCE(eo.extrusion_code, io.impresion_code, se.sellado_code) AS order_code,
       se.is_manual, se.manual_client, se.manual_product
     FROM production_orders po
