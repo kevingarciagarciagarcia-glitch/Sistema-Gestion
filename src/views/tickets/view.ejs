@@ -109,7 +109,7 @@
       <% if (files.length) { %>
         <div class="tk-files">
           <% files.forEach((f) => { %>
-            <a href="/tickets/adjuntos/<%= f.id %>" target="_blank" rel="noopener" class="tk-thumb" title="<%= f.filename %>"><img src="/tickets/adjuntos/<%= f.id %>" alt="<%= f.filename %>" loading="lazy"></a>
+            <a href="/tickets/adjuntos/<%= f.id %>" target="_blank" rel="noopener" class="tk-thumb" title="<%= f.filename %>" data-filename="<%= f.filename %>"><img src="/tickets/adjuntos/<%= f.id %>" alt="<%= f.filename %>" loading="lazy"></a>
           <% }) %>
         </div>
       <% } %>
@@ -132,7 +132,7 @@
             <p class="tk-text"><%= item.body %></p>
             <% if (item.files.length) { %>
               <div class="tk-files">
-                <% item.files.forEach((f) => { %><a href="/tickets/adjuntos/<%= f.id %>" target="_blank" rel="noopener" class="tk-thumb" title="<%= f.filename %>"><img src="/tickets/adjuntos/<%= f.id %>" alt="<%= f.filename %>" loading="lazy"></a><% }) %>
+                <% item.files.forEach((f) => { %><a href="/tickets/adjuntos/<%= f.id %>" target="_blank" rel="noopener" class="tk-thumb" title="<%= f.filename %>" data-filename="<%= f.filename %>"><img src="/tickets/adjuntos/<%= f.id %>" alt="<%= f.filename %>" loading="lazy"></a><% }) %>
               </div>
             <% } %>
           </article>

@@ -1,6 +1,7 @@
 <%#
-  Ventana emergente para previsualizar las imágenes de referencia de impresión.
-  Se abre al hacer clic en cualquier enlace a /pedidos/imagenes/:id (miniaturas y «🖼 Imagen de impresión»).
+  Ventana emergente para ver las imágenes sin salir de la página.
+  Se abre al hacer clic en cualquier enlace a /pedidos/imagenes/:id (miniaturas y «🖼 Imagen de impresión»),
+  a /tickets/adjuntos/:id (capturas de los reportes) o con data-lightbox. El título sale de data-lb-title.
   Ctrl/⌘ + clic o clic central siguen abriendo la imagen en otra pestaña.
   El nombre mostrado sale de data-filename del enlace (si existe).
 %>
@@ -84,8 +85,13 @@
     const downloadLink = box.querySelector('[data-lb-download]');
     let lastFocus = null;
 
-    function openLightbox(url, name) {
+    const titleEl = box.querySelector('#img-lightbox-title');
+    const DEFAULT_TITLE = titleEl.textContent;
+
+    function openLightbox(url, name, title) {
       lastFocus = document.activeElement;
+      titleEl.textContent = title || DEFAULT_TITLE;
+      img.alt = title || DEFAULT_TITLE;
       nameEl.textContent = name || '';
       openLink.href = url;
       downloadLink.href = url;
@@ -111,12 +117,13 @@
 
     document.addEventListener('click', (event) => {
       if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      const link = event.target.closest && event.target.closest('a[href^="/pedidos/imagenes/"]');
+      const link = event.target.closest && event.target.closest('a[href^="/pedidos/imagenes/"], a[href^="/tickets/adjuntos/"], a[data-lightbox]');
       if (!link || box.contains(link)) return;
       event.preventDefault();
       event.stopPropagation();
       const name = link.dataset.filename || link.querySelector('img')?.dataset.filename || '';
-      openLightbox(link.getAttribute('href'), name);
+      const title = link.dataset.lbTitle || (link.getAttribute('href').startsWith('/tickets/') ? 'Imagen adjunta' : '');
+      openLightbox(link.getAttribute('href'), name, title);
     }, true);
 
     box.addEventListener('click', (event) => {
