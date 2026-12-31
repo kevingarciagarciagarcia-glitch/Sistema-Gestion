@@ -21,7 +21,7 @@
   %>
   <title>Hoja de producción <%= titleCodes %></title>
   <style>
-    @page { size: A5 portrait; margin: 0; }
+    @page { size: A4 portrait; margin: 0; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #0f172a; background: #cbd5e1; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .tools { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: center; padding: 0.7rem 1rem; background: #0f172a; color: #fff; font-family: system-ui, sans-serif; font-size: 0.9rem; }
@@ -29,37 +29,42 @@
     .tools a.on { background: #fff; color: #0f172a; border-color: #fff; font-weight: 700; }
     .tools .print { background: #16a34a; border-color: #16a34a; font-weight: 700; }
     .tools span { color: #94a3b8; }
-    .sheet { --ac: #0369a1; width: 148mm; height: 210mm; margin: 12px auto; padding: 7mm 7mm 6mm; background: #fff; display: flex; flex-direction: column; gap: 2.2mm; overflow: hidden; box-shadow: 0 6px 24px rgba(15, 23, 42, 0.25); font-size: 8.4pt; line-height: 1.25; }
-    .head { display: grid; grid-template-columns: 1fr auto; gap: 3mm; align-items: center; border-bottom: 0.6mm solid var(--ac); padding-bottom: 2mm; }
-    .brand { display: flex; align-items: center; gap: 2.5mm; min-width: 0; }
-    .brand img { max-height: 11mm; max-width: 30mm; object-fit: contain; }
-    .brand strong { display: block; font-size: 9pt; }
-    .brand small { display: block; color: #475569; font-size: 7pt; }
-    .doc { text-align: right; }
-    .doc .area { display: inline-block; padding: 0.6mm 2.4mm; border-radius: 999px; background: var(--ac); color: #fff; font-weight: 800; font-size: 8pt; letter-spacing: 0.04em; text-transform: uppercase; }
-    .doc .code { display: block; font-size: 15pt; font-weight: 900; margin-top: 0.8mm; color: var(--ac); }
-    .doc svg { display: block; width: 40mm; height: 7mm; margin-left: auto; }
-    h3 { margin: 0 0 1mm; font-size: 7.4pt; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ac); }
-    .box { border: 0.3mm solid #cbd5e1; border-radius: 1.6mm; padding: 1.6mm 2.2mm; }
-    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1mm 3mm; }
+    .sheet { --ac: #0369a1; width: 210mm; height: 297mm; margin: 12px auto; padding: 9mm 10mm 8mm; background: #fff; display: flex; flex-direction: column; gap: 2.4mm; overflow: hidden; box-shadow: 0 6px 24px rgba(15, 23, 42, 0.25); font-size: 9pt; line-height: 1.25; }
+    .head { display: grid; grid-template-columns: 1fr auto; gap: 4mm; align-items: center; border-bottom: 0.7mm solid var(--ac); padding-bottom: 2mm; }
+    .brand { display: flex; align-items: center; gap: 3mm; min-width: 0; }
+    .brand img { max-height: 13mm; max-width: 38mm; object-fit: contain; }
+    .brand strong { display: block; font-size: 11pt; }
+    .brand small { display: block; color: #475569; font-size: 8pt; }
+    .doc { display: flex; align-items: center; gap: 3mm; text-align: right; }
+    .doc .area { display: inline-block; padding: 0.8mm 3mm; border-radius: 999px; background: var(--ac); color: #fff; font-weight: 800; font-size: 8.5pt; letter-spacing: 0.04em; text-transform: uppercase; }
+    .doc .code { display: block; font-size: 17pt; font-weight: 900; color: var(--ac); }
+    .doc svg { display: block; width: 46mm; height: 9mm; }
+    .box { border: 0.3mm solid #cbd5e1; border-left: 1.2mm solid var(--ac); border-radius: 1.4mm; padding: 1.4mm 2.4mm; display: grid; grid-template-columns: 27mm 1fr; gap: 2mm; align-items: center; }
+    .box > h3 { margin: 0; }
+    h3 { margin: 0 0 1mm; font-size: 7.6pt; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ac); }
+    .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1mm 3mm; }
     .grid.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .grid.ped { grid-template-columns: 1fr 1fr 1fr 2.4fr; }
     .f { min-width: 0; }
+    .f.s2 { grid-column: span 2; }
     .f.span { grid-column: 1 / -1; }
-    .f label { display: block; font-size: 6.4pt; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em; }
-    .f b { display: block; font-size: 8.6pt; overflow-wrap: anywhere; }
-    .big b { font-size: 11pt; color: var(--ac); }
-    .sw { display: inline-flex; align-items: center; gap: 0.8mm; margin-right: 2mm; white-space: nowrap; }
-    .sw i { width: 2.6mm; height: 2.6mm; border-radius: 50%; border: 0.25mm solid #64748b; display: inline-block; }
+    .f label { display: block; font-size: 6.6pt; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em; }
+    .f b { display: block; font-size: 9.4pt; overflow-wrap: anywhere; }
+    .big b { font-size: 11.5pt; color: var(--ac); }
+    .sw { display: inline-flex; align-items: center; gap: 0.8mm; margin-right: 2.4mm; white-space: nowrap; }
+    .sw i { width: 2.8mm; height: 2.8mm; border-radius: 50%; border: 0.25mm solid #64748b; display: inline-block; }
+    .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; align-items: start; }
     table { width: 100%; border-collapse: collapse; }
-    th, td { border: 0.25mm solid #cbd5e1; padding: 0.9mm 1.4mm; text-align: left; font-size: 7.8pt; }
-    th { background: color-mix(in srgb, var(--ac) 10%, #fff); color: #0f172a; font-size: 6.6pt; text-transform: uppercase; letter-spacing: 0.03em; }
+    th, td { border: 0.25mm solid #cbd5e1; padding: 0.8mm 1.5mm; text-align: left; font-size: 8.2pt; }
+    th { background: color-mix(in srgb, var(--ac) 10%, #fff); color: #0f172a; font-size: 6.8pt; text-transform: uppercase; letter-spacing: 0.03em; }
     td.n, th.n { text-align: right; }
-    .note { white-space: pre-line; min-height: 7mm; }
+    .note { white-space: pre-line; }
     .control { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-    .control td { height: 6.2mm; }
-    .sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; margin-top: 1mm; }
-    .sign div { border-top: 0.3mm solid #0f172a; padding-top: 0.8mm; text-align: center; font-size: 7pt; color: #334155; margin-top: 7mm; }
-    .foot { display: flex; justify-content: space-between; font-size: 6.4pt; color: #64748b; border-top: 0.25mm dashed #cbd5e1; padding-top: 1mm; }
+    .control td { height: 6.4mm; }
+    .control td.n { color: #94a3b8; font-size: 7pt; }
+    .sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; }
+    .sign div { border-top: 0.3mm solid #0f172a; padding-top: 0.8mm; text-align: center; font-size: 7.6pt; color: #334155; margin-top: 9mm; }
+    .foot { display: flex; justify-content: space-between; font-size: 6.8pt; color: #64748b; border-top: 0.25mm dashed #cbd5e1; padding-top: 1mm; }
     @media print {
       body { background: #fff; }
       .tools { display: none; }
@@ -70,7 +75,7 @@
 </head>
 <body>
   <div class="tools">
-    <strong>Hoja de producción · A5</strong>
+    <strong>Hoja de producción · A4</strong>
     <span>|</span>
     <a href="<%= baseUrl %>" class="<%= area ? '' : 'on' %>">Todas las áreas (<%= allOrders.length %>)</a>
     <% allOrders.forEach((o) => { %>
@@ -95,32 +100,21 @@
 
       <div class="box">
         <h3>Pedido</h3>
-        <div class="grid g3">
-          <div class="f"><label>N° pedido</label><b><%= show(o.sales_order_code) %></b></div>
-          <div class="f"><label>Fecha pedido</label><b><%= fmtDate(o.order_date) %></b></div>
+        <div class="grid ped">
+          <div class="f big"><label>N° pedido</label><b><%= show(o.sales_order_code) %></b></div>
+          <div class="f"><label>Fecha de pedido</label><b><%= fmtDate(o.order_date) %></b></div>
           <div class="f"><label>Entrega máx.</label><b><%= o.delivery_date ? fmtDate(o.delivery_date) : '—' %></b></div>
-          <div class="f span"><label>Cliente</label><b><%= show(o.client) %></b></div>
-          <div class="f span"><label>Ítem <%= it.item_number %> · <%= typeLabel %></label><b><%= product %></b></div>
-          <div class="f"><label>Cantidad</label><b><%= num(it.quantity) %> <%= it.unit_abbr || it.unit_name || '' %></b></div>
-          <div class="f"><label>Kg del pedido</label><b><%= kg(it.total_kg) %></b></div>
-          <div class="f"><label>Medidas</label><b><%= fundaText %></b></div>
-          <div class="f"><label>Color</label><b><%- swatches(it.color) || '—' %></b></div>
-          <div class="f" style="grid-column: span 2;"><label>Color de impresión</label><b><%- printed ? swatches(it.printing_colors_text) : '—' %></b></div>
+          <div class="f"><label>Cliente</label><b><%= show(o.client) %></b></div>
         </div>
       </div>
 
       <% if (o.process === 'extrusion') { const lines = recipeLines.filter((l) => l.extrusion_order_id === o.extrusion_order_id); %>
         <div class="box">
           <h3>Extrusión</h3>
-          <div class="grid g3">
+          <div class="grid ped">
             <div class="f big"><label>Kg a fabricar</label><b><%= kg(o.kg_to_produce) %></b></div>
-            <div class="f"><label>Ancho de rollo</label><b><%= show(o.roll_width) %></b></div>
-            <div class="f"><label>Espesor</label><b><%= show(o.thickness) %></b></div>
-            <div class="f"><label>Fuelle lateral</label><b><%= show(o.fuelle_lateral) %></b></div>
-            <div class="f"><label>Fuelle superior</label><b><%= show(o.fuelle_superior) %></b></div>
-            <div class="f"><label>Fuelle de fondo</label><b><%= show(o.fuelle_fondo) %></b></div>
             <div class="f"><label>Kg por parada</label><b><%= o.kg_per_stop ? kg(o.kg_per_stop) : '—' %></b></div>
-            <div class="f span" style="grid-column: span 2;"><label>Aditivos</label><b><%= (o.additives || []).length ? o.additives.join(', ') : 'Sin aditivos' %></b></div>
+            <div class="f s2"><label>Medida (ancho<%= Number(o.fuelle_lateral) ? ' + FL' : '' %><%= Number(o.fuelle_fondo) ? ' + FF' : '' %><%= Number(o.fuelle_superior) ? ' + FS' : '' %> × espesor)</label><b><%= extMeasure(o) %></b></div>
           </div>
         </div>
         <div>
@@ -139,15 +133,15 @@
       <% } else if (o.process === 'impresion') { const colors = artColors.filter((c) => c.art_code_id === o.art_code_id); %>
         <div class="box">
           <h3>Impresión</h3>
-          <div class="grid g3">
+          <div class="grid">
             <div class="f big"><label>Arte</label><b><%= show(o.art_code) %></b></div>
-            <div class="f span" style="grid-column: span 2;"><label>Referencia</label><b><%= show(o.art_reference) %></b></div>
-            <div class="f"><label>Extrusión de origen</label><b><%= show(o.source_extrusion_code) %></b></div>
-            <div class="f"><label>Rollo (ancho × espesor)</label><b><%= rollMeasure(o) %></b></div>
+            <div class="f s2"><label>Referencia</label><b><%= show(o.art_reference) %></b></div>
             <div class="f"><label>Kg a fabricar</label><b><%= kg(o.source_kg_to_produce) %></b></div>
+            <div class="f"><label>Extrusión de origen</label><b><%= show(o.source_extrusion_code) %></b></div>
+            <div class="f"><label>Rollo</label><b><%= rollMeasure(o) %></b></div>
             <div class="f"><label>Medida del arte</label><b><%= show(o.art_measure) %></b></div>
             <div class="f"><label>Área impresa</label><b><%= show(o.printed_area) %></b></div>
-            <div class="f"><label>Lados a imprimir</label><b><%= show(o.sides_to_print) %></b></div>
+            <div class="f"><label>Lados</label><b><%= show(o.sides_to_print) %></b></div>
             <div class="f"><label>Rodillo</label><b><%= show(o.roller) %></b></div>
             <div class="f"><label>Clisés</label><b><%= show(o.clises) %></b></div>
             <div class="f"><label>Plancha</label><b><%= show(o.plate) %></b></div>
@@ -166,17 +160,17 @@
       <% } else if (o.process === 'sellado') { %>
         <div class="box">
           <h3>Sellado</h3>
-          <div class="grid g3">
+          <div class="grid">
             <div class="f big"><label>Cantidad</label><b><%= num(it.quantity) %> <%= it.unit_abbr || it.unit_name || '' %></b></div>
+            <div class="f"><label>Kg del pedido</label><b><%= kg(it.total_kg) %></b></div>
+            <div class="f s2"><label>Medida funda (ancho × largo × espesor)</label><b><%= fundaText %></b></div>
             <div class="f"><label>Extrusión de origen</label><b><%= show(o.source_extrusion_code) %></b></div>
-            <div class="f"><label>Rollo (ancho × espesor)</label><b><%= rollMeasure(o) %></b></div>
-            <div class="f span"><label>Medidas de la funda (ancho × largo × espesor)</label><b><%= fundaText %></b></div>
+            <div class="f"><label>Rollo</label><b><%= rollMeasure(o) %></b></div>
             <div class="f"><label>Tipo de sellado</label><b><%= show(o.seal_type) %></b></div>
             <div class="f"><label>Tipo de saco</label><b><%= show(o.sack_type) %></b></div>
             <div class="f"><label>Golpes por minuto</label><b><%= show(o.strokes_per_minute) %></b></div>
             <div class="f"><label>Cant. por bulto</label><b><%= num(o.qty_per_bundle) %></b></div>
             <div class="f"><label>Cant. por paquete</label><b><%= num(o.qty_per_package) %></b></div>
-            <div class="f"><label>Kg del pedido</label><b><%= kg(it.total_kg) %></b></div>
           </div>
         </div>
         <% if (o.observation) { %><div class="box"><h3>Observación</h3><div class="note"><%= o.observation %></div></div><% } %>
@@ -188,7 +182,7 @@
         <table>
           <thead><tr><th style="width: 9mm;">N°</th><th>Fecha / hora</th><th>Máquina</th><th class="n"><%= o.process === 'sellado' ? 'Fundas' : 'Peso bruto' %></th><th class="n">Neto (kg)</th><th>Operador</th></tr></thead>
           <tbody>
-            <% for (let i = 1; i <= 14; i++) { %><tr><td class="n"><%= i %></td><td></td><td></td><td></td><td></td><td></td></tr><% } %>
+            <% for (let i = 1; i <= 60; i++) { %><tr><td class="n"><%= i %></td><td></td><td></td><td></td><td></td><td></td></tr><% } %>
           </tbody>
         </table>
       </div>
@@ -198,7 +192,7 @@
   <% }) %>
 
   <script>
-    // Las filas de control que no caben en la hoja se quitan, para que cada área quede en una sola página A5.
+    // Las filas de control que no caben en la hoja se quitan, para que cada área quede en una sola página A4.
     document.querySelectorAll('.sheet').forEach((sheet) => {
       const control = sheet.querySelector('.control');
       const rows = control.querySelectorAll('tbody tr');

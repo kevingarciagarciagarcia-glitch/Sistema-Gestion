@@ -598,6 +598,10 @@ router.get('/pedidos/:orderId/items/:itemId/hoja', requirePermission('ordenes_pr
       width: o.source_roll_width, lateral: o.source_fuelle_lateral, fondo: o.source_fuelle_fondo,
       superior: o.source_fuelle_superior, thickness: o.source_thickness
     }),
+    extMeasure: (o) => rollMeasureLabel({
+      width: o.roll_width, lateral: o.fuelle_lateral, fondo: o.fuelle_fondo,
+      superior: o.fuelle_superior, thickness: o.thickness
+    }),
     autoPrint: req.query.imprimir === '1',
     baseUrl: `/produccion/pedidos/${orderId}/items/${itemId}/hoja`
   });
