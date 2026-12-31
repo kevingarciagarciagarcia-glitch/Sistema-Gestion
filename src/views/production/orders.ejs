@@ -121,7 +121,7 @@
               <td></td>
               <td colspan="8" class="pp-detail-cell">
                 <table class="plan-items" style="margin: 0.25rem 0;">
-                  <thead><tr><th>Ítem</th><th>Tipo</th><th>Producto</th><th>Color</th><th>Color impresión</th><th title="Ancho × Largo × Espesor">Medidas</th><th title="Cantidad">Cant.</th><th title="Unidad">Unid.</th><th>Kg</th><th>Procesos</th><th>Estado</th><th>Avance</th><% if (canReverse || canRollback) { %><th></th><% } %></tr></thead>
+                  <thead><tr><th>Ítem</th><th>Tipo</th><th>Producto</th><th>Color</th><th>Color impresión</th><th title="Ancho × Largo × Espesor">Medidas</th><th title="Cantidad">Cant.</th><th title="Unidad">Unid.</th><th>Kg</th><th>Procesos</th><th>Estado</th><th>Avance</th><th></th></tr></thead>
                   <tbody>
                     <% order.items.forEach((item) => { %>
                       <tr data-item="<%= item.id %>">
@@ -157,9 +157,11 @@
                           </td>
                         <% } %>
                         <td><%- include('../partials/progress-bar', { progress: item.progress }) %></td>
-                        <% if (canReverse || canRollback) { %>
                           <td style="white-space: nowrap; vertical-align: middle;">
                             <div style="display: flex; gap: 0.4rem; align-items: center;">
+                            <% if (item.processes.length) { %>
+                              <a class="btn secondary rp-btn pp-print" target="_blank" rel="noopener" href="/produccion/pedidos/<%= order.id %>/items/<%= item.id %>/hoja" title="Imprimir hojas de producción (A5, una por área)" aria-label="Imprimir hojas de producción"><%- icon('printer') %></a>
+                            <% } %>
                             <% if (!canReverse) { %>
                             <% } else if (item.plan_id && item.has_started) { %>
                               <button type="button" class="btn danger rp-btn rp-locked" data-reverse aria-label="Reversar planificación (no disponible)" data-reverse-blocked
@@ -182,7 +184,6 @@
                             <% } %>
                             </div>
                           </td>
-                        <% } %>
                       </tr>
                     <% }) %>
                   </tbody>
@@ -233,6 +234,8 @@
   .plan-items td:nth-child(12) { width: 7.5rem; }
   .plan-items td:nth-child(12) > .progress { min-width: 0 !important; }
   .pp-kg { font-weight: 700; }
+  .pp-print { color: var(--tf-p); }
+  .pp-print .tf-i { width: 22px; height: 22px; display: block; }
   .pp-summary { display: flex; justify-content: flex-end; margin: 0.4rem 0 0.25rem; }
   .pp-summary table { width: auto; min-width: 260px; border: 1px solid var(--border); border-radius: 10px; border-collapse: separate; border-spacing: 0; overflow: hidden; background: var(--card); }
   .pp-summary-title { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--tf-p); margin-bottom: 0.25rem; }

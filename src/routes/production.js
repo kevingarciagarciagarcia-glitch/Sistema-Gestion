@@ -36,6 +36,8 @@ import { getTares, orderInfos, progressByOrders, progressWithout, recordUsage, r
 import { AREAS as RECORD_AREAS, PIECE_LABELS, SOURCE_LABELS, progressLabel } from '../production/records.js';
 import { RollbackError, rollbackItem } from '../production/rollbackStore.js';
 import { orderCodeById } from '../orderCode.js';
+import { documentLogo } from '../pdfTheme.js';
+import { code128Svg } from '../production/records.js';
 import { getColorHexMap } from '../colorPalette.js';
 import {
   MAX_OPTION_NAME_LENGTH, RecipeStockError, attachRawMaterials, cleanOptionName, extrusionChoices,
@@ -539,6 +541,68 @@ router.get('/pedidos/:orderId/detalle', requirePermission('detalle_planificacion
   });
 }));
 
+// Hoja de producción imprimible (A5): una página por área (Extrusión, Impresión, Sellado) con las órdenes
+// de un ítem ya planificado. ?area= deja solo esa área; ?imprimir=1 abre el diálogo de impresión.
+router.get('/pedidos/:orderId/items/:itemId/hoja', requirePermission('ordenes_produccion', 'consultar'), asyncHandler(async (req, res) => {
+  const orderId = Number(req.params.orderId) || 0;
+  const itemId = Number(req.params.itemId) || 0;
+  const rows = await db.prepare(`
+    SELECT po.id FROM production_orders po
+    JOIN sales_order_items soi ON soi.id = po.sales_order_item_id
+    WHERE soi.id = ? AND soi.order_id = ?
+    ORDER BY po.sequence
+  `).all(itemId, orderId);
+  if (!rows.length) return errorRedirect(res, `/produccion/pedidos?abrir=${orderId}`, 'El ítem todavía no tiene órdenes de producción para imprimir.');
+
+  const allOrders = (await Promise.all(rows.map((row) => getProductionOrder(row.id)))).filter(Boolean);
+  const area = Object.hasOwn(PROCESS_SEQUENCE, req.query.area) && allOrders.some((o) => o.process === req.query.area) ? req.query.area : '';
+  const orders = area ? allOrders.filter((o) => o.process === area) : allOrders;
+
+  const item = await db.prepare(`
+    SELECT soi.*, un.name AS unit_name, un.abbreviation AS unit_abbr
+    FROM sales_order_items soi
+    LEFT JOIN products prod ON prod.id = soi.product_id
+    LEFT JOIN units un ON un.id = prod.unit_id
+    WHERE soi.id = ?
+  `).get(itemId);
+  const extrusionIds = allOrders.filter((o) => o.process === 'extrusion').map((o) => o.extrusion_order_id);
+  const recipeLines = await recipeLinesOf(extrusionIds);
+  const { materials } = await extrusionChoices(db, { materialKeys: recipeLines.map((l) => l.material) });
+  const artIds = orders.filter((o) => o.art_code_id).map((o) => o.art_code_id);
+  const artColors = artIds.length
+    ? await db.prepare('SELECT art_code_id, color_name, color_code FROM art_code_colors WHERE art_code_id = ANY(?) ORDER BY art_code_id, position').all(artIds)
+    : [];
+  const company = (await db.prepare('SELECT * FROM company_settings WHERE id = 1').get()) || {};
+  const logoImage = documentLogo(company);
+  const logo = logoImage && ['image/png', 'image/jpeg', 'image/jpg'].includes(String(logoImage.mime).toLowerCase())
+    ? `data:${logoImage.mime};base64,${Buffer.from(logoImage.data).toString('base64')}` : null;
+
+  res.render('production/print-sheet', {
+    orders,
+    allOrders,
+    area,
+    item,
+    recipeLines,
+    materialLabels: Object.fromEntries(materials.map((m) => [m.key, m.label])),
+    artColors,
+    colorHexByName: await getColorHexMap(),
+    companyName: company.trade_name || company.business_name || '',
+    logo,
+    processLabels: PROCESS_LABELS,
+    barcode: (text) => code128Svg(text, { height: 40 }),
+    funda: fundaMeasures({
+      width: item.width, length: item.length, thickness: item.thickness, has_fuelle: item.has_fuelle,
+      fuelle_type: item.fuelle_type, fuelle_measure_1: item.fuelle_measure_1, fuelle_measure_2: item.fuelle_measure_2
+    }),
+    rollMeasure: (o) => rollMeasureLabel({
+      width: o.source_roll_width, lateral: o.source_fuelle_lateral, fondo: o.source_fuelle_fondo,
+      superior: o.source_fuelle_superior, thickness: o.source_thickness
+    }),
+    autoPrint: req.query.imprimir === '1',
+    baseUrl: `/produccion/pedidos/${orderId}/items/${itemId}/hoja`
+  });
+}));
+
 router.get('/pedidos/:orderId', requirePermission('ordenes_produccion', 'agregar'), asyncHandler(async (req, res) => {
   const order = await db.prepare('SELECT * FROM sales_orders WHERE id = ?').get(req.params.orderId);
   if (!order) return errorRedirect(res, '/produccion/pedidos', 'No se encontró la orden de pedido.');
@@ -706,7 +770,8 @@ router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produc
 
   const labels = processes.map((process) => PROCESS_LABELS[process]).join(', ');
   await logActivity(req, `Creó las órdenes de ${labels} del ítem ${item.item_number} de la orden de pedido ${opLabel}`);
-  res.redirect(`${back}?ok=${encodeURIComponent(`Ítem ${item.item_number}: se crearon las órdenes de ${labels}.`)}`);
+  // ?hoja= ofrece imprimir enseguida la hoja de producción de cada área del ítem.
+  res.redirect(`${back}?ok=${encodeURIComponent(`Ítem ${item.item_number}: se crearon las órdenes de ${labels}.`)}&hoja=${itemId}`);
 }));
 
 router.get('/sellado/manual', requirePermission('ordenes_produccion', 'agregar'), asyncHandler(async (req, res) => {
