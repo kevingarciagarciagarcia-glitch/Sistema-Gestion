@@ -25,7 +25,7 @@ import {
   parseCodeSettings
 } from '../production/settings.js';
 import {
-  INVENTORY_MESSAGE, ORDER_STAGES, filterPlanOrders, isInventoryItem, itemProgress, orderProgress, parseOrderFilters
+  INVENTORY_MESSAGE, ORDER_STAGES, SERVICE_MESSAGE, filterPlanOrders, isInventoryItem, isServiceItem, itemProgress, orderProgress, parseOrderFilters
 } from '../production/progress.js';
 import { STATUSES, STATUS_LABELS, allowedManualStatuses, hasStarted, machineSlotLabel } from '../production/dispatch.js';
 import { applyManualStatus, detachItemOrders, orderGates, slotsByOrder } from '../production/dispatchStore.js';
@@ -305,7 +305,7 @@ async function itemsWithProgress(orderIds) {
     LEFT JOIN production_item_plans plan ON plan.sales_order_item_id = soi.id
     LEFT JOIN products prod ON prod.id = soi.product_id
     LEFT JOIN units un ON un.id = prod.unit_id
-    WHERE soi.order_id = ANY(?)
+    WHERE soi.order_id = ANY(?) AND soi.type <> 'servicio'
     ORDER BY soi.order_id, soi.item_number
   `).all(orderIds);
   const processes = await db.prepare(`
@@ -479,7 +479,7 @@ router.get('/pedidos/:orderId/detalle', requirePermission('detalle_planificacion
     LEFT JOIN production_item_plans plan ON plan.sales_order_item_id = soi.id
     LEFT JOIN users u ON u.id = plan.created_by
     LEFT JOIN sales_item_images img ON img.id = soi.printing_image_id
-    WHERE soi.order_id = ?
+    WHERE soi.order_id = ? AND soi.type <> 'servicio'
     ORDER BY soi.item_number
   `).all(order.id);
 
@@ -621,7 +621,7 @@ router.get('/pedidos/:orderId', requirePermission('ordenes_produccion', 'agregar
     LEFT JOIN production_item_plans plan ON plan.sales_order_item_id = soi.id
     LEFT JOIN production_orders po ON po.sales_order_item_id = soi.id
     LEFT JOIN products prod ON prod.id = soi.product_id
-    WHERE soi.order_id = ?
+    WHERE soi.order_id = ? AND soi.type <> 'servicio'
     GROUP BY soi.id, plan.id, prod.sealing_type
     ORDER BY soi.item_number
   `).all(req.params.orderId);
@@ -667,9 +667,9 @@ router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produc
   const processes = [...new Set((Array.isArray(rawProcesses) ? rawProcesses : [rawProcesses]).filter(Boolean))];
 
   // Las líneas que se despachan de stock no pasan por producción: se avisa antes de revisar las ventanas.
-  const target = await db.prepare('SELECT item_number, source_type, fulfillment FROM sales_order_items WHERE id = ? AND order_id = ?').get(itemId, orderId);
+  const target = await db.prepare('SELECT item_number, source_type, fulfillment, type FROM sales_order_items WHERE id = ? AND order_id = ?').get(itemId, orderId);
   if (target && isInventoryItem(target)) {
-    return errorRedirect(res, back, `Ítem ${target.item_number}: ${INVENTORY_MESSAGE}, no pasa por producción.`);
+    return errorRedirect(res, back, `Ítem ${target.item_number}: ${isServiceItem(target) ? SERVICE_MESSAGE : INVENTORY_MESSAGE}, no pasa por producción.`);
   }
 
   if (processes.length === 0) return errorRedirect(res, back, 'Selecciona al menos un proceso para el ítem.');
@@ -708,7 +708,7 @@ router.post('/pedidos/:orderId/items/:itemId', requirePermission('ordenes_produc
     }
     if (isInventoryItem(item)) {
       await tx.rollback();
-      return errorRedirect(res, back, `Ítem ${item.item_number}: ${INVENTORY_MESSAGE}, no pasa por producción.`);
+      return errorRedirect(res, back, `Ítem ${item.item_number}: ${isServiceItem(item) ? SERVICE_MESSAGE : INVENTORY_MESSAGE}, no pasa por producción.`);
     }
     if (await tx.prepare('SELECT id FROM production_item_plans WHERE sales_order_item_id = ?').get(itemId)) {
       await tx.rollback();

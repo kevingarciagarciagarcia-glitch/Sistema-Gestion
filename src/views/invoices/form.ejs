@@ -110,7 +110,7 @@
       </table>
     </div>
     <div class="inv-add">
-      <input type="text" id="product_text" data-pick-list="inv-products" data-pick-target="product_pick" placeholder="Buscar producto por código o nombre" aria-label="Buscar producto" autocomplete="off">
+      <input type="text" id="product_text" data-pick-list="inv-products" data-pick-target="product_pick" placeholder="Buscar producto o servicio por código o nombre" aria-label="Buscar producto o servicio" autocomplete="off">
       <input type="hidden" id="product_pick">
       <button type="button" class="btn secondary" id="add-item">+ Línea vacía</button>
     </div>
@@ -145,6 +145,8 @@
   </datalist>
   <datalist id="inv-products">
     <% products.forEach((p) => { %><option value="<%= p.sku %> · <%= p.name %>" data-id="<%= p.id %>" data-code="<%= p.sku %>" data-name="<%= p.name %>" data-rate="<%= p.iva_rate_code || '' %>" data-unit="<%= p.unit_name || '' %>"></option><% }) %>
+    <%# Servicios (no mueven el inventario): su id lleva el prefijo «s» para distinguirlos de los productos. %>
+    <% (locals.services || []).forEach((s) => { %><option value="<%= s.sku %> · <%= s.name %> (servicio)" data-id="s<%= s.id %>" data-service="<%= s.id %>" data-code="<%= s.sku %>" data-name="<%= s.name %>" data-rate="<%= s.iva_rate_code || '' %>" data-price="<%= s.price ?? '' %>" data-description="<%= s.description || '' %>"></option><% }) %>
   </datalist>
 </form>
 
@@ -153,9 +155,13 @@
     <td class="inv-n"></td>
     <td>
       <input type="text" data-f="main_code" maxlength="25" aria-label="Código">
-      <input type="hidden" data-f="aux_code"><input type="hidden" data-f="sales_order_item_id"><input type="hidden" data-f="product_id"><input type="hidden" data-f="details">
+      <input type="hidden" data-f="aux_code"><input type="hidden" data-f="sales_order_item_id"><input type="hidden" data-f="product_id"><input type="hidden" data-f="service_id"><input type="hidden" data-f="details">
     </td>
-    <td><input type="text" data-f="description" maxlength="300" aria-label="Descripción"><small class="muted inv-details"></small></td>
+    <td>
+      <input type="text" data-f="description" maxlength="300" aria-label="Descripción"><small class="muted inv-details"></small>
+      <button type="button" class="btn secondary inv-desc-btn" data-desc-open title="Texto libre: sale en la factura, el RIDE y el XML">+ Descripción</button>
+      <textarea data-f="custom_description" class="inv-desc" maxlength="300" rows="2" placeholder="Descripción para el cliente (hasta 300 caracteres)" aria-label="Descripción adicional" hidden></textarea>
+    </td>
     <td><input type="text" inputmode="decimal" data-f="quantity" aria-label="Cantidad"></td>
     <td><input type="text" inputmode="decimal" data-f="unit_price" aria-label="Precio unitario"></td>
     <td><input type="text" inputmode="decimal" data-f="discount_pct" aria-label="Descuento en porcentaje"></td>
@@ -186,6 +192,9 @@
   .inv-table .num { text-align: right; white-space: nowrap; }
   .inv-table td.inv-subtotal, .inv-table td.inv-n { padding-top: 1.1rem; }
   .inv-add { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+  .inv-desc-btn { font-size: 0.75rem; padding: 0.15rem 0.45rem; margin-top: 0.3rem; }
+  .inv-desc-btn[hidden], .inv-desc[hidden] { display: none; }
+  .inv-desc { display: block; width: 100%; margin-top: 0.3rem; font-size: 0.85rem; resize: vertical; }
   .inv-add input { flex: 1 1 260px; max-width: 460px; }
   .inv-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem; align-items: flex-end; }
   .inv-row input, .inv-row select { width: auto; min-width: 0; }
@@ -238,9 +247,17 @@
       if (n) n.textContent = index + 1;
     });
   }
+  // Descripción libre de la línea: el botón la abre; si ya tiene texto, se muestra abierta.
+  function showDescription(row, open) {
+    row.querySelector('.inv-desc').hidden = !open;
+    row.querySelector('[data-desc-open]').hidden = open;
+  }
   const addItem = (data) => {
     const row = addRow('items', $('inv-items'), 'item-template', { discount_pct: '0', rate_code: defaultRate, details: [], ...data }, limits.items);
-    if (row) row.querySelector('.inv-details').textContent = (data.details || []).map((d) => `${d.name}: ${d.value}`).join(' · ');
+    if (row) {
+      row.querySelector('.inv-details').textContent = [data.service_id ? 'Servicio' : '', ...(data.details || []).map((d) => `${d.name}: ${d.value}`)].filter(Boolean).join(' · ');
+      showDescription(row, Boolean(String(data.custom_description || '').trim()));
+    }
     return row;
   };
   const addPayment = (data) => addRow('payments', $('inv-payments'), 'payment-template', data, 8);
@@ -295,6 +312,13 @@
 
   form.addEventListener('input', refresh);
   form.addEventListener('click', (e) => {
+    const open = e.target.closest('[data-desc-open]');
+    if (open) {
+      const row = open.closest('[data-list]');
+      showDescription(row, true);
+      row.querySelector('.inv-desc').focus();
+      return;
+    }
     const button = e.target.closest('[data-remove]');
     if (!button) return;
     button.closest('[data-list]').remove();
@@ -311,10 +335,16 @@
     const option = [...$('inv-products').options].find((o) => o.dataset.id === id);
     const empty = [...$('inv-items').children].find((row) => !field(row, 'main_code').value && !field(row, 'description').value);
     if (empty) empty.remove();
-    const row = addItem({
-      product_id: id, main_code: option.dataset.code, description: option.dataset.name, quantity: '1', rate_code: option.dataset.rate || defaultRate,
-      details: option.dataset.unit ? [{ name: 'Unidad', value: option.dataset.unit }] : []
-    });
+    const row = option.dataset.service
+      ? addItem({
+        service_id: option.dataset.service, main_code: option.dataset.code, description: option.dataset.name, quantity: '1',
+        unit_price: option.dataset.price || '', rate_code: option.dataset.rate || defaultRate,
+        custom_description: option.dataset.description || '', details: [{ name: 'Unidad', value: 'Unidad' }]
+      })
+      : addItem({
+        product_id: id, main_code: option.dataset.code, description: option.dataset.name, quantity: '1', rate_code: option.dataset.rate || defaultRate,
+        details: option.dataset.unit ? [{ name: 'Unidad', value: option.dataset.unit }] : []
+      });
     $('product_text').value = '';
     $('product_pick').value = '';
     if (row) field(row, 'quantity').select();

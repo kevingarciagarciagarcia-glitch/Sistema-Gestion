@@ -200,8 +200,8 @@
     <div class="pf-totals-view">
       <div><span>Subtotal</span><strong><%= money(p.subtotal) %></strong></div>
       <div><span>Descuento</span><strong><%= Number(p.discount) > 0 ? `- ${money(p.discount)}` : money(0) %></strong></div>
-      <% tax.subtotals.forEach((row) => { %><div><span>Subtotal <%= row.rate %> %</span><strong><%= money(row.amount) %></strong></div><% }) %>
-      <% tax.taxes.forEach((row) => { %><div><span>IVA <%= row.rate %> %</span><strong><%= money(row.amount) %></strong></div><% }) %>
+      <% tax.subtotals.forEach((row) => { %><div><span>Subtotal <%= row.label %></span><strong><%= money(row.amount) %></strong></div><% }) %>
+      <% tax.taxes.forEach((row) => { %><div><span>IVA <%= row.label %></span><strong><%= money(row.amount) %></strong></div><% }) %>
       <div class="pf-grand"><span>Total</span><strong><%= money(p.total) %></strong></div>
     </div>
   </div>

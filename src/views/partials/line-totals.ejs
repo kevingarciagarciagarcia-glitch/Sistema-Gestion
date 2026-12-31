@@ -1,0 +1,8 @@
+<%# Totales de las líneas de proforma y orden de pedido. Las filas por tarifa las arma el script de orders/form.ejs. %>
+<div class="pf-totals">
+  <div class="pf-total-row"><span>Subtotal</span><strong id="order-subtotal">$0.00</strong></div>
+  <div class="pf-total-row" title="Suma de los descuentos por producto"><span>Descuento</span><strong id="pf-discount">$0.00</strong></div>
+  <div id="pf-rate-rows"></div>
+  <div class="pf-total-row pf-grand"><span>Total</span><strong id="pf-total">$0.00</strong></div>
+  <p class="pf-iva-note muted"><%= noteText %></p>
+</div>

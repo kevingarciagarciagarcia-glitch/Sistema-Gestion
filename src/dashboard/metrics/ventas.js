@@ -111,9 +111,29 @@ export default {
         SELECT COALESCE(NULLIF(oi.product, ''), oi.product_code, 'Sin nombre') AS name,
                COALESCE(SUM(oi.total_kg), 0) AS kg, COALESCE(SUM(oi.line_total), 0) AS total
         FROM sales_order_items oi JOIN sales_orders o ON o.id = oi.order_id
-        WHERE ${txt('o.order_date')} BETWEEN ?::date AND ?::date ${sellerSql(ctx, 'o.seller_id')}
+        WHERE oi.type <> 'servicio' AND ${txt('o.order_date')} BETWEEN ?::date AND ?::date ${sellerSql(ctx, 'o.seller_id')}
         GROUP BY 1 ORDER BY kg DESC LIMIT 10
       `).all(range.from, range.to)
+    },
+    {
+      // Servicios (Inventario › Servicios): pedidos en órdenes de pedido y facturados en facturas autorizadas.
+      key: 'top_servicios', type: 'table', label: 'Servicios pedidos y facturados', permission: 'ordenes', href: '/inventario/servicios',
+      note: 'Facturados: solo facturas autorizadas por el SRI; las anuladas no suman.',
+      columns: [{ key: 'name', label: 'Servicio' }, { key: 'pedidos', label: 'Pedidos', decimals: 2 }, { key: 'facturados', label: 'Facturados', decimals: 2 }, { key: 'total', label: 'Monto pedido', unit: '$' }],
+      compare: { id: 'name', value: 'pedidos' },
+      limit: 10,
+      query: (db, range, ctx) => db.prepare(`
+        SELECT sv.sku || ' — ' || sv.name AS name,
+          COALESCE((SELECT SUM(oi.quantity) FROM sales_order_items oi JOIN sales_orders o ON o.id = oi.order_id
+            WHERE oi.service_id = sv.id AND ${txt('o.order_date')} BETWEEN ?::date AND ?::date ${sellerSql(ctx, 'o.seller_id')}), 0)::float8 AS pedidos,
+          COALESCE((SELECT SUM(ii.quantity) FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+            WHERE ii.service_id = sv.id AND i.status = 'autorizada' AND ${txt('i.issue_date')} BETWEEN ?::date AND ?::date ${sellerSql(ctx, 'i.seller_id')}), 0)::float8 AS facturados,
+          COALESCE((SELECT SUM(oi.line_total) FROM sales_order_items oi JOIN sales_orders o ON o.id = oi.order_id
+            WHERE oi.service_id = sv.id AND ${txt('o.order_date')} BETWEEN ?::date AND ?::date ${sellerSql(ctx, 'o.seller_id')}), 0)::float8 AS total
+        FROM services sv
+        ORDER BY pedidos DESC, facturados DESC, name LIMIT 10
+      `).all(range.from, range.to, range.from, range.to, range.from, range.to)
+        .then((rows) => rows.filter((r) => r.pedidos > 0 || r.facturados > 0))
     },
     {
       key: 'pedidos_etapa', type: 'table', label: 'Pedidos por etapa', star: true, permission: 'ordenes', href: urlOf('ordenes'),

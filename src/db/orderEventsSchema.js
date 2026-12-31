@@ -58,10 +58,13 @@ export const ORDER_EVENTS_SQL = `
   $fn$ LANGUAGE sql STABLE;
 
   -- Etapa de despacho, con la misma regla que Logística (pendiente, parcial, completo).
+  -- Los servicios no se despachan: no cuentan, y un pedido que solo tiene servicios queda completo.
   CREATE OR REPLACE FUNCTION order_dispatch_stage(p_order_id INTEGER) RETURNS TEXT AS $fn$
     SELECT CASE
-      WHEN COUNT(i.id) = 0 OR NOT bool_or(COALESCE(d.dispatched, 0) > 0) THEN 'pendiente'
-      WHEN bool_and(COALESCE(d.dispatched, 0) >= i.quantity) THEN 'completo'
+      WHEN COUNT(i.id) = 0 THEN 'pendiente'
+      WHEN COUNT(i.id) FILTER (WHERE i.type <> 'servicio') = 0 THEN 'completo'
+      WHEN NOT COALESCE(bool_or(COALESCE(d.dispatched, 0) > 0) FILTER (WHERE i.type <> 'servicio'), false) THEN 'pendiente'
+      WHEN bool_and(COALESCE(d.dispatched, 0) >= i.quantity) FILTER (WHERE i.type <> 'servicio') THEN 'completo'
       ELSE 'parcial'
     END
     FROM sales_order_items i

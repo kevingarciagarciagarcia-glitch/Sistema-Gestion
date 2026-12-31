@@ -19,7 +19,8 @@ function round(num) {
   return Math.round(num * 100) / 100;
 }
 
-// La usa también el módulo Triage (routes/triage.js).
+// La usa también el módulo Triage (routes/triage.js). Los servicios no se despachan: no cuentan, y un
+// pedido que solo tiene servicios no se devuelve (no aparece en Logística ni en Triage).
 export async function getOrdersWithProgress() {
   const orders = await db.prepare(`
     SELECT o.*, s.name AS seller_name, cp.province AS client_province, ${LAST_MOVE_SQL} AS last_move
@@ -46,8 +47,12 @@ export async function getOrdersWithProgress() {
     ) b ON b.order_item_id = i.id
     LEFT JOIN products prod ON prod.id = i.product_id
     LEFT JOIN units un ON un.id = prod.unit_id
+    WHERE i.type <> 'servicio'
     ORDER BY i.order_id, i.item_number
   `).all();
+  const onlyServices = new Set((await db.prepare(`
+    SELECT order_id FROM sales_order_items GROUP BY order_id HAVING bool_and(type = 'servicio')
+  `).all()).map((r) => r.order_id));
 
   const itemsByOrder = {};
   items.forEach((it) => {
@@ -82,7 +87,7 @@ export async function getOrdersWithProgress() {
     o.stalledDays = stalledDaysOf(o, today);
   });
 
-  return orders;
+  return orders.filter((o) => !onlyServices.has(o.id));
 }
 
 const STATUS_LABELS = { pendiente: 'Pendiente', parcial: 'Parcial', completo: 'Completo' };
@@ -274,6 +279,12 @@ router.post('/:id/despachar', requirePermission('logistica', 'agregar'), asyncHa
 
     // Egreso: solo las líneas «Stock» enlazadas a un producto del inventario (las «Producir» se despachan sin egreso).
     const egressByProduct = new Map();
+    // Un servicio no se despacha ni mueve el inventario.
+    const service = lines.map((l) => itemsById.get(l.orderItemId)).find((it) => it.type === 'servicio');
+    if (service) {
+      await tx.rollback();
+      return back(`El ítem ${service.item_number} (${service.product}) es un servicio: no se despacha.`);
+    }
     for (const line of lines) {
       const item = itemsById.get(line.orderItemId);
       if (!item.product_id || item.fulfillment === 'producir') {

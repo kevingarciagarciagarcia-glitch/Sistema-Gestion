@@ -3,6 +3,7 @@ import { BUYER_ID_TYPES, FINAL_CONSUMER, PAYMENT_METHODS, ivaRate } from './cata
 import { checkBuyerId } from './identification.js';
 import { computeInvoice, toScaled } from './totals.js';
 import { cleanText } from './xmlBuilder.js';
+import { invoiceDetails } from '../services.js';
 
 export const MAX_ITEMS = 80;
 export const MAX_INFO = 8; // el SRI admite 15; el resto queda para los datos que agrega el sistema
@@ -61,6 +62,7 @@ export function parseInvoiceForm(body) {
     const item = {
       sales_order_item_id: positiveInt(row.sales_order_item_id),
       product_id: positiveInt(row.product_id),
+      service_id: positiveInt(row.service_id),
       main_code: text(row.main_code, 25),
       aux_code: text(row.aux_code, 25) || null,
       description: text(row.description),
@@ -68,8 +70,11 @@ export function parseInvoiceForm(body) {
       unit_price: text(row.unit_price),
       discount_pct: text(row.discount_pct).replace(',', '.') || '0',
       rate_code: text(row.rate_code, 4),
-      details: parseDetails(row.details)
+      // Descripción libre: primer detalle adicional; los demás detalles se juntan en dos (el SRI admite tres).
+      details: invoiceDetails(parseDetails(row.details), text(row.custom_description))
     };
+    // Un servicio no apunta a un producto.
+    if (item.service_id) item.product_id = null;
     if (!item.description && !item.main_code && !item.quantity && !item.unit_price) continue;
     const n = items.length + 1;
     if (!item.main_code) return { error: `Línea ${n}: escribe el código del producto.` };

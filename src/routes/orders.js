@@ -19,7 +19,8 @@ import { PRODUCT_TYPES, PRODUCT_TYPE_LABELS, createLabel, getLabels, labelExists
 import { getTransports } from '../transportsList.js';
 import { USE_TYPES_AGG_SQL, compositionChoices, getProductComposition, parseComposition, saveProductComposition, useTypesFromAgg } from '../productComposition.js';
 import { firstPhone } from '../personFields.js';
-import { statusInfo } from '../einvoice/catalogs.js';
+import { ivaRate, statusInfo } from '../einvoice/catalogs.js';
+import { LINE_RATES, companyRateCode, parseCustomDescription } from '../services.js';
 import { InvoiceError, inTransaction, invoiceLock, orderBilling } from '../einvoice/invoiceStore.js';
 import { orderCodeById, orderLabel } from '../orderCode.js';
 import { brandTheme } from '../brandTheme.js';
@@ -149,7 +150,9 @@ function inventoryItemFromProduct(p, colorHexByName) {
     printing_colors: p.printing_colors, printing_colors_text: p.printing_colors_text, printing_reference: p.printing_reference,
     printing_image_id: p.printing_image_id, printing_image_name: p.printing_image_name,
     resin_type: p.resin_type || null, use_types: useTypesFromAgg(p.use_types_agg), sealing_type: p.sealing_type || null,
-    description: p.description || ''
+    description: p.description || '',
+    // IVA propio del producto (Tabla 17); vacío = el de la empresa.
+    iva_rate_code: p.iva_rate_code || null
   };
   const medida = (p.width != null || p.length != null) ? `${p.width ?? ''}x${p.length ?? ''}` : '';
   return {
@@ -185,6 +188,31 @@ export async function getInventoryItemsFormData() {
   const units = await db.prepare('SELECT * FROM units ORDER BY name').all();
 
   return { items, colors, categories, nextCodeByCategory, units, labels: await getLabels(db), productTypes: PRODUCT_TYPES, compositionOptions: await compositionChoices(db) };
+}
+
+// Servicios activos (botón «Servicio» de las líneas), tarifas de IVA de la línea y la de la empresa.
+export async function serviceLineOptions() {
+  const company = (await db.prepare('SELECT iva_rate FROM company_settings WHERE id = 1').get()) || {};
+  const services = await db.prepare(`
+    SELECT id, sku, name, category, price, iva_rate_code, description FROM services WHERE is_active ORDER BY name
+  `).all();
+  return {
+    services: services.map((s) => ({
+      id: s.id, sku: s.sku, name: s.name, category: s.category || '', price: s.price, ivaRateCode: s.iva_rate_code, description: s.description || '',
+      searchText: [s.sku, s.name, s.category].filter(Boolean).join(' ').toLowerCase()
+    })),
+    lineRates: LINE_RATES.map((r) => ({ code: r.code, label: r.label, rate: r.rate })),
+    defaultRateCode: companyRateCode(company.iva_rate ?? 15)
+  };
+}
+
+// Las líneas de servicio deben apuntar a un servicio que exista. Devuelve el mensaje de error o null.
+export async function checkServiceLines(items, executor = db) {
+  const ids = [...new Set(items.filter((it) => it.type === 'servicio').map((it) => it.service_id))];
+  if (!ids.length) return null;
+  const found = new Set((await executor.prepare('SELECT id FROM services WHERE id = ANY(?::int[])').all(ids)).map((r) => r.id));
+  const missing = items.find((it) => it.type === 'servicio' && !found.has(it.service_id));
+  return missing ? `El servicio «${missing.product}» ya no existe. Elige otro.` : null;
 }
 
 function getSellers() {
@@ -271,7 +299,8 @@ async function getOrderOr404(id) {
   if (!order) return null;
 
   order.items = await db.prepare(`
-    SELECT soi.*, img.filename AS printing_image_name, lbl.name AS label_name, un.name AS unit_name
+    SELECT soi.*, img.filename AS printing_image_name, lbl.name AS label_name,
+      COALESCE(un.name, CASE WHEN soi.type = 'servicio' THEN 'Unidad' END) AS unit_name
     FROM sales_order_items soi
     LEFT JOIN sales_item_images img ON img.id = soi.printing_image_id
     LEFT JOIN product_labels lbl ON lbl.id = soi.label_id
@@ -312,6 +341,35 @@ export function parseOrderItems(body) {
   for (const raw of rawItems) {
     const product = raw.product?.trim();
     if (!product) continue;
+
+    // Descripción libre (todas las líneas) e IVA elegido en la línea (vacío = el del producto o la empresa).
+    const description = parseCustomDescription(raw.custom_description);
+    if (description.error) return { error: `«${product}»: ${description.error}` };
+    const ivaRateCode = ivaRate(raw.iva_rate_code) ? String(raw.iva_rate_code) : null;
+    const quantityValue = Number(raw.quantity) || 0;
+    const priceValue = Number(raw.unit_price) || 0;
+    const discountText = String(raw.discount_pct ?? '').trim().replace(',', '.');
+    const discountValue = discountText === '' ? 0 : Number(discountText);
+    if (!Number.isFinite(discountValue) || discountValue < 0 || discountValue > 100) {
+      return { error: `El descuento de «${product}» debe estar entre 0 y 100 %` };
+    }
+
+    // Servicio: no mueve inventario, no se produce ni se despacha. Siempre en «Unidad».
+    if (raw.type === 'servicio') {
+      const serviceId = /^\d{1,9}$/.test(String(raw.service_id ?? '')) ? Number(raw.service_id) : 0;
+      if (!serviceId) return { error: `Elige de nuevo el servicio «${product}»` };
+      items.push({
+        item_number: itemNumber++, source_type: 'personalizado', product_id: null, product_code: raw.product_code?.trim() || null,
+        type: 'servicio', product, color: null, width: null, length: null, thickness: null,
+        has_fuelle: 0, fuelle_type: null, fuelle_measure_1: null, fuelle_measure_2: null,
+        has_printing: 0, printing_type: null, printing_side: null, printing_colors: null, printing_colors_text: null, printing_reference: null, printing_image_id: null,
+        quantity: quantityValue, qty_per_bundle: null, qty_per_package: null, total_kg: null,
+        unit_price: priceValue, discount_pct: round(discountValue), line_total: lineTotal(quantityValue, priceValue, discountValue),
+        observation: raw.observation?.trim() || null, label_id: null, fulfillment: 'stock',
+        service_id: serviceId, custom_description: description.value, iva_rate_code: ivaRateCode
+      });
+      continue;
+    }
 
     if (!ITEM_TYPES.includes(raw.type)) {
       return { error: `Falta el tipo de producto (Funda, Rollo o Lámina) de "${product}"` };
@@ -367,7 +425,8 @@ export function parseOrderItems(body) {
       line_total: lineTotal(quantity, unitPrice, discountPct),
       observation: raw.observation?.trim() || null,
       label_id: Number(raw.label_id) > 0 ? Number(raw.label_id) : null,
-      fulfillment
+      fulfillment,
+      service_id: null, custom_description: description.value, iva_rate_code: ivaRateCode
     });
     items[items.length - 1].total_kg = orderItemTotalKg(items[items.length - 1]);
   }
@@ -401,15 +460,17 @@ export async function saveOrderItems(orderId, items, { executor = db, table = 's
         ${fk}, item_number, source_type, product_id, product_code, type, product, color, width, length, thickness,
         has_fuelle, fuelle_type, fuelle_measure_1, fuelle_measure_2,
         has_printing, printing_type, printing_side, printing_colors, printing_colors_text, printing_reference,
-        quantity, qty_per_bundle, qty_per_package, total_kg, unit_price, discount_pct, line_total, observation, printing_image_id, label_id, fulfillment
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        quantity, qty_per_bundle, qty_per_package, total_kg, unit_price, discount_pct, line_total, observation, printing_image_id, label_id, fulfillment,
+        service_id, custom_description, iva_rate_code
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       orderId, it.item_number, it.source_type, it.product_id, it.product_code, it.type, it.product, it.color,
       it.width, it.length, it.thickness,
       it.has_fuelle, it.fuelle_type, it.fuelle_measure_1, it.fuelle_measure_2,
       it.has_printing, it.printing_type, it.printing_side, it.printing_colors, it.printing_colors_text, it.printing_reference,
       it.quantity, it.qty_per_bundle, it.qty_per_package, it.total_kg, it.unit_price, Number(it.discount_pct) || 0, it.line_total, it.observation,
-      it.printing_image_id, it.label_id, it.fulfillment
+      it.printing_image_id, it.label_id, it.fulfillment,
+      it.type === 'servicio' ? it.service_id : null, it.custom_description ?? null, it.iva_rate_code ?? null
     );
   }
 }
@@ -433,7 +494,7 @@ router.get('/', requirePermission('ordenes', 'consultar'), asyncHandler(async (r
   const orderIds = orders.map((o) => o.id);
   const items = orderIds.length > 0
     ? await db.prepare(`
-      SELECT soi.*, lbl.name AS label_name, un.name AS unit_name
+      SELECT soi.*, lbl.name AS label_name, COALESCE(un.name, CASE WHEN soi.type = 'servicio' THEN 'Unidad' END) AS unit_name
       FROM sales_order_items soi
       LEFT JOIN product_labels lbl ON lbl.id = soi.label_id
       LEFT JOIN products prod ON prod.id = soi.product_id
@@ -459,7 +520,7 @@ router.get('/', requirePermission('ordenes', 'consultar'), asyncHandler(async (r
 router.get('/new', requirePermission('ordenes', 'agregar'), asyncHandler(async (req, res) => {
   const { items: inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, compositionOptions } = await getInventoryItemsFormData();
   res.render('orders/form', {
-    order: null, ...(await formOptions()), pfTheme: await brandTheme(db),
+    order: null, ...(await formOptions()), ...(await serviceLineOptions()), pfTheme: await brandTheme(db),
     inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, compositionOptions, colorHexByName: await getColorHexMap()
   });
 }));
@@ -471,8 +532,9 @@ router.post('/', requirePermission('ordenes', 'agregar'), asyncHandler(async (re
   }
 
   const { items, error } = parseOrderItems(req.body);
-  if (error) {
-    return res.redirect(`/pedidos/new?error=${encodeURIComponent(error)}`);
+  const serviceError = error ? null : await checkServiceLines(items);
+  if (error || serviceError) {
+    return res.redirect(`/pedidos/new?error=${encodeURIComponent(error || serviceError)}`);
   }
 
   // La fecha de pedido es siempre la fecha de registro.
@@ -715,7 +777,7 @@ router.get('/:id/edit', requirePermission('ordenes', 'modificar'), asyncHandler(
   const suggestedDeliveryDate = sourceProforma?.delivery_days != null ? addBusinessDays(order.order_date, sourceProforma.delivery_days) : null;
 
   res.render('orders/form', {
-    order, ...(await formOptions()), pfTheme: await brandTheme(db), sourceProforma, suggestedDeliveryDate,
+    order, ...(await formOptions()), ...(await serviceLineOptions()), pfTheme: await brandTheme(db), sourceProforma, suggestedDeliveryDate,
     inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, compositionOptions, colorHexByName
   });
 }));
@@ -730,8 +792,9 @@ router.post('/:id', requirePermission('ordenes', 'modificar'), asyncHandler(asyn
   }
 
   const { items, error } = parseOrderItems(req.body);
-  if (error) {
-    return res.redirect(`/pedidos/${req.params.id}/edit?error=${encodeURIComponent(error)}`);
+  const serviceError = error ? null : await checkServiceLines(items);
+  if (error || serviceError) {
+    return res.redirect(`/pedidos/${req.params.id}/edit?error=${encodeURIComponent(error || serviceError)}`);
   }
 
   // La fecha de pedido no se edita: se conserva la del registro.

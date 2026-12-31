@@ -8,6 +8,7 @@ import { NOTIFICATIONS_CLEANUP_SQL, NOTIFICATIONS_SQL } from './notificationsSch
 import { TICKETS_SQL } from './ticketsSchema.js';
 import { DASHBOARD_SQL } from './dashboardSchema.js';
 import { TRIAGE_SQL } from './triageSchema.js';
+import { SERVICES_SQL } from './servicesSchema.js';
 import { suggestAbbreviation, uniqueAbbreviation } from '../unitAbbreviations.js';
 import { NOTIFICATION_TYPES } from '../notificationTypes.js';
 
@@ -1511,6 +1512,8 @@ async function initSchema() {
     );
     CREATE INDEX IF NOT EXISTS invoice_events_invoice_idx ON invoice_events (invoice_id);
   `);
+  // Inventario › Servicios y las columnas nuevas de las líneas (antes de los triggers de etapas).
+  await exec(SERVICES_SQL);
   await exec(ORDER_EVENTS_SQL);
   await exec(TRIAGE_SQL);
   // Avisos por usuario (campana): tablas, catálogo de tipos y limpieza de los leídos viejos.
@@ -1529,7 +1532,8 @@ async function initSchema() {
   // Dashboard: preferencias por usuario y metas de los indicadores.
   await exec(DASHBOARD_SQL);
 
-  const FIXED_CATEGORIES = ['Materia Prima', 'Producto Terminado', 'Producto en Producción', 'Suministros Varios'];
+  // «Producto en Producción» ya no es fija (la pestaña es ahora Servicios); si aún tiene algo, se conserva.
+  const FIXED_CATEGORIES = ['Materia Prima', 'Producto Terminado', 'Suministros Varios'];
   const existingCategoryNames = (await prepare('SELECT name FROM categories').all()).map((c) => c.name);
   for (const name of FIXED_CATEGORIES) {
     if (existingCategoryNames.includes(name)) {

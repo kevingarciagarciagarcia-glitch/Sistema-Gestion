@@ -14,7 +14,7 @@ import { PRODUCT_TYPES, createLabel, getLabels, labelExists, parseLabelChoice, p
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
-const PRODUCT_WINDOW_KEYS = ['materia_prima', 'produccion', 'terminado'];
+const PRODUCT_WINDOW_KEYS = ['materia_prima', 'terminado'];
 const MAX_CONVERSIONS = 4;
 const MAX_PRINTING_COLORS = 10;
 const PRINTING_TYPES = ['serigrafia', 'flexografia'];
@@ -158,7 +158,6 @@ function listProductsByFixedCategory(categoryName, view) {
 
 const BULK_IMPORT_TYPES = {
   'materia-prima': { type: 'materia_prima', windowKey: 'materia_prima' },
-  'produccion': { type: 'produccion', windowKey: 'produccion' },
   'terminado': { type: 'terminado', windowKey: 'terminado' }
 };
 
@@ -191,7 +190,6 @@ function registerBulkRoutes(slug) {
 
 const FIXED_CATEGORY_SLUGS = {
   'Materia Prima': 'materia-prima',
-  'Producto en Producción': 'produccion',
   'Producto Terminado': 'terminado'
 };
 
@@ -400,11 +398,11 @@ router.get('/', requireProductPermission('consultar'), asyncHandler(async (req, 
 }));
 
 router.get('/materia-prima', requirePermission('materia_prima', 'consultar'), listProductsByFixedCategory('Materia Prima', 'products/list-materia-prima'));
-router.get('/produccion', requirePermission('produccion', 'consultar'), listProductsByFixedCategory('Producto en Producción', 'products/list-produccion'));
+// La pestaña Producción se reemplazó por Inventario › Servicios: los enlaces antiguos llevan allí.
+router.get(['/produccion', '/produccion/*'], (req, res) => res.redirect(301, '/inventario/servicios'));
 router.get('/terminado', requirePermission('terminado', 'consultar'), listProductsByFixedCategory('Producto Terminado', 'products/list-terminado'));
 
 registerBulkRoutes('materia-prima');
-registerBulkRoutes('produccion');
 registerBulkRoutes('terminado');
 
 router.get('/new', requireProductPermission('agregar'), asyncHandler(async (req, res) => {

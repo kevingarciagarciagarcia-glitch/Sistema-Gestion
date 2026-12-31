@@ -5,7 +5,7 @@
   const money = (n) => Number(n || 0).toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const inProduction = orders.filter((o) => o.has_production_plan).length;
   const totalAmount = orders.reduce((sum, o) => sum + Number(o.subtotal || 0), 0);
-  const typeLabels = { rollo: 'Rollo', funda: 'Funda', lamina: 'Lámina' };
+  const typeLabels = { rollo: 'Rollo', funda: 'Funda', lamina: 'Lámina', servicio: 'Servicio' };
 %>
 
 <div class="tf-view op-view">
@@ -133,8 +133,8 @@
                       <tr>
                         <td><%= it.item_number %></td>
                         <td><%= typeLabels[it.type] || it.type %></td>
-                        <td><span class="op-ful op-ful-<%= it.fulfillment === 'stock' ? 'stock' : 'prod' %>"><%= it.fulfillment === 'stock' ? 'Stock' : 'Producir' %></span></td>
-                        <td><%= it.product %></td>
+                        <td><% if (it.type === 'servicio') { %><span class="op-ful op-ful-stock">Servicio</span><% } else { %><span class="op-ful op-ful-<%= it.fulfillment === 'stock' ? 'stock' : 'prod' %>"><%= it.fulfillment === 'stock' ? 'Stock' : 'Producir' %></span><% } %></td>
+                        <td><%= it.product %><% if (it.custom_description) { %><br><small class="muted" style="white-space: pre-line;"><%= it.custom_description %></small><% } %></td>
                         <td><%- it.characteristicsDetail || '—' %></td>
                         <td><%= it.quantity %></td>
                         <td><%= it.unit_name || '—' %></td>

@@ -1,0 +1,172 @@
+<%- include('../partials/header', { currentPage: 'servicios' }) %>
+<%
+  const norm = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const money = (n) => `$${(Number(n) || 0).toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const qty = (n) => (Number(n) || 0).toLocaleString('es-EC', { maximumFractionDigits: 2 });
+  const dmy = (d) => (d ? d.split('-').reverse().join('/') : '');
+  const active = services.filter((s) => s.is_active).length;
+  const totalOrdered = services.reduce((sum, s) => sum + (Number(s.ordered.quantity) || 0), 0);
+  const totalInvoiced = services.reduce((sum, s) => sum + (Number(s.invoiced.quantity) || 0), 0);
+  const rangeText = range.desde || range.hasta
+    ? `${range.desde ? `desde el ${dmy(range.desde)}` : ''}${range.desde && range.hasta ? ' ' : ''}${range.hasta ? `hasta el ${dmy(range.hasta)}` : ''}`
+    : 'todas las fechas';
+%>
+
+<div class="tf-view sv-view">
+  <div class="tf-title tf-title-bar">
+    <span class="tf-title-badge"><%- icon('clipboard') %></span>
+    <div>
+      <h1>Servicios</h1>
+      <div class="tf-meta">
+        <span class="tf-pill"><%- icon('clipboard') %><%= services.length %> servicio<%= services.length === 1 ? '' : 's' %></span>
+        <span class="tf-pill tf-pill-ok"><%- icon('check') %><%= active %> activo<%= active === 1 ? '' : 's' %></span>
+        <span class="tf-pill"><%- icon('file') %><%= qty(totalOrdered) %> pedidos</span>
+        <span class="tf-pill"><%- icon('cash') %><%= qty(totalInvoiced) %> facturados</span>
+      </div>
+    </div>
+    <% if (canAdd) { %>
+      <div class="tf-title-actions"><a class="btn tf-submit" href="/inventario/servicios/new">+ Nuevo servicio</a></div>
+    <% } %>
+  </div>
+
+  <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+  <% if (query.ok) { %><div class="alert" style="border-color: var(--success); color: var(--success);">✔ <%= query.ok %></div><% } %>
+
+  <p class="muted sv-note">Los servicios se venden en proformas, órdenes de pedido y facturas <strong>sin mover el inventario</strong>: no tienen stock, no pasan por Producción ni por Logística.</p>
+
+  <%# Buscador en la pantalla; las fechas recalculan el conteo en el servidor. %>
+  <form class="tf-card tf-filters sv-filters" id="sv-filters" method="get" action="/inventario/servicios">
+    <div class="field tf-f-q">
+      <label for="filter-q">Buscar</label>
+      <div class="tf-in"><%- icon('search') %><input type="search" id="filter-q" name="q" value="<%= q %>" placeholder="Código, nombre o categoría…" autocomplete="off"></div>
+    </div>
+    <div class="field">
+      <label for="filter-estado">Estado</label>
+      <div class="tf-in"><%- icon('check') %>
+        <select id="filter-estado" name="estado">
+          <option value="">Todos</option>
+          <option value="activos" <%= estado === 'activos' ? 'selected' : '' %>>Activos</option>
+          <option value="inactivos" <%= estado === 'inactivos' ? 'selected' : '' %>>Inactivos</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="filter-desde">Conteo desde</label>
+      <div class="tf-in"><%- icon('calendar') %><input type="date" id="filter-desde" name="desde" value="<%= range.desde %>"></div>
+    </div>
+    <div class="field">
+      <label for="filter-hasta">Hasta</label>
+      <div class="tf-in"><%- icon('calendar') %><input type="date" id="filter-hasta" name="hasta" value="<%= range.hasta %>"></div>
+    </div>
+    <button type="submit" class="btn secondary tf-btn-sm">Contar</button>
+    <button type="button" class="btn secondary tf-btn-sm tf-clear" id="filter-clear" hidden>✕ Limpiar</button>
+  </form>
+
+  <section class="tf-card tf-table-card">
+  <% if (services.length === 0) { %>
+    <p class="empty">Todavía no hay servicios. Crea el primero con «+ Nuevo servicio».</p>
+  <% } else { %>
+    <p class="tf-count" id="sv-count" aria-live="polite">Mostrando <%= services.length %> de <%= services.length %></p>
+    <div style="overflow-x: auto;">
+      <table class="tf-table sv-table">
+        <thead>
+          <tr>
+            <th>Servicio</th><th>Categoría</th><th class="num">Precio ref. (sin IVA)</th><th>IVA</th><th>Estado</th>
+            <th class="num" title="Cantidad en órdenes de pedido (<%= rangeText %>)">Pedidos</th>
+            <th class="num" title="Cantidad en facturas autorizadas por el SRI, sin las anuladas (<%= rangeText %>)">Facturados</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% services.forEach((s) => { %>
+            <tr data-row data-estado="<%= s.is_active ? 'activos' : 'inactivos' %>" class="<%= s.is_active ? '' : 'sv-inactive' %><%= String(query.nuevo) === String(s.id) ? ' sv-new' : '' %>"
+              data-text="<%= norm([s.sku, s.name, s.category].filter(Boolean).join(' ')) %>">
+              <td>
+                <span class="sv-code"><%= s.sku %></span>
+                <span class="sv-name"><%= s.name %></span>
+                <% if (s.description) { %><span class="sv-desc" title="Descripción para el cliente"><%= s.description %></span><% } %>
+              </td>
+              <td><%= s.category || '—' %></td>
+              <td class="num"><%= s.price === null || s.price === undefined ? '—' : money(s.price) %></td>
+              <td><span class="sv-rate"><%= s.rate_label %></span></td>
+              <td><span class="sv-state <%= s.is_active ? 'on' : 'off' %>"><%= s.is_active ? 'Activo' : 'Inactivo' %></span></td>
+              <td class="num" title="<%= s.ordered.orders %> orden(es) de pedido · <%= money(s.ordered.amount) %>"><strong><%= qty(s.ordered.quantity) %></strong></td>
+              <td class="num" title="<%= s.invoiced.invoices %> factura(s) autorizada(s) · <%= money(s.invoiced.amount) %>"><strong><%= qty(s.invoiced.quantity) %></strong></td>
+              <td class="actions-cell">
+                <% if (canModify) { %>
+                  <a class="btn secondary icon-btn" href="/inventario/servicios/<%= s.id %>/edit" title="Editar" aria-label="Editar"><%- include('../partials/action-icon', { name: 'editar' }) %></a>
+                  <form class="inline" method="post" action="/inventario/servicios/<%= s.id %>/estado">
+                    <input type="hidden" name="activo" value="<%= s.is_active ? '0' : '1' %>">
+                    <button class="btn secondary tf-btn-sm" type="submit" title="<%= s.is_active ? 'Ya no se ofrece en nuevas ventas; conserva su historial' : 'Se vuelve a ofrecer en las ventas' %>"><%= s.is_active ? 'Desactivar' : 'Activar' %></button>
+                  </form>
+                <% } %>
+                <% if (canDelete && !s.used) { %>
+                  <form class="inline" method="post" action="/inventario/servicios/<%= s.id %>/delete" data-confirm="¿Eliminar el servicio <%= s.sku %>? Nunca se usó en ventas.">
+                    <button class="btn danger icon-btn" type="submit" title="Eliminar" aria-label="Eliminar"><%- include('../partials/action-icon', { name: 'eliminar' }) %></button>
+                  </form>
+                <% } else if (s.used) { %>
+                  <span class="muted" title="Ya se usó en ventas: no se elimina, se desactiva" style="font-size: 0.8rem;">En uso</span>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted sv-foot">Pedidos: cantidades en órdenes de pedido según su fecha. Facturados: solo facturas autorizadas por el SRI<%= environment === 1 ? ' (ambiente de pruebas)' : '' %>, según su fecha de emisión; las anuladas no suman. Conteo de <%= rangeText %>.</p>
+  <% } %>
+  </section>
+</div>
+
+<style>
+  .sv-note { margin: -0.25rem 0 0.9rem; font-size: 0.88rem; }
+  .sv-filters { display: flex; flex-wrap: wrap; gap: 0.6rem 0.8rem; align-items: flex-end; }
+  .sv-filters .tf-f-q { flex: 1 1 260px; max-width: 360px; }
+  .sv-filters .field { margin: 0; }
+  .sv-code { display: inline-block; padding: 0.05rem 0.45rem; border-radius: 6px; background: var(--blue-bg, #eef2ff); font-weight: 700; font-family: ui-monospace, monospace; font-size: 0.82rem; margin-right: 0.35rem; }
+  .sv-name { font-weight: 600; }
+  .sv-desc { display: block; margin-top: 0.15rem; font-size: 0.8rem; color: var(--muted); white-space: pre-line; max-width: 36rem; }
+  .sv-rate { display: inline-block; padding: 0.05rem 0.5rem; border-radius: 999px; border: 1px solid var(--border); font-size: 0.8rem; white-space: nowrap; }
+  .sv-state { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
+  .sv-state.on { background: var(--green-bg, #ecfdf5); color: var(--green-text, #047857); }
+  .sv-state.off { background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
+  .sv-inactive td { opacity: 0.7; }
+  .sv-new td { background: color-mix(in srgb, var(--success, #16a34a) 9%, transparent); }
+  .sv-table .num { text-align: right; white-space: nowrap; }
+  .sv-table .actions-cell { white-space: nowrap; text-align: right; }
+  .sv-table .actions-cell form.inline { display: inline; }
+  .sv-foot { font-size: 0.8rem; margin: 0.7rem 0 0; }
+</style>
+
+<script>
+  (function () {
+    // Búsqueda mientras se escribe (código, nombre o categoría) y estado, sin recargar la página.
+    const norm = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const q = document.getElementById('filter-q');
+    const estado = document.getElementById('filter-estado');
+    const clear = document.getElementById('filter-clear');
+    const count = document.getElementById('sv-count');
+    const rows = [...document.querySelectorAll('[data-row]')];
+    function apply() {
+      const words = norm(q.value).split(/\s+/).filter(Boolean);
+      let shown = 0;
+      rows.forEach((row) => {
+        const ok = words.every((w) => row.dataset.text.includes(w)) && (!estado.value || row.dataset.estado === estado.value);
+        row.hidden = !ok;
+        if (ok) shown += 1;
+      });
+      if (count) count.textContent = `Mostrando ${shown} de ${rows.length}`;
+      clear.hidden = !q.value && !estado.value;
+      const url = new URL(location.href);
+      ['q', 'estado'].forEach((key) => { const el = key === 'q' ? q : estado; if (el.value) url.searchParams.set(key, el.value); else url.searchParams.delete(key); });
+      ['ok', 'error', 'nuevo'].forEach((key) => url.searchParams.delete(key));
+      history.replaceState(null, '', url);
+    }
+    q.addEventListener('input', apply);
+    estado.addEventListener('change', apply);
+    clear.addEventListener('click', () => { q.value = ''; estado.value = ''; apply(); q.focus(); });
+    apply();
+  })();
+</script>
+
+<%- include('../partials/footer') %>

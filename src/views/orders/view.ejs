@@ -68,13 +68,13 @@
       </tr>
     </thead>
     <tbody>
-      <% const typeLabels = { rollo: 'Rollo', funda: 'Funda', lamina: 'Lámina' }; %>
+      <% const typeLabels = { rollo: 'Rollo', funda: 'Funda', lamina: 'Lámina', servicio: 'Servicio' }; %>
       <% order.items.forEach(it => { %>
         <tr>
           <td><span class="ov-item-n"><%= it.item_number %></span></td>
           <td><%= typeLabels[it.type] || it.type %></td>
-          <td><span class="ov-tag <%= it.fulfillment === 'stock' ? 'is-stock' : 'is-make' %>"><%= it.fulfillment === 'stock' ? 'Stock' : 'Producir' %></span></td>
-          <td class="ov-product"><%= it.product %></td>
+          <td><% if (it.type === 'servicio') { %><span class="ov-tag is-service">Servicio</span><% } else { %><span class="ov-tag <%= it.fulfillment === 'stock' ? 'is-stock' : 'is-make' %>"><%= it.fulfillment === 'stock' ? 'Stock' : 'Producir' %></span><% } %></td>
+          <td class="ov-product"><%= it.product %><% if (it.custom_description) { %><div class="ov-desc"><%= it.custom_description %></div><% } %></td>
           <td class="ov-chars">
             <%- it.characteristicsDetail || '—' %>
             <% if (it.has_printing && it.printing_image_id) { %>
@@ -183,6 +183,9 @@
   .ov-tag { display: inline-block; font-size: 0.7rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px; white-space: nowrap; }
   .ov-tag.is-make { background: var(--ov-soft); color: var(--ov-p-text); border: 1px solid var(--ov-line); }
   .ov-tag.is-stock { background: var(--green-bg, #ecfdf5); color: var(--green-text, #047857); border: 1px solid var(--green-border, #a7f3d0); }
+  .ov-tag.is-service { background: color-mix(in srgb, #7c3aed 12%, var(--card)); color: #7c3aed; border: 1px solid color-mix(in srgb, #7c3aed 35%, var(--card)); }
+  html[data-theme="dark"] .ov-tag.is-service { color: #c4b5fd; }
+  .ov-desc { margin-top: 0.2rem; font-size: 0.8rem; font-weight: 400; color: var(--muted); white-space: pre-line; }
 
   .ov-total { display: flex; justify-content: flex-end; align-items: baseline; gap: 0.75rem; margin-top: 0.6rem; }
   .ov-total span { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }

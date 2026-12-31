@@ -6,8 +6,13 @@ export const STATUS_WEIGHT = { pendiente: 0, planificado: 0, en_proceso: 0.5, te
 
 export const INVENTORY_MESSAGE = 'Se despacha de stock';
 
+// Servicio (Inventario › Servicios): nunca pasa por producción ni por despacho.
+export const isServiceItem = (item) => item?.type === 'servicio';
+export const SERVICE_MESSAGE = 'Es un servicio';
+
 // La línea se despacha de stock (no pasa por producción). Las líneas sin la marca usan su origen.
-export const isInventoryItem = (item) => (item?.fulfillment ? item.fulfillment === 'stock' : item?.source_type === 'inventario');
+// Un servicio tampoco pasa por producción.
+export const isInventoryItem = (item) => isServiceItem(item) || (item?.fulfillment ? item.fulfillment === 'stock' : item?.source_type === 'inventario');
 
 // processes: órdenes de producción del ítem ({ process, status }).
 // Devuelve { state, percent, label }:

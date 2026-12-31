@@ -1,0 +1,98 @@
+<%- include('../partials/header', { currentPage: 'servicios' }) %>
+<%
+  const s = service || {};
+  const editing = Boolean(s.id);
+  const value = (v) => (v === null || v === undefined ? '' : v);
+  const rateCode = String(s.iva_rate_code || defaultRateCode);
+%>
+
+<div class="tf-view sv-form-view">
+  <div class="tf-title tf-title-bar">
+    <span class="tf-title-badge"><%- icon('clipboard') %></span>
+    <div>
+      <h1><%= editing ? `Editar servicio ${s.sku || ''}` : 'Nuevo servicio' %></h1>
+      <div class="tf-meta"><span class="tf-pill"><%- icon('package') %>No mueve el inventario</span></div>
+    </div>
+  </div>
+
+  <% if (error) { %><div class="alert error"><%= error %></div><% } %>
+
+  <form class="tf-card sv-form" method="post" action="<%= editing ? `/inventario/servicios/${s.id}` : '/inventario/servicios' %>">
+    <div class="sv-grid">
+      <div class="field">
+        <label for="sku">Código (SKU) *</label>
+        <input type="text" id="sku" name="sku" maxlength="25" required value="<%= value(s.sku) %>" autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9._\/\-]*" title="Letras, números, guiones o puntos, sin espacios">
+        <small class="muted">No se repite. <%= editing ? '' : 'El sistema propone el siguiente libre.' %></small>
+      </div>
+      <div class="field sv-span-2">
+        <label for="name">Nombre *</label>
+        <input type="text" id="name" name="name" maxlength="200" required value="<%= value(s.name) %>" placeholder="Es el título que ve el cliente">
+      </div>
+      <div class="field">
+        <label for="category">Categoría</label>
+        <input type="text" id="category" name="category" maxlength="80" list="sv-categories" value="<%= value(s.category) %>" placeholder="Para agrupar">
+        <datalist id="sv-categories"><% categories.forEach((c) => { %><option value="<%= c %>"><% }) %></datalist>
+      </div>
+      <div class="field">
+        <label for="price">Precio referencial, sin IVA</label>
+        <input type="number" id="price" name="price" min="0" step="any" value="<%= value(s.price) %>" placeholder="0.00">
+        <small class="muted">Se copia a la venta y ahí se puede cambiar.</small>
+      </div>
+      <div class="field">
+        <label for="iva_rate_code">IVA *</label>
+        <select id="iva_rate_code" name="iva_rate_code" required>
+          <% rates.forEach((r) => { %><option value="<%= r.code %>" <%= r.code === rateCode ? 'selected' : '' %>><%= r.label %><%= r.code === defaultRateCode ? ' (de la empresa)' : '' %></option><% }) %>
+        </select>
+        <small class="muted">Se copia a la venta y ahí se puede cambiar.</small>
+      </div>
+      <div class="field">
+        <label for="is_active">Estado *</label>
+        <select id="is_active" name="is_active">
+          <option value="1" <%= s.is_active !== false ? 'selected' : '' %>>Activo</option>
+          <option value="0" <%= s.is_active === false ? 'selected' : '' %>>Inactivo</option>
+        </select>
+        <small class="muted">Inactivo: ya no se ofrece, pero conserva su historial.</small>
+      </div>
+      <div class="field sv-span-full">
+        <label for="description">Descripción para el cliente</label>
+        <textarea id="description" name="description" rows="3" maxlength="300" placeholder="Se copia a la línea de la venta (proforma, pedido y factura); ahí se puede cambiar"><%= value(s.description) %></textarea>
+        <small class="muted"><span id="desc-count">0</span> / 300 caracteres (límite del SRI por detalle).</small>
+      </div>
+      <div class="field sv-span-full">
+        <label for="internal_note">Nota interna</label>
+        <textarea id="internal_note" name="internal_note" rows="2" maxlength="1000" placeholder="Solo para el equipo: nunca sale en proformas ni facturas"><%= value(s.internal_note) %></textarea>
+      </div>
+    </div>
+    <p class="muted sv-unit">Unidad de medida: siempre <strong>Unidad</strong>.</p>
+    <div class="sv-actions">
+      <button class="btn tf-submit" type="submit"><%= editing ? 'Guardar cambios' : 'Crear servicio' %></button>
+      <a class="btn secondary" href="/inventario/servicios">Cancelar</a>
+    </div>
+  </form>
+</div>
+
+<style>
+  .sv-form { max-width: 980px; }
+  .sv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem 1rem; }
+  .sv-grid .field { margin: 0; min-width: 0; }
+  .sv-grid input, .sv-grid select, .sv-grid textarea { width: 100%; }
+  .sv-grid small { display: block; margin-top: 0.2rem; font-size: 0.75rem; }
+  .sv-span-2 { grid-column: span 2; }
+  .sv-span-full { grid-column: 1 / -1; }
+  .sv-unit { margin: 0.9rem 0 0; font-size: 0.85rem; }
+  .sv-actions { display: flex; gap: 0.5rem; margin-top: 1rem; }
+  @media (max-width: 760px) { .sv-grid { grid-template-columns: 1fr; } .sv-span-2 { grid-column: auto; } }
+</style>
+
+<script>
+  (function () {
+    const desc = document.getElementById('description');
+    const count = document.getElementById('desc-count');
+    const update = () => { count.textContent = desc.value.length; };
+    desc.addEventListener('input', update);
+    update();
+    document.getElementById('sku').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/\s+/g, ''); });
+  })();
+</script>
+
+<%- include('../partials/footer') %>

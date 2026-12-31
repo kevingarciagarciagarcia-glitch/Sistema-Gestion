@@ -35,12 +35,12 @@ test('line discount in dollars, for the label next to «Desc. %»', () => {
 
 test('tax rows like the invoice: Subtotal 15/5/0 % and IVA 15/5 %', () => {
   assert.deepEqual(taxBreakdown({ taxable: 57.05, iva: 8.56, iva_pct: 15 }), {
-    subtotals: [{ rate: 15, amount: 57.05 }, { rate: 5, amount: 0 }, { rate: 0, amount: 0 }],
-    taxes: [{ rate: 15, amount: 8.56 }, { rate: 5, amount: 0 }]
+    subtotals: [{ rate: 15, label: '15 %', amount: 57.05 }, { rate: 5, label: '5 %', amount: 0 }, { rate: 0, label: '0 %', amount: 0 }],
+    taxes: [{ rate: 15, label: '15 %', amount: 8.56 }, { rate: 5, label: '5 %', amount: 0 }]
   });
   // Si Administración cambia la tarifa, las líneas van a esa tarifa.
-  assert.deepEqual(taxBreakdown({ taxable: 100, iva: 0, iva_pct: 0 }).subtotals, [{ rate: 5, amount: 0 }, { rate: 0, amount: 100 }]);
-  assert.deepEqual(taxBreakdown({ taxable: 100, iva: 12, iva_pct: 12 }).taxes, [{ rate: 12, amount: 12 }, { rate: 5, amount: 0 }]);
+  assert.deepEqual(taxBreakdown({ taxable: 100, iva: 0, iva_pct: 0 }).subtotals, [{ rate: 5, label: '5 %', amount: 0 }, { rate: 0, label: '0 %', amount: 100 }]);
+  assert.deepEqual(taxBreakdown({ taxable: 100, iva: 12, iva_pct: 12 }).taxes, [{ rate: 12, label: '12 %', amount: 12 }, { rate: 5, label: '5 %', amount: 0 }]);
 });
 
 test('balance due is the total minus the advance', () => {

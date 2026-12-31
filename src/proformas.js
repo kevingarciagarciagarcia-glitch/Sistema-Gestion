@@ -1,4 +1,6 @@
 // Ventas › Proformas: reglas sin acceso a la base (totales, condiciones, estados, textos de envío).
+import { ivaCodeForRate, ivaRate } from './einvoice/catalogs.js';
+import { lineRateCode, rateRows, rateTotals, usesSeveralRates } from './services.js';
 
 export const PROFORMA_STATUSES = [
   { value: 'borrador', label: 'Borrador', color: '#64748b' },
@@ -83,12 +85,17 @@ export function addDays(date, days) {
 }
 
 // Totales: subtotal (cantidad × precio, sin descuento), descuento (suma de los descuentos por
-// producto), base imponible (suma de los totales de línea), IVA a la tarifa de la empresa y total.
+// producto), base imponible (suma de los totales de línea), IVA y total. Cada línea lleva su tarifa
+// (iva_rate_code); las que no tienen usan la de la empresa (ivaPct). El IVA se suma por tarifa y se
+// redondea como en la factura, así la proforma da el mismo total que la factura.
 export function computeTotals(items, ivaPct = 0) {
   const subtotal = round2(items.reduce((sum, it) => sum + round2((Number(it.quantity) || 0) * (Number(it.unit_price) || 0)), 0));
   const taxable = round2(items.reduce((sum, it) => sum + (Number(it.line_total) || 0), 0));
   const discount = round2(Math.max(0, subtotal - taxable));
-  const iva = round2(taxable * (Number(ivaPct) || 0) / 100);
+  const fallback = ivaCodeForRate(ivaPct);
+  const iva = fallback
+    ? round2(rateTotals(items, fallback).reduce((sum, g) => sum + g.iva, 0))
+    : round2(taxable * (Number(ivaPct) || 0) / 100);
   return { subtotal, discount, taxable, iva, total: round2(taxable + iva) };
 }
 
@@ -102,14 +109,33 @@ export function taxRates(ivaPct) {
   return [...new Set([Number(ivaPct) || 0, 5, 0])].sort((a, b) => b - a);
 }
 
-// Filas «Subtotal X %» e «IVA X %». Todas las líneas van a la tarifa de la empresa.
-export function taxBreakdown({ taxable = 0, iva = 0, iva_pct: ivaPct = 0 } = {}) {
+// Filas «Subtotal …» e «IVA …». Con las líneas (items), por la tarifa de cada una; sin ellas o con
+// una sola tarifa, los importes guardados de la proforma (así las anteriores muestran lo mismo de siempre).
+export function taxBreakdown({ taxable = 0, iva = 0, iva_pct: ivaPct = 0, items = null } = {}) {
   const rate = Number(ivaPct) || 0;
+  const fallback = ivaCodeForRate(rate);
+  if (items && items.length && fallback && usesSeveralRates(items, fallback)) return rateRows(items, fallback);
+  const own = items && items.length && fallback ? lineRateCode(items[0].iva_rate_code, fallback) : fallback;
+  if (own && own !== fallback) {
+    const rows = rateRows(items, fallback);
+    return {
+      subtotals: rows.subtotals.map((r) => ({ ...r, amount: r.code === own ? round2(taxable) : 0 })),
+      taxes: rows.taxes.map((r) => ({ ...r, amount: r.code === own ? round2(iva) : 0 }))
+    };
+  }
   const rates = taxRates(rate);
   return {
-    subtotals: rates.map((r) => ({ rate: r, amount: r === rate ? round2(taxable) : 0 })),
-    taxes: rates.filter((r) => r > 0).map((r) => ({ rate: r, amount: r === rate ? round2(iva) : 0 }))
+    subtotals: rates.map((r) => ({ rate: r, label: `${r} %`, amount: r === rate ? round2(taxable) : 0 })),
+    taxes: rates.filter((r) => r > 0).map((r) => ({ rate: r, label: `${r} %`, amount: r === rate ? round2(iva) : 0 }))
   };
+}
+
+// Con varias tarifas en la proforma, cada línea dice cuál lleva (item.rate_label, sale en sus especificaciones).
+export function annotateRates(items, ivaPct) {
+  const fallback = ivaCodeForRate(ivaPct);
+  const several = Boolean(fallback) && usesSeveralRates(items, fallback);
+  items.forEach((it) => { it.rate_label = several ? ivaRate(lineRateCode(it.iva_rate_code, fallback))?.label || null : null; });
+  return items;
 }
 
 // Saldo: lo que queda por pagar después del anticipo.
@@ -177,6 +203,9 @@ const FUELLE_LABELS = { lateral: 'Fuelle lateral', fondo: 'Fuelle de fondo', sup
 const PRINTING_TYPE_LABELS = { serigrafia: 'Serigrafía', flexografia: 'Flexografía' };
 const PRINTING_SIDE_LABELS = { anverso: 'anverso', reverso: 'reverso', anverso_reverso: 'anverso y reverso' };
 const TYPE_LABELS = { funda: 'Funda', rollo: 'Rollo', lamina: 'Lámina' };
+const isService = (item) => item?.type === 'servicio';
+// Descripción libre de la línea y, con varias tarifas, el IVA de la línea (van al final de las especificaciones).
+const lineExtras = (item) => [item.custom_description ? String(item.custom_description) : null, item.rate_label ? `IVA ${item.rate_label}` : null].filter(Boolean);
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 
 const fold = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -230,10 +259,11 @@ export function colorSwatch(item) {
 // Para Impreso Genérico: solo medidas (la muestra del color se dibuja a su lado) y empaque;
 // si el color no se puede dibujar, va su nombre junto a la medida.
 export function itemSpecs(item) {
+  if (isService(item)) return [...lineExtras(item), item.observation ? `Obs.: ${item.observation}` : null].filter(Boolean);
   if (isGenericPrinted(item)) {
     const measure = measureText(item);
     const first = colorSwatch(item) ? (measure || 'Color') : [measure, item.color].filter(Boolean).join(' · ');
-    return [first, packing(item)].filter(Boolean);
+    return [first, packing(item), ...lineExtras(item)].filter(Boolean);
   }
   const specs = [];
   const measure = measureText(item);
@@ -252,6 +282,7 @@ export function itemSpecs(item) {
     specs.push(['Impresión', bits, colors ? `(${colors})` : null].filter(Boolean).join(' '));
   }
   if (packing(item)) specs.push(packing(item));
+  specs.push(...lineExtras(item));
   if (item.observation) specs.push(`Obs.: ${item.observation}`);
   return specs;
 }

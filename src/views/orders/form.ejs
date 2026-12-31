@@ -284,23 +284,7 @@
           </div>
         </section>
       </div>
-      <%
-        // IVA: tarifa de Administración › Datos de la empresa (no se edita aquí). Filas como en la factura.
-        const ivaRate = Number(pfDefaults.ivaRate ?? 15);
-        const taxRates = [...new Set([ivaRate, 5, 0])].sort((a, b) => b - a);
-      %>
-      <div class="pf-totals" data-iva-rate="<%= ivaRate %>" data-tax-rates="<%= taxRates.join(',') %>">
-        <div class="pf-total-row"><span>Subtotal</span><strong id="order-subtotal">$0.00</strong></div>
-        <div class="pf-total-row" title="Suma de los descuentos por producto"><span>Descuento</span><strong id="pf-discount">$0.00</strong></div>
-        <% taxRates.forEach((rate) => { %>
-          <div class="pf-total-row"><span>Subtotal <%= rate %> %</span><strong id="pf-sub-<%= rate %>">$0.00</strong></div>
-        <% }) %>
-        <% taxRates.filter((rate) => rate > 0).forEach((rate) => { %>
-          <div class="pf-total-row"><span>IVA <%= rate %> %</span><strong id="pf-iva-<%= rate %>">$0.00</strong></div>
-        <% }) %>
-        <div class="pf-total-row pf-grand"><span>Total</span><strong id="pf-total">$0.00</strong></div>
-        <p class="pf-iva-note muted">El IVA se configura en Administración › Datos de la empresa.</p>
-      </div>
+      <%- include('../partials/line-totals', { noteText: 'Cada línea lleva el IVA elegido debajo de su precio. El IVA de la empresa se configura en Administración › Datos de la empresa.' }) %>
     </div>
 
     <button class="btn" type="submit">Guardar proforma</button>
@@ -343,9 +327,7 @@
           </div>
         </section>
       </div>
-      <div class="pf-totals">
-        <div class="pf-total-row pf-grand"><span>Subtotal</span><strong id="order-subtotal">$0.00</strong></div>
-      </div>
+      <%- include('../partials/line-totals', { noteText: 'Cada línea lleva el IVA elegido debajo de su precio.' }) %>
     </div>
 
     <button class="btn" type="submit">Guardar orden</button>
@@ -627,6 +609,13 @@
   .cm-use-field { grid-column: span 2; }
   @media (max-width: 560px) { .cm-use-field { grid-column: 1 / -1; } }
   .suggestion-close-note { padding: 0.4rem 0.75rem; background: var(--amber-bg, #fffbeb); color: var(--amber-text, #92400e); font-style: italic; }
+  /* IVA de la línea debajo del precio; descripción libre debajo del producto. */
+  .iva-select { display: block; width: 90px; margin-top: 0.3rem; padding: 0.2rem 0.3rem; font-size: 0.75rem; }
+  .btn-desc { font-size: 0.75rem; padding: 0.15rem 0.45rem; margin-top: 0.35rem; }
+  .custom-desc-input { display: block; width: 100%; min-width: 230px; margin-top: 0.35rem; font-size: 0.82rem; resize: vertical; }
+  .service-tag { display: inline-block; padding: 0.05rem 0.45rem; border-radius: 999px; background: color-mix(in srgb, #7c3aed 14%, var(--card)); color: #7c3aed; font-weight: 700; font-size: 0.72rem; }
+  html[data-theme="dark"] .service-tag { color: #c4b5fd; }
+  .item-row.is-service .bundle-input, .item-row.is-service .package-input { visibility: hidden; }
 </style>
 
 <script src="/js/multi-select.js"></script>
@@ -872,9 +861,14 @@
       quantity: it.quantity, qtyPerBundle: it.qty_per_bundle, qtyPerPackage: it.qty_per_package,
       totalKg: it.total_kg, unitPrice: it.unit_price, discountPct: it.discount_pct, observation: it.observation,
       labelId: it.label_id, labelName: it.label_name, fulfillment: it.fulfillment, unitName: it.unit_name,
-      detail: it.characteristicsDetail
+      detail: it.characteristicsDetail,
+      serviceId: it.service_id, customDescription: it.custom_description, ivaRateCode: it.iva_rate_code
     }))
   ) %>;
+  // Servicios activos, tarifas de IVA de la línea y la tarifa de la empresa (para las líneas sin IVA propio).
+  const SERVICES = <%- JSON.stringify(locals.services || []) %>;
+  const LINE_RATES = <%- JSON.stringify(locals.lineRates || []) %>;
+  const DEFAULT_RATE_CODE = <%- JSON.stringify(locals.defaultRateCode || '4') %>;
 
   const SHOW_LINE_DISCOUNT = <%- JSON.stringify(showLineDiscount) %>;
   const IS_PROFORMA = <%- JSON.stringify(isProforma) %>;
@@ -911,10 +905,12 @@
           <input type="hidden" class="printing-colors-text-input" name="items[${index}][printing_colors_text]" value="">
           <input type="hidden" class="printing-reference-input" name="items[${index}][printing_reference]" value="">
           <input type="hidden" class="printing-image-id-input" name="items[${index}][printing_image_id]" value="">
+          <input type="hidden" class="service-id-input" name="items[${index}][service_id]" value="">
 
           <div class="product-chooser">
             <button type="button" class="btn secondary btn-pick-inventory">📦 Inventario</button>
             <button type="button" class="btn secondary btn-pick-custom">✏ Personalizado</button>
+            <button type="button" class="btn secondary btn-pick-service" title="Servicio del catálogo de Inventario › Servicios (no mueve el inventario)">🧾 Servicio</button>
           </div>
 
           <div class="product-picked" style="display: none;">
@@ -926,11 +922,14 @@
 
           <input type="text" class="item-search" placeholder="Ej: BOLITA-14X20-AZUL" title="Separa con - varias referencias: nombre, medida, color..." autocomplete="off" style="display: none;">
           <div class="suggestions-list item-suggestions"></div>
+          <button type="button" class="btn secondary btn-desc" style="display: none;" title="Texto libre para el cliente: sale en la proforma, la orden y la factura">+ Descripción</button>
+          <textarea class="custom-desc-input" name="items[${index}][custom_description]" maxlength="300" rows="2" placeholder="Descripción para el cliente (hasta 300 caracteres)" style="display: none;"></textarea>
         </td>
         <td>
           <select class="fulfillment-select" name="items[${index}][fulfillment]" style="width: 120px;" disabled title="Elige primero el producto">
             <option value="producir">🏭 Producir</option>
             <option value="stock">📦 Stock</option>
+            <option value="servicio" hidden>🧾 Servicio</option>
           </select>
         </td>
         <td><input type="number" step="any" class="qty-input" name="items[${index}][quantity]" style="width: 80px;"></td>
@@ -938,7 +937,8 @@
         <td><input type="number" step="any" class="bundle-input" name="items[${index}][qty_per_bundle]" style="width: 80px;"></td>
         <td><input type="number" step="any" class="package-input" name="items[${index}][qty_per_package]" style="width: 80px;"></td>
         <td><input type="number" step="any" class="kg-input" name="items[${index}][total_kg]" readonly tabindex="-1" title="Se calcula automáticamente" style="width: 80px; background: var(--bg); cursor: not-allowed;"></td>
-        <td><input type="number" step="any" class="price-input" name="items[${index}][unit_price]" style="width: 90px;">${SHOW_LINE_DISCOUNT ? '' : `<input type="hidden" class="discount-input" name="items[${index}][discount_pct]" value="0">`}</td>
+        <td><input type="number" step="any" class="price-input" name="items[${index}][unit_price]" style="width: 90px;">${SHOW_LINE_DISCOUNT ? '' : `<input type="hidden" class="discount-input" name="items[${index}][discount_pct]" value="0">`}
+          <select class="iva-select" name="items[${index}][iva_rate_code]" title="IVA de esta línea" aria-label="IVA de la línea">${LINE_RATES.map((r) => `<option value="${r.code}">IVA ${r.label}</option>`).join('')}</select></td>
         ${SHOW_LINE_DISCOUNT ? `<td class="discount-cell"><input type="number" step="any" min="0" max="100" class="discount-input" name="items[${index}][discount_pct]" placeholder="0" title="Descuento de este producto (%)" style="width: 70px;"><span class="discount-amount" title="Valor del descuento"></span></td>` : ''}
         <td class="line-total">$0.00</td>
         <td><input type="text" class="observation-input" name="items[${index}][observation]" style="width: 150px;"></td>
@@ -973,12 +973,16 @@
   function updateSubtotal() {
     let net = 0;
     let gross = 0;
+    const byRate = {};
     document.querySelectorAll('#items-body .item-row').forEach((row) => {
-      net += rowNet(row);
+      const lineNet = rowNet(row);
+      net += lineNet;
       gross += rowGross(row);
+      const code = row.querySelector('.iva-select').value || DEFAULT_RATE_CODE;
+      byRate[code] = round2((byRate[code] || 0) + lineNet);
     });
-    const totals = { net: round2(net), gross: round2(gross), discount: round2(Math.max(0, gross - net)) };
-    subtotalEl.textContent = `$${(IS_PROFORMA ? totals.gross : totals.net).toFixed(2)}`;
+    const totals = { net: round2(net), gross: round2(gross), discount: round2(Math.max(0, gross - net)), byRate };
+    subtotalEl.textContent = `$${totals.gross.toFixed(2)}`;
     window.orderLineTotals = totals;
     document.dispatchEvent(new CustomEvent('order:subtotal', { detail: totals }));
   }
@@ -1011,6 +1015,7 @@
     }
     // Funda: fórmula completa · Rollo: la cantidad ya está en kg · Lámina: fórmula de la funda / 2
     const type = row.querySelector('.type-input').value;
+    if (type === 'servicio') { row.querySelector('.kg-input').value = ''; return; }
     let kg = (((width + (lateral * 2)) * (length + fondo + superior) * thickness) / 33) * qty;
     if (type === 'rollo') kg = qty;
     else if (type === 'lamina') kg /= 2;
@@ -1029,7 +1034,72 @@
     suggestions.style.marginTop = '0';
   }
 
+  // Campos que un servicio no usa (empaque) y el selector Producir / Stock.
+  function setServiceMode(row, isService) {
+    row.classList.toggle('is-service', isService);
+    ['.bundle-input', '.package-input'].forEach((sel) => {
+      const input = row.querySelector(sel);
+      input.disabled = isService;
+      if (isService) input.value = '';
+    });
+  }
+
+  // Descripción libre: el botón «+ Descripción» abre el cuadro; si ya tiene texto, se muestra abierto.
+  function setCustomDescription(row, text, picked) {
+    const area = row.querySelector('.custom-desc-input');
+    area.value = text || '';
+    const open = Boolean(area.value.trim());
+    area.style.display = picked && open ? 'block' : 'none';
+    row.querySelector('.btn-desc').style.display = picked && !open ? '' : 'none';
+  }
+
+  // IVA de la línea: el guardado; si no hay, el del producto o servicio; si no, el de la empresa.
+  function setRowRate(row, code) {
+    const select = row.querySelector('.iva-select');
+    select.value = LINE_RATES.some((r) => r.code === String(code)) ? String(code) : DEFAULT_RATE_CODE;
+    if (!select.value && select.options.length) select.selectedIndex = 0;
+  }
+
+  function setRowService(row, service, { keep = false } = {}) {
+    resetRowProduct(row, { silent: true });
+    row.querySelector('.source-type-input').value = 'personalizado';
+    row.querySelector('.type-input').value = 'servicio';
+    row.querySelector('.service-id-input').value = service.id;
+    row.querySelector('.product-code-input').value = service.sku || '';
+    const name = service.sku && !String(service.name).startsWith(service.sku) ? `${service.sku} — ${service.name}` : service.name;
+    row.querySelector('.product-name-input').value = name;
+    row.querySelector('.unit-cell').textContent = 'Unidad';
+    const fulfillment = row.querySelector('.fulfillment-select');
+    fulfillment.value = 'servicio';
+    fulfillment.disabled = true;
+    fulfillment.title = 'Servicio: no se produce ni se despacha';
+    setServiceMode(row, true);
+    if (!keep) {
+      if (service.price !== null && service.price !== undefined && service.price !== '') row.querySelector('.price-input').value = service.price;
+      if (!row.querySelector('.qty-input').value) row.querySelector('.qty-input').value = 1;
+      setRowRate(row, service.ivaRateCode);
+      setCustomDescription(row, service.description || '', true);
+    }
+    row.querySelector('.product-chooser').style.display = 'none';
+    row.querySelector('.item-search').style.display = 'none';
+    row.querySelector('.item-suggestions').style.display = 'none';
+    const picked = row.querySelector('.product-picked');
+    picked.style.display = 'block';
+    picked.querySelector('.product-picked-name').textContent = name;
+    picked.querySelector('.product-picked-detail').innerHTML = `<span class="service-tag">Servicio</span>${service.category ? ` · ${escapeHtml(service.category)}` : ''}`;
+    row.querySelector('.btn-edit-product').style.display = 'none';
+    const productCell = row.querySelector('.product-cell');
+    productCell.classList.remove('field-error');
+    productCell.querySelectorAll('.field-error-message').forEach((el) => el.remove());
+    updateRowKg(row);
+    updateRowTotal(row);
+  }
+
   function setRowPicked(row, { sourceType, productId, name, detail, fields }) {
+    row.querySelector('.service-id-input').value = '';
+    setServiceMode(row, false);
+    setCustomDescription(row, row.querySelector('.custom-desc-input').value, true);
+    if (!fields.keep_rate) setRowRate(row, fields.iva_rate_code);
     row.querySelector('.source-type-input').value = sourceType;
     row.querySelector('.type-input').value = fields.product_type || '';
     row.querySelector('.label-id-input').value = fields.label_id || '';
@@ -1080,11 +1150,13 @@
     updateRowTotal(row);
   }
 
-  function resetRowProduct(row) {
+  function resetRowProduct(row, { silent = false } = {}) {
     ['.source-type-input', '.type-input', '.label-id-input', '.product-id-input', '.product-code-input', '.product-name-input', '.color-input', '.width-input', '.length-input',
      '.thickness-input', '.has-fuelle-input', '.fuelle-type-input', '.fuelle-measure-1-input', '.fuelle-measure-2-input',
-     '.has-printing-input', '.printing-type-input', '.printing-side-input', '.printing-colors-input', '.printing-colors-text-input', '.printing-reference-input']
+     '.has-printing-input', '.printing-type-input', '.printing-side-input', '.printing-colors-input', '.printing-colors-text-input', '.printing-reference-input', '.service-id-input']
       .forEach((sel) => { row.querySelector(sel).value = ''; });
+    setServiceMode(row, false);
+    if (!silent) setCustomDescription(row, row.querySelector('.custom-desc-input').value, false);
 
     row.querySelector('.unit-cell').textContent = '—';
     row.querySelector('.btn-edit-product').style.display = 'none';
@@ -1097,8 +1169,18 @@
     row.querySelector('.item-search').value = '';
     row.querySelector('.item-suggestions').style.display = 'none';
     row.querySelector('.product-chooser').style.display = 'flex';
+    if (silent) return;
     updateRowKg(row);
     updateRowTotal(row);
+  }
+
+  // Servicios activos (Inventario › Servicios), con la misma búsqueda por varias referencias.
+  function searchServices(query) {
+    const q = query.trim();
+    if (!q) return { items: SERVICES.slice(0, 50), close: false };
+    if (window.SmartSearch) return window.SmartSearch.smartFilter(SERVICES, q);
+    const lower = q.toLowerCase();
+    return { items: SERVICES.filter((s) => s.searchText.includes(lower)), close: false };
   }
 
   // Busca con varias referencias separadas por "-" (BOLITA-14X20-AZUL). Si ninguna
@@ -1143,10 +1225,17 @@
         detail.className = 'suggestion-detail';
         detail.innerHTML = it.searchDetail;
         div.appendChild(detail);
+      } else if (row.dataset.searchMode === 'service') {
+        const detail = document.createElement('div');
+        detail.className = 'suggestion-detail';
+        const price = it.price !== null && it.price !== undefined ? `$${Number(it.price).toFixed(2)}` : 'Sin precio referencial';
+        detail.textContent = ['Servicio', it.category, price].filter(Boolean).join(' · ');
+        div.appendChild(detail);
       }
 
       div.addEventListener('mousedown', (e) => {
         e.preventDefault();
+        if (row.dataset.searchMode === 'service') { setRowService(row, it); return; }
         setRowPicked(row, {
           sourceType: 'inventario', productId: it.id, name: `${it.sku} — ${it.name}`,
           detail: it.detail, fields: it.fields
@@ -1698,11 +1787,31 @@
 
   function attachRowListeners(row) {
     row.querySelector('.btn-pick-inventory').addEventListener('click', () => {
+      row.dataset.searchMode = 'inventory';
       row.querySelector('.product-chooser').style.display = 'none';
       const search = row.querySelector('.item-search');
+      search.placeholder = 'Ej: BOLITA-14X20-AZUL';
       search.style.display = 'block';
       search.focus();
     });
+
+    row.querySelector('.btn-pick-service').addEventListener('click', () => {
+      row.dataset.searchMode = 'service';
+      row.querySelector('.product-chooser').style.display = 'none';
+      const search = row.querySelector('.item-search');
+      search.placeholder = SERVICES.length ? 'Buscar servicio por código o nombre' : 'No hay servicios activos en Inventario › Servicios';
+      search.style.display = 'block';
+      search.focus();
+      renderRowSuggestions(row, searchServices(search.value));
+    });
+
+    row.querySelector('.btn-desc').addEventListener('click', () => {
+      row.querySelector('.btn-desc').style.display = 'none';
+      const area = row.querySelector('.custom-desc-input');
+      area.style.display = 'block';
+      area.focus();
+    });
+    row.querySelector('.iva-select').addEventListener('change', updateSubtotal);
 
     row.querySelector('.btn-pick-custom').addEventListener('click', () => {
       openCustomModal(row, false);
@@ -1715,7 +1824,9 @@
     });
 
     row.querySelector('.btn-change-product:not(.btn-edit-product)').addEventListener('click', () => {
-      if (row.querySelector('.source-type-input').value === 'personalizado') {
+      if (row.querySelector('.type-input').value === 'servicio') {
+        resetRowProduct(row);
+      } else if (row.querySelector('.source-type-input').value === 'personalizado') {
         openCustomModal(row, true);
       } else {
         resetRowProduct(row);
@@ -1723,11 +1834,12 @@
     });
 
     const search = row.querySelector('.item-search');
+    const runSearch = () => (row.dataset.searchMode === 'service' ? searchServices(search.value) : searchInventory(search.value));
     search.addEventListener('input', () => {
-      renderRowSuggestions(row, searchInventory(search.value));
+      renderRowSuggestions(row, runSearch());
     });
     search.addEventListener('focus', () => {
-      if (search.value.trim()) renderRowSuggestions(row, searchInventory(search.value));
+      if (search.value.trim() || row.dataset.searchMode === 'service') renderRowSuggestions(row, runSearch());
     });
 
     const qtyInput = row.querySelector('.qty-input');
@@ -1778,6 +1890,7 @@
     const newRow = temp.firstElementChild;
     itemsBody.appendChild(newRow);
     attachRowListeners(newRow);
+    setRowRate(newRow, DEFAULT_RATE_CODE);
     renumberRows();
     return newRow;
   }
@@ -1890,8 +2003,19 @@
       row.querySelector('.price-input').value = line.unitPrice ?? '';
       row.querySelector('.discount-input').value = Number(line.discountPct) > 0 ? line.discountPct : (SHOW_LINE_DISCOUNT ? '' : '0');
       row.querySelector('.observation-input').value = line.observation || '';
+      row.querySelector('.custom-desc-input').value = line.customDescription || '';
 
-      if (line.product) {
+      if (line.product && line.type === 'servicio') {
+        const known = SERVICES.find((s) => String(s.id) === String(line.serviceId));
+        setRowService(row, { id: line.serviceId, sku: line.productCode, name: line.product, category: known?.category || '' }, { keep: true });
+        row.querySelector('.product-name-input').value = line.product;
+        row.querySelector('.product-picked-name').textContent = line.product;
+        setRowRate(row, line.ivaRateCode || known?.ivaRateCode);
+        setCustomDescription(row, line.customDescription || '', true);
+      } else if (line.product) {
+        // Líneas anteriores sin IVA propio: el del producto del inventario o el de la empresa.
+        const product = line.productId ? INVENTORY_ITEMS.find((it) => String(it.id) === String(line.productId)) : null;
+        setRowRate(row, line.ivaRateCode || product?.fields.iva_rate_code);
         setRowPicked(row, {
           sourceType: line.sourceType || 'personalizado',
           productId: line.productId || '',
@@ -1905,7 +2029,8 @@
             fuelle_measure_1: line.fuelleMeasure1, fuelle_measure_2: line.fuelleMeasure2,
             has_printing: line.hasPrinting, printing_type: line.printingType, printing_side: line.printingSide,
             printing_colors: line.printingColors, printing_colors_text: line.printingColorsText, printing_reference: line.printingReference,
-            printing_image_id: line.printingImageId, printing_image_name: line.printingImageName
+            printing_image_id: line.printingImageId, printing_image_name: line.printingImageName,
+            keep_rate: true
           }
         });
         row.querySelector('.kg-input').value = line.totalKg ?? '';
@@ -1998,31 +2123,50 @@
   .pf-grand > strong { color: var(--pf-primary-text, var(--pf-primary)); font-size: 1.25rem; }
   @media (max-width: 860px) { .pf-bottom { grid-template-columns: 1fr; } }
 </style>
+<script>
+  // Totales por tarifa (proforma y orden de pedido): cada línea suma en la tarifa de IVA que eligió.
+  // Se muestran siempre la tarifa de la empresa, 5 % y 0 %, como en la factura, y las demás que se usen.
+  // El IVA de cada tarifa se redondea en centavos medio hacia arriba, como en la factura.
+  (function () {
+    const money = (n) => `$${(Math.round(n * 100) / 100).toFixed(2)}`;
+    const rateRows = document.getElementById('pf-rate-rows');
+    let lines = { net: 0, gross: 0, discount: 0, byRate: {} };
+    function totals() {
+      const shown = [...new Set([DEFAULT_RATE_CODE, '5', '0', ...Object.keys(lines.byRate || {})])]
+        .map((code) => LINE_RATES.find((r) => r.code === code))
+        .filter(Boolean)
+        .sort((a, b) => b.rate - a.rate || Number(a.code) - Number(b.code));
+      let iva = 0;
+      const subRows = [];
+      const ivaRows = [];
+      shown.forEach((r) => {
+        const base = Math.round((lines.byRate?.[r.code] || 0) * 100) / 100;
+        const tax = Math.round((Math.round(base * 100) * r.rate) / 100) / 100;
+        iva += tax;
+        subRows.push([`Subtotal ${r.label}`, base]);
+        if (r.rate > 0) ivaRows.push([`IVA ${r.label}`, tax]);
+      });
+      rateRows.replaceChildren(...[...subRows, ...ivaRows].map(([label, amount]) => {
+        const row = document.createElement('div');
+        row.className = 'pf-total-row';
+        const span = document.createElement('span');
+        span.textContent = label;
+        const strong = document.createElement('strong');
+        strong.textContent = money(amount);
+        row.append(span, strong);
+        return row;
+      }));
+      document.getElementById('pf-discount').textContent = lines.discount > 0 ? `- ${money(lines.discount)}` : money(0);
+      document.getElementById('pf-total').textContent = money(lines.net + iva);
+    }
+    document.addEventListener('order:subtotal', (e) => { lines = e.detail; totals(); });
+    lines = window.orderLineTotals || lines;
+    totals();
+  })();
+</script>
 <% if (isProforma) { %>
 <script>
   (function () {
-    const money = (n) => `$${(Math.round(n * 100) / 100).toFixed(2)}`;
-    const panel = document.querySelector('.pf-totals');
-    const ivaRate = Number(panel.dataset.ivaRate) || 0;
-    const rates = panel.dataset.taxRates.split(',').map(Number);
-    const advanceInput = document.getElementById('advance_pct');
-    let lines = { net: 0, gross: 0, discount: 0 };
-    // Descuento = suma de los descuentos por producto. Todas las líneas van a la tarifa de IVA de la empresa.
-    function totals() {
-      const taxable = lines.net;
-      const iva = Math.round(taxable * ivaRate) / 100;
-      const total = Math.round((taxable + iva) * 100) / 100;
-      const advance = Math.min(100, Math.max(0, Number(advanceInput.value) || 0));
-      document.getElementById('pf-discount').textContent = lines.discount > 0 ? `- ${money(lines.discount)}` : money(0);
-      rates.forEach((rate) => {
-        document.getElementById(`pf-sub-${rate}`).textContent = money(rate === ivaRate ? taxable : 0);
-        const ivaEl = document.getElementById(`pf-iva-${rate}`);
-        if (ivaEl) ivaEl.textContent = money(rate === ivaRate ? iva : 0);
-      });
-      document.getElementById('pf-total').textContent = money(total);
-    }
-    document.addEventListener('order:subtotal', (e) => { lines = e.detail; totals(); });
-    advanceInput.addEventListener('input', totals);
 
     // Válida hasta = fecha de emisión + días de validez.
     const issue = document.querySelector('[data-issue-date]');
@@ -2051,9 +2195,6 @@
       if (c.paymentDays > 0 && !paymentTerms.dataset.touched) paymentTerms.value = `Crédito ${c.paymentDays} días`;
     });
     paymentTerms.addEventListener('input', () => { paymentTerms.dataset.touched = '1'; });
-    // Las líneas guardadas ya calcularon el subtotal antes de cargar este script.
-    lines = window.orderLineTotals || lines;
-    totals();
   })();
 </script>
 <% } %>

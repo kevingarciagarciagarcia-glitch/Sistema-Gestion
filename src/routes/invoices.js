@@ -13,6 +13,7 @@ import { isEmail, mailConfigured, parseRecipients } from '../mailer.js';
 import { documentTheme } from '../pdfTheme.js';
 import { code128CSymbols, code128Svg } from '../production/records.js';
 import { whatsappNumber } from '../proformas.js';
+import { invoiceDetails, splitInvoiceDetails } from '../services.js';
 import { isValidDate } from '../accounting/journalRules.js';
 import {
   BUYER_ID_TYPES, EDITABLE_STATUSES, ENVIRONMENTS, FINAL_CONSUMER, FINAL_CONSUMER_MAX_CENTS, INVOICE_STATUSES, PAYMENT_METHODS, PENDING_STATUSES,
@@ -186,8 +187,9 @@ async function stateFromOrder(orderId, dispatchId, companyRate) {
     SELECT o.*, s.name AS seller_name FROM sales_orders o LEFT JOIN sellers s ON s.id = o.seller_id WHERE o.id = ?
   `).get(orderId);
   if (!order) throw new InvoiceError('La orden de pedido no existe.');
+  // El IVA de cada línea: el elegido en la proforma u orden; si no tiene (pedidos anteriores), el del producto o el de la empresa.
   const items = await db.prepare(`
-    SELECT si.*, p.sku, p.iva_rate_code, un.name AS unit_name
+    SELECT si.*, p.sku, p.iva_rate_code AS product_rate_code, COALESCE(un.name, CASE WHEN si.type = 'servicio' THEN 'Unidad' END) AS unit_name
     FROM sales_order_items si LEFT JOIN products p ON p.id = si.product_id LEFT JOIN units un ON un.id = p.unit_id
     WHERE si.order_id = ? ORDER BY si.item_number
   `).all(order.id);
@@ -199,11 +201,14 @@ async function stateFromOrder(orderId, dispatchId, companyRate) {
     items: items.filter((it) => pending.get(it.id) > 0).slice(0, MAX_ITEMS).map((it) => {
       const size = [it.width, it.length, it.thickness].filter((v) => v !== null && v !== undefined);
       const code = it.sku || it.product_code || `OP${order.id}-${it.item_number}`;
+      const details = [['Unidad', it.unit_name], ['Color', it.color], ['Medida', size.join(' x ')]].filter(([, v]) => v).map(([n, v]) => ({ name: n, value: String(v) }));
       return {
-        sales_order_item_id: it.id, product_id: it.product_id, main_code: code, aux_code: it.product_code && it.product_code !== code ? it.product_code : '',
+        sales_order_item_id: it.id, product_id: it.product_id, service_id: it.service_id, main_code: code, aux_code: it.product_code && it.product_code !== code ? it.product_code : '',
         description: it.product, quantity: decimalText(pending.get(it.id)), unit_price: decimalText(it.unit_price), discount_pct: decimalText(it.discount_pct),
-        rate_code: it.iva_rate_code || companyRate,
-        details: [['Unidad', it.unit_name], ['Color', it.color], ['Medida', size.join(' x ')]].filter(([, v]) => v).map(([n, v]) => ({ name: n, value: String(v) }))
+        rate_code: it.iva_rate_code || it.product_rate_code || companyRate,
+        // La descripción libre de la línea va como detalle adicional (el SRI admite tres por línea).
+        custom_description: it.custom_description || '',
+        details: it.custom_description ? invoiceDetails(details, it.custom_description).slice(1) : details
       };
     }),
     payments: [{ method: '20', term: buyer.payment_days || '' }],
@@ -215,7 +220,10 @@ async function stateFromOrder(orderId, dispatchId, companyRate) {
 
 const stateFromInvoice = (invoice) => ({
   header: { ...invoice, seller_id: invoice.effective_seller_id },
-  items: invoice.items.map((it) => ({ ...it, quantity: decimalText(it.quantity), unit_price: decimalText(it.unit_price), discount_pct: decimalText(it.discount_pct) })),
+  items: invoice.items.map((it) => {
+    const { customDescription, details } = splitInvoiceDetails(it.details);
+    return { ...it, details, custom_description: customDescription, quantity: decimalText(it.quantity), unit_price: decimalText(it.unit_price), discount_pct: decimalText(it.discount_pct) };
+  }),
   payments: invoice.payments.map((p) => ({ ...p, amount: (p.amount / 100).toFixed(2) })),
   info: invoice.info.filter((r) => !r.system)
 });
@@ -243,6 +251,8 @@ async function renderForm(req, res, { state, invoice = null, error = null, statu
     state, invoice, error, points, rates, defaultRate: ivaCodeForRate(company.iva_rate) || '4',
     people: await db.prepare('SELECT id, name, COALESCE(ruc, cedula, passport) AS doc FROM people ORDER BY name').all(),
     products: await db.prepare('SELECT p.id, p.sku, p.name, p.iva_rate_code, u.name AS unit_name FROM products p LEFT JOIN units u ON u.id = p.unit_id ORDER BY p.name').all(),
+    // Servicios activos para la factura directa (no mueven el inventario).
+    services: await db.prepare('SELECT id, sku, name, price, iva_rate_code, description FROM services WHERE is_active ORDER BY name').all(),
     buyerTypes: BUYER_ID_TYPES, paymentMethods: PAYMENT_METHODS, finalConsumer: { ...FINAL_CONSUMER, max: FINAL_CONSUMER_MAX_CENTS },
     maxItems: MAX_ITEMS, maxInfo: MAX_INFO, today: todayInEcuador(), environment: invoice?.environment || company.sri_environment,
     canIssue: hasPermission(req.user, 'facturas', 'agregar'),

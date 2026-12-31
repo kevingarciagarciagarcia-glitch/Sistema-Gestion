@@ -15,9 +15,9 @@ import { money, renderProformaPdf, unitPrice } from '../proformaPdf.js';
 import { documentLogo, documentTheme } from '../pdfTheme.js';
 import {
   APPROVABLE_STATUSES, MANUAL_STATUSES, PROFORMA_STATUSES, EXPIRED_STATUS, addDays, approvalCheck, clientAcceptCheck, computeTotals, isApprover, parseClientAcceptance, displayStatus, formatProformaCode,
-  bundleCount, colorSwatch, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, parseProformaConditions, shareMessage, taxBreakdown, whatsappNumber
+  annotateRates, bundleCount, colorSwatch, isGenericPrinted, itemSpecs, itemTitle, lineDiscount, parseProformaConditions, shareMessage, taxBreakdown, whatsappNumber
 } from '../proformas.js';
-import { buildCharacteristicsDetail, formOptions, getInventoryItemsFormData, parseOrderItems, saveOrderItems } from './orders.js';
+import { buildCharacteristicsDetail, checkServiceLines, formOptions, getInventoryItemsFormData, parseOrderItems, saveOrderItems, serviceLineOptions } from './orders.js';
 import { invoiceLock } from '../einvoice/invoiceStore.js';
 import { icon } from '../uiIcons.js';
 
@@ -25,7 +25,8 @@ const router = Router();
 const BASE = '/pedidos/proformas';
 
 const ITEMS_SQL = `
-  SELECT pi.*, img.filename AS printing_image_name, lbl.name AS label_name, un.name AS unit_name,
+  SELECT pi.*, img.filename AS printing_image_name, lbl.name AS label_name,
+         COALESCE(un.name, CASE WHEN pi.type = 'servicio' THEN 'Unidad' END) AS unit_name,
          col.hex AS color_hex,
          ARRAY_REMOVE(ARRAY[c1.name, c2.name, c3.name, c4.name], NULL) AS category_path
   FROM proforma_items pi
@@ -64,7 +65,7 @@ async function getProforma(id) {
     WHERE p.id = ?
   `).get(id);
   if (!proforma) return null;
-  proforma.items = await db.prepare(ITEMS_SQL).all(proforma.id);
+  proforma.items = annotateRates(await db.prepare(ITEMS_SQL).all(proforma.id), proforma.iva_pct);
   return proforma;
 }
 
@@ -150,7 +151,7 @@ async function renderForm(res, proforma, company, { defaultSellerId = null } = {
   const colorHexByName = await getColorHexMap();
   (proforma?.items || []).forEach((it) => { it.characteristicsDetail = buildCharacteristicsDetail(it, colorHexByName); });
   res.render('orders/form', {
-    docType: 'proforma', order: proforma, defaultSellerId, proformaDefaults: proformaDefaults(company), pfTheme: documentTheme(company), ...(await formOptions()),
+    docType: 'proforma', order: proforma, defaultSellerId, proformaDefaults: proformaDefaults(company), pfTheme: documentTheme(company), ...(await formOptions()), ...(await serviceLineOptions()),
     inventoryItems, colors, categories, nextCodeByCategory, units, labels, productTypes, compositionOptions, colorHexByName
   });
 }
@@ -234,6 +235,8 @@ router.post('/', requirePermission('proformas', 'agregar'), asyncHandler(async (
   if (error) return back(res, `${BASE}/new`, error);
   const parsed = parseOrderItems(req.body);
   if (parsed.error) return back(res, `${BASE}/new`, parsed.error);
+  const serviceError = await checkServiceLines(parsed.items);
+  if (serviceError) return back(res, `${BASE}/new`, serviceError);
 
   const issueDate = todayInEcuador();
   const totals = computeTotals(parsed.items, header.iva_pct);
@@ -276,6 +279,8 @@ router.post('/:id(\\d+)', requirePermission('proformas', 'modificar'), asyncHand
   if (error) return back(res, `${url}/edit`, error);
   const parsed = parseOrderItems(req.body);
   if (parsed.error) return back(res, `${url}/edit`, parsed.error);
+  const serviceError = await checkServiceLines(parsed.items);
+  if (serviceError) return back(res, `${url}/edit`, serviceError);
 
   const totals = computeTotals(parsed.items, header.iva_pct);
   const data = { ...header, ...totals, valid_until: addDays(current.issue_date, header.validity_days) };

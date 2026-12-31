@@ -102,7 +102,7 @@ export async function orderBalance(orderId, { executor = db, environment, except
       WHERE i.sales_order_id = ? AND i.environment = ? AND i.status NOT IN ('borrador', 'anulada') AND i.id <> ?
       GROUP BY ii.sales_order_item_id, i.dispatch_id
     )
-    SELECT s.id, s.item_number, s.product, s.quantity AS ordered,
+    SELECT s.id, s.item_number, s.product, s.type, s.quantity AS ordered,
       COALESCE((SELECT SUM(d.quantity) FROM delivered d WHERE d.order_item_id = s.id), 0) AS dispatched,
       COALESCE((SELECT SUM(b.quantity) FROM billed b WHERE b.sales_order_item_id = s.id), 0) AS invoiced,
       COALESCE((SELECT SUM(d.quantity) FROM delivered d WHERE d.order_item_id = s.id AND d.dispatch_id = ?), 0) AS in_dispatch,
@@ -110,9 +110,11 @@ export async function orderBalance(orderId, { executor = db, environment, except
     FROM sales_order_items s WHERE s.order_id = ? ORDER BY s.item_number
   `).all(orderId, orderId, env, exceptInvoiceId, dispatchId, dispatchId, orderId);
   const clean = (n) => Math.max(0, Math.round(n * 1e6) / 1e6);
+  // Un servicio no se despacha: al facturar un despacho se trae todo su saldo pendiente.
   return rows.map((r) => {
     const pending = Math.max(r.ordered, r.dispatched) - r.invoiced;
-    return { ...r, pending: clean(dispatchId ? Math.min(pending, r.in_dispatch - r.dispatch_invoiced) : pending) };
+    const limited = dispatchId && r.type !== 'servicio';
+    return { ...r, pending: clean(limited ? Math.min(pending, r.in_dispatch - r.dispatch_invoiced) : pending) };
   });
 }
 
@@ -171,6 +173,7 @@ export async function saveInvoice(tx, form, { id = null, userId = null } = {}) {
   const idSet = (list) => new Set(list.map((r) => r.id));
   const orderItems = idSet(header.sales_order_id ? await tx.prepare('SELECT id FROM sales_order_items WHERE order_id = ?').all(header.sales_order_id) : []);
   const products = idSet(await tx.prepare('SELECT id FROM products WHERE id = ANY(?::int[])').all(items.map((it) => it.product_id).filter(Boolean)));
+  const services = idSet(await tx.prepare('SELECT id FROM services WHERE id = ANY(?::int[])').all(items.map((it) => it.service_id).filter(Boolean)));
 
   const values = [header.emission_point_id, header.client_id, header.buyer_id_type, header.buyer_id, header.buyer_name, header.buyer_address,
     header.buyer_email, header.buyer_phone, header.remission_guide, ...[totals.subtotal, totals.discount, totals.tax, totals.total].map(centsText),
@@ -196,10 +199,11 @@ export async function saveInvoice(tx, form, { id = null, userId = null } = {}) {
   for (const [i, item] of items.entries()) {
     const line = totals.lines[i];
     const row = await tx.prepare(`
-      INSERT INTO invoice_items (invoice_id, line_number, sales_order_item_id, product_id, main_code, aux_code, description, quantity, unit_price, discount_pct, discount, subtotal, details)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+      INSERT INTO invoice_items (invoice_id, line_number, sales_order_item_id, product_id, main_code, aux_code, description, quantity, unit_price, discount_pct, discount, subtotal, details, service_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
     `).run(invoiceId, i + 1, orderItems.has(item.sales_order_item_id) ? item.sales_order_item_id : null, products.has(item.product_id) ? item.product_id : null,
-      item.main_code, item.aux_code, item.description, line.quantity, line.unit_price, item.discount_pct, centsText(line.discount), centsText(line.subtotal), JSON.stringify(item.details));
+      item.main_code, item.aux_code, item.description, line.quantity, line.unit_price, item.discount_pct, centsText(line.discount), centsText(line.subtotal), JSON.stringify(item.details),
+      services.has(item.service_id) ? item.service_id : null);
     await tx.prepare('INSERT INTO invoice_item_taxes (invoice_item_id, tax_code, rate_code, rate, base, amount) VALUES (?, ?, ?, ?, ?, ?)')
       .run(row.lastInsertRowid, line.tax.tax_code, line.tax.rate_code, line.tax.rate, centsText(line.tax.base), centsText(line.tax.amount));
   }

@@ -38,7 +38,8 @@ export const MODULES = [
     windows: [
       { key: 'dashboard', label: 'Dashboard', url: '/inventario', actions: ['consultar'] },
       { key: 'materia_prima', label: 'Materia Prima', url: '/inventario/productos/materia-prima', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
-      { key: 'produccion', label: 'Producción', url: '/inventario/productos/produccion', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
+      // Servicios: se venden sin mover el inventario (reemplaza la pestaña Productos › Producción).
+      { key: 'servicios', label: 'Servicios', url: '/inventario/servicios', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'terminado', label: 'Producto Terminado', url: '/inventario/productos/terminado', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },
       { key: 'categorias', label: 'Categorías', url: '/inventario/categorias', actions: ['consultar', 'agregar', 'eliminar'] },
       { key: 'unidades', label: 'Unidades', url: '/inventario/unidades', actions: ['consultar', 'agregar', 'modificar', 'eliminar'] },

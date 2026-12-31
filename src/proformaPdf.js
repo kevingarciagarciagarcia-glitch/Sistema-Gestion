@@ -200,8 +200,8 @@ function totalsBox(doc, proforma, y, decimals) {
   const rows = [
     ['Subtotal', money(proforma.subtotal, decimals)],
     ['Descuento', discount],
-    ...tax.subtotals.map((r) => [`Subtotal ${r.rate} %`, money(r.amount, decimals)]),
-    ...tax.taxes.map((r) => [`IVA ${r.rate} %`, money(r.amount, decimals)])
+    ...tax.subtotals.map((r) => [`Subtotal ${r.label}`, money(r.amount, decimals)]),
+    ...tax.taxes.map((r) => [`IVA ${r.label}`, money(r.amount, decimals)])
   ];
   let cy = y;
   doc.fontSize(9);
