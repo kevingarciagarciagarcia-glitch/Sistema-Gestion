@@ -42,11 +42,4 @@ export const SERVICES_SQL = `
   ALTER TABLE sales_order_items ADD CONSTRAINT sales_order_items_service_check
     CHECK ((type = 'servicio') = (service_id IS NOT NULL) AND (type <> 'servicio' OR product_id IS NULL));
 
-  -- La pestaña Inventario › Productos › Producción se reemplaza por Servicios. Su categoría fija se
-  -- quita solo si está vacía (sin subcategorías, productos ni suministros); si tiene algo, se conserva.
-  DELETE FROM categories c
-  WHERE c.name = 'Producto en Producción' AND c.parent_id IS NULL
-    AND NOT EXISTS (SELECT 1 FROM categories s WHERE s.parent_id = c.id)
-    AND NOT EXISTS (SELECT 1 FROM products p WHERE p.category_id = c.id)
-    AND NOT EXISTS (SELECT 1 FROM supplies s WHERE s.category_id = c.id);
 `;

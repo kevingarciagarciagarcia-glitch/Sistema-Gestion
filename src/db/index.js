@@ -1532,8 +1532,7 @@ async function initSchema() {
   // Dashboard: preferencias por usuario y metas de los indicadores.
   await exec(DASHBOARD_SQL);
 
-  // «Producto en Producción» ya no es fija (la pestaña es ahora Servicios); si aún tiene algo, se conserva.
-  const FIXED_CATEGORIES = ['Materia Prima', 'Producto Terminado', 'Suministros Varios'];
+  const FIXED_CATEGORIES = ['Materia Prima', 'Producto Terminado', 'Producto en Producción', 'Suministros Varios'];
   const existingCategoryNames = (await prepare('SELECT name FROM categories').all()).map((c) => c.name);
   for (const name of FIXED_CATEGORIES) {
     if (existingCategoryNames.includes(name)) {
