@@ -1,195 +1,244 @@
 <%- include('../partials/logistics-header', { currentPage: 'logistica' }) %>
+<%
+  const show = (value) => (value === null || value === undefined || value === '' ? '—' : value);
+  const num = (n) => Math.round(Number(n || 0) * 100) / 100;
+  const kgText = (n) => Number(n || 0).toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const STATUS_COLORS = { pendiente: '#dc2626', parcial: '#d97706', completo: '#16a34a' };
+  const TRIAGE_COLORS = { rojo: '#dc2626', naranja: '#fb923c', azul: '#2563eb', verde: '#15803d', sin_fecha: '#64748b' };
+  const totalShown = Object.values(triageCounts).reduce((sum, n) => sum + n, 0);
+  const hasFilters = filters.q || filters.cliente || filters.estado || filters.provincia || filters.from || filters.to || filters.urgencia;
+  // Producto como «código — nombre» (el nombre ya trae el código si se creó así).
+  const productLabel = (it) => (it.product_code && !String(it.product || '').startsWith(it.product_code) ? `${it.product_code} — ${it.product}` : it.product);
+%>
 
-<h1>Logística · Despacho de Órdenes</h1>
-
-<% if (query.error) { %>
-  <div class="alert error"><%= query.error %></div>
-<% } %>
-
-<div class="stats-grid">
-  <div class="stat-card">
-    <div class="label">Pendientes</div>
-    <div class="value"><%= kpis.pendiente %></div>
-  </div>
-  <div class="stat-card">
-    <div class="label">Parciales</div>
-    <div class="value"><%= kpis.parcial %></div>
-  </div>
-  <div class="stat-card">
-    <div class="label">Completas</div>
-    <div class="value"><%= kpis.completo %></div>
-  </div>
-  <div class="stat-card">
-    <div class="label">Con saldo pendiente</div>
-    <div class="value"><%= kpis.conSaldo %></div>
-  </div>
-</div>
-
-<div class="triage-filters">
-  <% TRIAGE_LEVELS.forEach((level) => { const active = filters.urgencia === level.key; %>
-    <a class="triage-filter triage-<%= level.key %> <%= active ? 'active' : '' %>" href="<%= triageUrl(active ? '' : level.key) %>"
-       <%- active ? 'aria-current="true"' : '' %> title="<%= active ? 'Quitar este filtro' : 'Ver solo estos pedidos' %>">
-      <strong><%= triageCounts[level.key] %></strong> <%= level.label %>
-      <small><%= level.range %></small>
-    </a>
-  <% }) %>
-</div>
-<% if (ownLimits) { %><p class="muted" style="margin-top: -0.75rem;">Algunas provincias tienen días propios (Triage › Configuración).</p><% } %>
-
-<div class="card">
-  <form method="get" action="/logistica" class="form-grid" style="align-items: end;">
-    <div class="field" style="margin-bottom: 0;">
-      <label for="q">Buscar por N° orden o SKU</label>
-      <input type="text" id="q" name="q" value="<%= filters.q %>" placeholder="Ej: 7 o SER-013">
+<div class="tf-view lg-view">
+  <div class="tf-title tf-title-bar">
+    <span class="tf-title-badge"><%- icon('truck') %></span>
+    <div>
+      <h1>Despacho de órdenes</h1>
+      <div class="tf-meta">
+        <span class="tf-pill lg-pill" style="--c: #dc2626;"><i class="pf-dot"></i><%= kpis.pendiente %> pendiente<%= kpis.pendiente === 1 ? '' : 's' %></span>
+        <span class="tf-pill lg-pill" style="--c: #d97706;"><i class="pf-dot"></i><%= kpis.parcial %> parcial<%= kpis.parcial === 1 ? '' : 'es' %></span>
+        <span class="tf-pill tf-pill-ok"><%- icon('check') %><%= kpis.completo %> completa<%= kpis.completo === 1 ? '' : 's' %></span>
+        <span class="tf-pill"><%- icon('package') %><%= kpis.conSaldo %> con saldo pendiente</span>
+      </div>
     </div>
-    <div class="field" style="margin-bottom: 0;">
+  </div>
+
+  <% if (query.error) { %><div class="alert error"><%= query.error %></div><% } %>
+  <% if (query.ok) { %><div class="alert"><%= query.ok %></div><% } %>
+
+  <form class="tf-card tf-filters lg-filters" method="get" action="/logistica" role="search">
+    <% if (filters.urgencia) { %><input type="hidden" name="urgencia" value="<%= filters.urgencia %>"><% } %>
+    <div class="field tf-f-q">
+      <label for="q">Buscar</label>
+      <div class="tf-in"><%- icon('search') %><input type="search" id="q" name="q" value="<%= filters.q %>" placeholder="N° orden, SKU o producto…" autocomplete="off"></div>
+    </div>
+    <div class="field">
       <label for="cliente">Cliente</label>
-      <input type="text" id="cliente" name="cliente" value="<%= filters.cliente %>" placeholder="Nombre del cliente">
+      <div class="tf-in"><%- icon('user') %><input type="text" id="cliente" name="cliente" value="<%= filters.cliente %>" placeholder="Nombre del cliente"></div>
     </div>
-    <div class="field" style="margin-bottom: 0;">
+    <div class="field">
       <label for="estado">Estado</label>
-      <select id="estado" name="estado">
-        <option value="">Todos</option>
-        <option value="pendiente" <%= filters.estado === 'pendiente' ? 'selected' : '' %>>Pendiente</option>
-        <option value="parcial" <%= filters.estado === 'parcial' ? 'selected' : '' %>>Parcial</option>
-        <option value="completo" <%= filters.estado === 'completo' ? 'selected' : '' %>>Completo</option>
-      </select>
+      <div class="tf-in"><%- icon('check') %>
+        <select id="estado" name="estado" data-autosubmit>
+          <option value="">Todos</option>
+          <% Object.entries(STATUS_LABELS).forEach(([key, label]) => { %><option value="<%= key %>" <%= filters.estado === key ? 'selected' : '' %>><%= label %></option><% }) %>
+        </select>
+      </div>
     </div>
-    <div class="field" style="margin-bottom: 0;">
-      <label for="urgencia">Urgencia</label>
-      <select id="urgencia" name="urgencia">
-        <option value="">Todas</option>
-        <% TRIAGE_LEVELS.forEach((level) => { %><option value="<%= level.key %>" <%= filters.urgencia === level.key ? 'selected' : '' %>><%= level.label %> (<%= level.range.toLowerCase() %>)</option><% }) %>
-      </select>
-    </div>
-    <div class="field" style="margin-bottom: 0;">
+    <div class="field">
       <label for="provincia">Provincia</label>
-      <select id="provincia" name="provincia">
-        <option value="">Todas</option>
-        <% provinces.forEach((p) => { %><option value="<%= p.key %>" <%= filters.provincia === p.key ? 'selected' : '' %>><%= p.label %></option><% }) %>
-      </select>
+      <div class="tf-in"><%- icon('pin') %>
+        <select id="provincia" name="provincia" data-autosubmit>
+          <option value="">Todas</option>
+          <% provinces.forEach((p) => { %><option value="<%= p.key %>" <%= filters.provincia === p.key ? 'selected' : '' %>><%= p.label %></option><% }) %>
+        </select>
+      </div>
     </div>
-    <div class="field" style="margin-bottom: 0;">
-      <label for="from">Fecha pedido desde</label>
-      <input type="date" id="from" name="from" value="<%= filters.from %>">
+    <div class="field">
+      <label for="from">Pedido desde</label>
+      <div class="tf-in"><%- icon('calendar') %><input type="date" id="from" name="from" value="<%= filters.from %>" data-autosubmit></div>
     </div>
-    <div class="field" style="margin-bottom: 0;">
-      <label for="to">Fecha pedido hasta</label>
-      <input type="date" id="to" name="to" value="<%= filters.to %>">
+    <div class="field">
+      <label for="to">Pedido hasta</label>
+      <div class="tf-in"><%- icon('calendar') %><input type="date" id="to" name="to" value="<%= filters.to %>" data-autosubmit></div>
     </div>
-    <div class="field" style="margin-bottom: 0;">
-      <button class="btn" type="submit">Filtrar</button>
+    <div class="lg-filter-btns">
+      <button class="btn tf-btn-sm" type="submit">Filtrar</button>
+      <% if (hasFilters) { %><a class="btn secondary tf-btn-sm tf-clear" href="/logistica">✕ Limpiar</a><% } %>
     </div>
   </form>
-</div>
 
-<div class="card">
+  <div class="pf-chips" role="group" aria-label="Filtrar por urgencia">
+    <a class="pf-chip <%= filters.urgencia ? '' : 'active' %>" href="<%= triageUrl('') %>">Todos <b><%= totalShown %></b></a>
+    <% TRIAGE_LEVELS.forEach((level) => { const active = filters.urgencia === level.key; %>
+      <a class="pf-chip <%= active ? 'active' : '' %>" href="<%= triageUrl(active ? '' : level.key) %>" style="--c: <%= TRIAGE_COLORS[level.key] %>;"
+         <%- active ? 'aria-current="true"' : '' %> title="<%= level.range %><%= active ? ' · clic para quitar el filtro' : '' %>">
+        <i class="pf-dot"></i><%= level.label %> <b><%= triageCounts[level.key] %></b><small><%= level.range %></small>
+      </a>
+    <% }) %>
+  </div>
+  <% if (ownLimits) { %><p class="muted lg-note">Algunas provincias tienen días propios (Triage › Configuración).</p><% } %>
+
+  <section class="tf-card tf-table-card">
   <% if (orders.length === 0) { %>
     <p class="empty">No hay órdenes de pedido que coincidan con los filtros.</p>
   <% } else { %>
+    <p class="tf-count">Mostrando <%= orders.length %> <%= orders.length === 1 ? 'orden' : 'órdenes' %></p>
     <div style="overflow-x: auto;">
-    <table>
-      <thead>
-        <tr>
-          <th></th><th>N° OP</th><th>Urgencia</th><th>Cliente</th><th>Fecha Pedido</th><th>Fecha Entrega</th>
-          <th>Pedido</th><th>Despachado</th><th>Saldo</th><th>Avance</th><th>Estado</th><th></th>
-        </tr>
-      </thead>
-      <tbody>
-        <% orders.forEach(o => { %>
-          <tr class="lg-row <%= o.triage ? `triage-row triage-${o.triage.key}` : '' %>" title="Clic para ver los ítems">
-            <td><button type="button" class="lg-toggle" aria-label="Mostrar ítems" aria-expanded="false">▸</button></td>
-            <td style="white-space: nowrap;"><strong><%= o.code || '#' + o.id %></strong></td>
-            <td><%- include('../partials/triage-badge', { triage: o.triage, stalledDays: o.stalledDays }) %></td>
-            <td><%= o.client %><% if (o.city) { %><br><span class="muted" style="font-size: 0.78rem;"><%= o.city %></span><% } %></td>
-            <td><%= fmtDate(o.order_date) %></td>
-            <td><%= fmtDate(o.delivery_date) %></td>
-            <td><%= o.totalRequested %></td>
-            <td><%= o.totalDispatched %></td>
-            <td><%= o.pendingBalance %></td>
-            <td style="min-width: 140px;">
-              <div class="progress-track">
-                <div class="progress-fill <%= o.status %>" style="width: <%= o.progressPct %>%;"></div>
-              </div>
-              <span class="muted" style="font-size: 0.78rem;"><%= o.progressPct %>%</span>
-            </td>
-            <td><span class="badge <%= o.status %>"><%= STATUS_LABELS[o.status] %></span></td>
-            <td class="actions-cell no-toggle">
-              <a class="btn secondary icon-btn" href="/logistica/<%= o.id %>" title="Gestionar despacho" aria-label="Gestionar despacho"><%- include('../partials/action-icon', { name: 'despacho' }) %></a>
-            </td>
+      <table class="tf-table lg-orders">
+        <thead>
+          <tr>
+            <th style="width: 2rem;"></th><th>Orden</th><th>Urgencia</th><th>Cliente</th><th>Fechas</th>
+            <th class="num">Pedido</th><th class="num">Desp.</th><th class="num">Saldo</th><th>Avance</th><th style="text-align: center;">Estado</th><th></th>
           </tr>
-          <tr class="lg-detail" hidden>
-            <td></td>
-            <td colspan="11">
-              <% if (!o.items.length) { %>
-                <p class="empty" style="margin: 0.5rem 0;">Esta orden no tiene ítems.</p>
-              <% } else { %>
-                <table class="lg-items">
-                  <thead>
-                    <tr><th>N°</th><th>Producto</th><th>Entrega</th><th>Pedido</th><th>Despachado</th><th>Saldo</th><th>Unidad</th><th>Bultos</th><th>Kg despachados</th></tr>
-                  </thead>
-                  <tbody>
-                    <% o.items.forEach((it) => { %>
+        </thead>
+        <tbody>
+          <% orders.forEach((o) => { %>
+            <tr class="lg-row <%= o.triage ? `triage-row triage-${o.triage.key}` : '' %>" data-order="<%= o.id %>">
+              <td><button type="button" class="btn secondary pp-toggle lg-toggle" aria-expanded="false" title="Ver ítems">▸</button></td>
+              <td style="white-space: nowrap;"><a class="lg-code" href="/logistica/<%= o.id %>"><%= o.code || '#' + o.id %></a></td>
+              <td class="lg-triage">
+                <% if (o.triage) { %>
+                  <div class="lg-triage-top"><span class="triage-badge triage-<%= o.triage.key %>"><%= o.triage.label %></span><% if (o.stalledDays) { %><span class="stalled-tag" title="Días sin moverse"><%= o.stalledDays %> d sin moverse</span><% } %></div>
+                  <span class="tf-sub"><%= o.triage.text %></span>
+                <% } else { %>—<% } %>
+              </td>
+              <td class="lg-client"><strong><%= o.client %></strong><% if (o.city) { %><span class="tf-line tf-sub"><%- icon('pin') %><%= o.city %></span><% } %></td>
+              <td style="white-space: nowrap;">
+                <span class="tf-line" title="Fecha del pedido"><%- icon('calendar') %><%= fmtDate(o.order_date) %></span>
+                <span class="tf-line tf-sub" title="Fecha de entrega"><%- icon('truck') %><%= o.delivery_date ? fmtDate(o.delivery_date) : 'Sin fecha' %></span>
+              </td>
+              <td class="num"><%= num(o.totalRequested) %></td>
+              <td class="num"><%= num(o.totalDispatched) %></td>
+              <td class="num"><strong class="<%= o.pendingBalance > 0 ? 'lg-pending' : 'lg-done' %>"><%= o.pendingBalance > 0 ? num(o.pendingBalance) : '✓' %></strong></td>
+              <td class="lg-progress">
+                <div class="lg-bar-head"><span><%= num(o.totalDispatched) %> / <%= num(o.totalRequested) %></span><strong><%= Math.round(o.progressPct) %>%</strong></div>
+                <div class="lg-bar"><i class="<%= o.status %>" style="width: <%= o.progressPct %>%;"></i></div>
+              </td>
+              <td style="text-align: center;"><span class="lg-status" style="--c: <%= STATUS_COLORS[o.status] %>;"><%= STATUS_LABELS[o.status] %></span></td>
+              <td class="actions-cell">
+                <a class="btn secondary icon-btn" href="/logistica/<%= o.id %>" title="Gestionar despacho" aria-label="Gestionar despacho"><%- include('../partials/action-icon', { name: 'despacho' }) %></a>
+              </td>
+            </tr>
+            <tr class="lg-detail" data-detail="<%= o.id %>" hidden>
+              <td colspan="11" class="lg-detail-cell">
+                <% if (!o.items.length) { %>
+                  <p class="muted lg-no-items">Esta orden no tiene ítems.</p>
+                <% } else { %>
+                  <table class="lg-items">
+                    <thead>
                       <tr>
-                        <td><%= it.item_number %></td>
-                        <td><%= it.product %><% if (it.width != null || it.length != null) { %> <span class="muted"><%= it.width ?? '—' %>x<%= it.length ?? '—' %></span><% } %></td>
-                        <td><%= it.fulfillment === 'stock' ? 'Stock' : 'Producir' %></td>
-                        <td><%= it.quantity %></td>
-                        <td><%= it.dispatched %></td>
-                        <td class="<%= it.pendingBalance > 0 ? 'lg-pending' : 'lg-done' %>"><%= it.pendingBalance > 0 ? it.pendingBalance : '✓' %></td>
-                        <td><%= it.unit_name || '—' %></td>
-                        <td><%= it.dispatched_bundles || '—' %></td>
-                        <td><%= it.dispatched_bundles ? it.dispatched_kg : '—' %></td>
+                        <th>N°</th><th>Producto</th><th title="Ancho × Largo × Espesor">Medida</th><th>Color</th><th>Color de impresión</th>
+                        <th>Unid.</th><th>Pedido</th><th>Despachado</th><th>Saldo</th><th title="Bultos despachados">Blt</th><th>Kg desp.</th>
                       </tr>
-                    <% }) %>
-                  </tbody>
-                  <% if (o.totalBundles) { %>
-                    <tfoot><tr><th colspan="7" style="text-align: right;">Total despachado</th><th><%= o.totalBundles %></th><th><%= o.totalKg %> kg</th></tr></tfoot>
-                  <% } %>
-                </table>
-              <% } %>
-            </td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
+                    </thead>
+                    <tbody>
+                      <% o.items.forEach((it) => { %>
+                        <tr>
+                          <td><strong><%= it.item_number %></strong></td>
+                          <td class="lg-product"><%= productLabel(it) %></td>
+                          <td style="white-space: nowrap;"><%= it.width != null || it.length != null || it.thickness != null ? [it.width, it.length, it.thickness].map(show).join(' × ') : '—' %></td>
+                          <td><% if (String(it.color || '').trim()) { %><%- include('../partials/color-swatches', { colorText: it.color, colorHexByName }) %><% } else { %>—<% } %></td>
+                          <td><% if (it.has_printing && String(it.printing_colors_text || '').trim()) { %><%- include('../partials/color-swatches', { colorText: it.printing_colors_text, colorHexByName }) %><% } %></td>
+                          <td><%= it.unit_name || '—' %></td>
+                          <td><%= num(it.quantity) %></td>
+                          <td><%= num(it.dispatched) %></td>
+                          <td class="<%= it.pendingBalance > 0 ? 'lg-pending' : 'lg-done' %>"><%= it.pendingBalance > 0 ? num(it.pendingBalance) : '✓' %></td>
+                          <td><%= it.dispatched_bundles || '—' %></td>
+                          <td style="white-space: nowrap;"><%= it.dispatched_bundles ? kgText(it.dispatched_kg) : '—' %></td>
+                        </tr>
+                      <% }) %>
+                    </tbody>
+                    <% if (o.totalBundles) { %>
+                      <tfoot><tr><th colspan="9" style="text-align: right;">Total despachado</th><th><%= o.totalBundles %></th><th style="white-space: nowrap;"><%= kgText(o.totalKg) %> kg</th></tr></tfoot>
+                    <% } %>
+                  </table>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
     </div>
   <% } %>
+  </section>
 </div>
 
 <style>
-  .progress-track { background: var(--bg); border-radius: 999px; height: 8px; overflow: hidden; margin-bottom: 0.2rem; }
-  .progress-fill { height: 100%; border-radius: 999px; }
-  .progress-fill.pendiente { background: var(--muted); }
-  .progress-fill.parcial { background: var(--warning); }
-  .progress-fill.completo { background: var(--success); }
-  .badge.pendiente { background: var(--red-bg, #fee2e2); color: var(--danger); }
-  .badge.parcial { background: var(--amber-bg, #fef3c7); color: var(--warning); }
-  .badge.completo { background: var(--green-bg, #dcfce7); color: var(--success); }
-  /* Detalle de ítems al hacer clic en la orden. */
+  main { max-width: 1500px; }
+  .lg-filters { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1.4fr) repeat(4, minmax(0, 1fr)) auto; }
+  @media (max-width: 1100px) { .lg-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lg-filters .tf-f-q { grid-column: 1 / -1; } }
+  .lg-filter-btns { display: flex; gap: 0.4rem; align-items: center; }
+  .lg-pill .pf-dot, .pf-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); display: inline-block; }
+  .pf-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.9rem; }
+  .pf-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.75rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--text); font-size: 0.86rem; text-decoration: none; }
+  .pf-chip b { color: var(--muted); font-weight: 700; }
+  .pf-chip small { color: var(--muted); font-size: 0.74rem; }
+  .pf-chip:hover { border-color: color-mix(in srgb, var(--c, var(--tf-p)) 55%, var(--border)); }
+  .pf-chip.active { border-color: var(--c, var(--tf-p)); background: color-mix(in srgb, var(--c, var(--tf-p)) 12%, var(--card)); font-weight: 600; }
+  .pf-chip.active b { color: var(--text); }
+  .lg-note { margin: -0.4rem 0 0.8rem; font-size: 0.82rem; }
+
+  .lg-orders > tbody > tr > td { vertical-align: middle; padding-top: 0.5rem; padding-bottom: 0.5rem; }
+  .lg-orders th.num, .lg-orders td.num { text-align: right; white-space: nowrap; }
   .lg-row { cursor: pointer; }
-  .lg-toggle { background: transparent; border: 1px solid var(--border); border-radius: 6px; width: 1.8rem; height: 1.8rem;
-    cursor: pointer; color: var(--muted); transition: transform 0.15s ease; }
-  .lg-row.expanded .lg-toggle { transform: rotate(90deg); color: var(--brand-primary, #2563eb); border-color: var(--brand-primary, #2563eb); }
-  .lg-detail > td { padding: 0 0 0.75rem; }
-  .lg-items { width: 100%; background: var(--bg); border-radius: 8px; border-left: 4px solid var(--brand-primary, #2563eb); }
-  .lg-items th, .lg-items td { padding: 0.35rem 0.6rem; font-size: 0.84rem; }
-  .lg-items thead th { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 0.7rem; }
-  .lg-items tfoot th { border-top: 1px solid var(--border); font-size: 0.82rem; text-transform: none; letter-spacing: 0; }
+  .pp-toggle { padding: 0.15rem 0.45rem; font-size: 0.8rem; transition: transform 0.15s; }
+  .pp-toggle[aria-expanded="true"] { transform: rotate(90deg); }
+  .lg-row:hover > td { background: color-mix(in srgb, var(--tf-p) 5%, transparent); }
+  .lg-code { font-weight: 700; font-size: 0.95rem; color: var(--tf-p); text-decoration: none; }
+  .lg-code:hover { text-decoration: underline; }
+  .lg-client { min-width: 13rem; }
+  .lg-client strong { display: block; line-height: 1.25; }
+  .lg-triage { white-space: nowrap; }
+  .lg-triage-top { display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.1rem; }
+  .lg-triage .triage-badge { font-size: 0.72rem; padding: 0.08rem 0.5rem; }
+  .lg-triage .stalled-tag { font-size: 0.68rem; }
+  .lg-triage .tf-sub { font-size: 0.74rem; }
+  .lg-no-items { margin: 0.3rem 0; font-size: 0.85rem; }
+  .lg-progress { min-width: 9.5rem; }
+  .lg-bar-head { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.76rem; color: var(--muted); margin-bottom: 0.2rem; }
+  .lg-bar-head strong { color: var(--text); }
+  .lg-bar { height: 7px; border-radius: 999px; background: var(--surface-2, #e2e8f0); overflow: hidden; }
+  .lg-bar i { display: block; height: 100%; border-radius: 999px; background: var(--muted); }
+  .lg-bar i.parcial { background: #d97706; }
+  .lg-bar i.completo { background: var(--success); }
+  .lg-status { display: inline-block; padding: 0.12rem 0.6rem; border-radius: 999px; font-size: 0.78rem; font-weight: 700; white-space: nowrap;
+    color: var(--c); background: color-mix(in srgb, var(--c) 13%, var(--card)); border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); }
   .lg-pending { font-weight: 700; color: var(--warning); }
   .lg-done { color: var(--success); font-weight: 700; }
+
+  /* Detalle de ítems al hacer clic en la orden: ocupa todo el ancho, como en Planificar pedido. */
+  .lg-orders tr[hidden] { display: none; }
+  .lg-orders > tbody > tr.lg-detail > td { border-top: 0; }
+  .lg-detail-cell { padding: 0.35rem 0.75rem 0.75rem !important; background: color-mix(in srgb, var(--tf-p) 4%, var(--card)); border-left: 3px solid var(--tf-a); }
+  .lg-items { width: 100%; margin: 0.25rem 0; }
+  .lg-items th { font-size: 0.68rem; padding: 0.45rem 0.5rem; line-height: 1.2; white-space: nowrap; text-align: center; text-transform: uppercase; color: var(--tf-p); }
+  .lg-items td { font-size: 0.85rem; padding: 0.45rem 0.5rem; text-align: center; }
+  .lg-items td.lg-product { text-align: left; min-width: 14rem; }
+  .lg-items th:nth-child(2) { text-align: left; }
+  .lg-items td:nth-child(4), .lg-items td:nth-child(5) { text-align: left; }
+  .lg-items tfoot th { border-top: 1px solid var(--border); font-size: 0.82rem; text-transform: none; color: var(--text); }
 </style>
 
 <script>
   document.querySelectorAll('.lg-row').forEach((row) => {
-    row.addEventListener('click', (e) => {
-      if (e.target.closest('.no-toggle, a, form')) return;
-      const detail = row.nextElementSibling;
+    const detail = document.querySelector(`[data-detail="${row.dataset.order}"]`);
+    const toggle = row.querySelector('.lg-toggle');
+    const flip = () => {
       detail.hidden = !detail.hidden;
-      row.classList.toggle('expanded', !detail.hidden);
-      row.querySelector('.lg-toggle').setAttribute('aria-expanded', String(!detail.hidden));
+      toggle.setAttribute('aria-expanded', String(!detail.hidden));
+    };
+    toggle.addEventListener('click', (e) => { e.stopPropagation(); flip(); });
+    row.addEventListener('click', (e) => {
+      if (e.target.closest('a, button, form')) return;
+      if (window.getSelection && String(window.getSelection()).length > 0) return;
+      flip();
     });
   });
+  // Los selectores y fechas filtran al cambiar.
+  document.querySelectorAll('[data-autosubmit]').forEach((el) => el.addEventListener('change', () => el.form.requestSubmit()));
 </script>
 
 <%- include('../partials/footer') %>

@@ -167,7 +167,10 @@ router.get('/', requirePermission('logistica', 'consultar'), asyncHandler(async 
   // Los textos de los plazos son los de la provincia elegida o los generales.
   const limits = await loadTriageLimits();
   const levels = levelsFor(provincia ? limits.ofProvince(provinces.find((p) => p.key === provincia).label) : limits.general);
-  res.render('logistics/list', { TRIAGE_LEVELS: levels, ownLimits: !provincia && limits.provinceDays.size > 0, orders, kpis, filters, STATUS_LABELS, triageCounts, provinces, triageUrl });
+  res.render('logistics/list', {
+    TRIAGE_LEVELS: levels, ownLimits: !provincia && limits.provinceDays.size > 0, orders, kpis, filters, STATUS_LABELS, triageCounts, provinces, triageUrl,
+    colorHexByName: await getColorHexMap()
+  });
 }));
 
 router.get('/:id', requirePermission('logistica', 'consultar'), asyncHandler(async (req, res) => {
